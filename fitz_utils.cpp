@@ -591,7 +591,7 @@ TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf_filena
 
     // Internal name for the font inside the Form XObject's resource dict.
     // Scope is only the appearance stream, so a fixed short name is fine.
-    constexpr const char* kFormFontName = "F1";
+    constexpr const char* form_font_name = "F1";
 
     fz_try(ctx)
     {
@@ -612,7 +612,7 @@ TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf_filena
         // viewers that don't consult page /Resources for annotation APs still resolve it.
         res = pdf_new_dict(ctx, pdf, 1);
         pdf_obj* res_font = pdf_dict_put_dict(ctx, res, PDF_NAME(Font), 1);
-        pdf_dict_puts_drop(ctx, res_font, kFormFontName, pdf_add_cid_font(ctx, pdf, fz_font_obj));
+        pdf_dict_puts_drop(ctx, res_font, form_font_name, pdf_add_cid_font(ctx, pdf, fz_font_obj));
 
         // SMuFL fonts have a huge font-wide bbox. For tight rects (a single
         // sharp shouldn't be sized like an 8va bracket), walk the actual text
@@ -648,7 +648,7 @@ TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf_filena
         fz_append_string(ctx, buf, "q\n");
         fz_append_printf(ctx, buf, "%.3f %.3f %.3f rg\n", r / 255.0f, g / 255.0f, b / 255.0f);
         fz_append_string(ctx, buf, "BT\n");
-        fz_append_printf(ctx, buf, "/%s %.2f Tf\n", kFormFontName, font_size);
+        fz_append_printf(ctx, buf, "/%s %.2f Tf\n", form_font_name, font_size);
         fz_append_printf(ctx, buf, "0 %.2f Td\n", descent);
         fz_append_string(ctx, buf, "<");
         const char* p = text.c_str();
@@ -679,7 +679,7 @@ TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf_filena
         // mupdf's own writer would map this back to Helvetica, but we override
         // its appearance below before that ever runs.
         char da[96];
-        snprintf(da, sizeof(da), "/%s %.2f Tf %.3f %.3f %.3f rg", kFormFontName, font_size, r / 255.0f, g / 255.0f,
+        snprintf(da, sizeof(da), "/%s %.2f Tf %.3f %.3f %.3f rg", form_font_name, font_size, r / 255.0f, g / 255.0f,
                  b / 255.0f);
         pdf_dict_put_string(ctx, pdf_annot_obj(ctx, annot), PDF_NAME(DA), da, strlen(da));
 

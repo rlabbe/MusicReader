@@ -1724,11 +1724,13 @@ void MusicReader::toggle_text_annotation_mode()
 }
 
 
-// SMuFL codepoints (Bravura). Listed roughly in order of expected usage.
-static const struct {
+struct PaletteGlyph {
     int codepoint;
     const char* tooltip;
-} k_music_palette_glyphs[] = {
+};
+
+// SMuFL codepoints for Bravura. The array order is the toolbar button order.
+static const PaletteGlyph music_palette_glyphs[] = {
     {0xE262,        "Sharp"},
     {0xE260,         "Flat"},
     {0xE261,      "Natural"},
@@ -1770,7 +1772,7 @@ void MusicReader::create_music_palette()
     music_palette_group_->setExclusive(true);
 
     const int icon_px = toolbar_->iconSize().height();
-    for (const auto& g : k_music_palette_glyphs) {
+    for (const auto& g : music_palette_glyphs) {
         QAction* action = new QAction(make_glyph_icon(g.codepoint, icon_px), "", this);
         action->setToolTip(QString("%1\nRight-click for font settings").arg(g.tooltip));
         action->setCheckable(true);
@@ -2213,8 +2215,8 @@ std::optional<FontInfo> MusicReader::show_font_picker(QWidget* parent, const Fon
 
     QComboBox* size_combo = new QComboBox(&dialog);
     size_combo->setEditable(true);
-    for (int i = 0; i < k_standard_font_sizes_count; ++i)
-        size_combo->addItem(QString::number(static_cast<int>(k_standard_font_sizes[i])));
+    for (int i = 0; i < standard_font_sizes_count; ++i)
+        size_combo->addItem(QString::number(static_cast<int>(standard_font_sizes[i])));
     size_combo->setCurrentText(QString::number(static_cast<int>(current.size)));
     layout->addWidget(size_combo);
 

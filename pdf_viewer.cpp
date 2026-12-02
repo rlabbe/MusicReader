@@ -29,6 +29,10 @@ QSize logical_size(const QPixmap& pixmap)
     return QSize(qRound(static_cast<qreal>(pixmap.width()) / dpr), qRound(static_cast<qreal>(pixmap.height()) / dpr));
 }
 
+// In PDF points, the padding added to a music symbol's rectangle for the
+// selection box and the click test. Text annotations use the stored rectangle.
+constexpr float music_selection_pad_pt = 2.0f;
+
 } // namespace
 
 
@@ -2514,8 +2518,7 @@ QRect PDFViewer::calculate_annotation_bounding_box(const Annotation& annotation,
     // (font_ascent/descent/text_width) only matches when the /DA font name is
     // one we recognise; Foxit and other editors write names like "Helv" that
     // fall through to defaults and place the box well off the glyph.
-    constexpr float kMusicSelectionPadPt = 2.0f;
-    float pad = annotation.is_music_symbol_ ? kMusicSelectionPadPt : 0.0f;
+    float pad = annotation.is_music_symbol_ ? music_selection_pad_pt : 0.0f;
     float annot_x_left = annotation.x_ - pad;
     float annot_x_right = annotation.x_ + annotation.width_ + pad;
     float annot_top_pdf = annotation.rect_top_pdf_ + pad;
@@ -2690,8 +2693,7 @@ AnnotationHandle PDFViewer::find_annotation_at_point(QMouseEvent* event) const
         // Use the on-disk /Rect (same hit-test Foxit/Acrobat do). Pad music
         // glyphs so the click target doesn't fall on the ink itself; text
         // annotations already store a /Rect that surrounds the glyphs.
-        constexpr float kMusicSelectionPadPt = 2.0f;
-        float pad = annotation.is_music_symbol_ ? kMusicSelectionPadPt : 0.0f;
+        float pad = annotation.is_music_symbol_ ? music_selection_pad_pt : 0.0f;
         float annot_left = annotation.x_ - pad;
         float annot_right = annotation.x_ + annotation.width_ + pad;
         float annot_top = annotation.rect_top_pdf_ + pad;
