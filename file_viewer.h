@@ -16,26 +16,26 @@ public:
         setWindowTitle(q_filename);
         setAttribute(Qt::WA_DeleteOnClose);
 
-        auto* centralWidget = new QWidget(this);
-        auto* layout = new QVBoxLayout(centralWidget);
+        auto* central_widget = new QWidget(this);
+        auto* layout = new QVBoxLayout(central_widget);
 
-        auto* buttonLayout = new QHBoxLayout();
-        auto* refreshButton = new QPushButton("Refresh", this);
-        connect(refreshButton, &QPushButton::clicked, this, &FileViewer::load_file);
-        buttonLayout->addWidget(refreshButton);
+        auto* button_layout = new QHBoxLayout();
+        auto* refresh_button = new QPushButton("Refresh", this);
+        connect(refresh_button, &QPushButton::clicked, this, &FileViewer::load_file);
+        button_layout->addWidget(refresh_button);
 
-        auto* clearButton = new QPushButton("Clear", this);
-        connect(clearButton, &QPushButton::clicked, this, &FileViewer::clear_file);
-        buttonLayout->addWidget(clearButton);
+        auto* clear_button = new QPushButton("Clear", this);
+        connect(clear_button, &QPushButton::clicked, this, &FileViewer::clear_file);
+        button_layout->addWidget(clear_button);
 
-        buttonLayout->addStretch();
-        layout->addLayout(buttonLayout);
+        button_layout->addStretch();
+        layout->addLayout(button_layout);
 
         text_edit_ = new QTextEdit(this);
         text_edit_->setReadOnly(true);
         layout->addWidget(text_edit_);
 
-        setCentralWidget(centralWidget);
+        setCentralWidget(central_widget);
         load_file();
         resize(800, 600);
     }

@@ -60,13 +60,13 @@ protected:
 
             // Position the close button
             if (tabsClosable()) {
-                QRect optRect = opt.rect;
-                optRect.setX(optRect.right() - 20);
-                optRect.setY(optRect.y() + 6);
-                optRect.setSize(QSize(16, 16));
+                QRect option_rect = opt.rect;
+                option_rect.setX(option_rect.right() - 20);
+                option_rect.setY(option_rect.y() + 6);
+                option_rect.setSize(QSize(16, 16));
 
-                if (QWidget* closeButton = tabButton(i, QTabBar::RightSide)) {
-                    closeButton->setGeometry(optRect);
+                if (QWidget* close_button = tabButton(i, QTabBar::RightSide)) {
+                    close_button->setGeometry(option_rect);
                 }
             }
         }

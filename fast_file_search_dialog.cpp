@@ -575,26 +575,26 @@ void FastFileSearchDialog::restore_deleted_files()
         return;
     }
 
-    IShellFolder2* psfRecycleBin = nullptr;
-    hr = SHGetDesktopFolder((IShellFolder**)&psfRecycleBin);
+    IShellFolder2* recycle_bin_folder = nullptr;
+    hr = SHGetDesktopFolder((IShellFolder**)&recycle_bin_folder);
     if (FAILED(hr)) {
         logger::error("Failed to get desktop folder");
         return;
     }
 
-    LPITEMIDLIST pidlRecycleBin = nullptr;
-    hr = SHGetSpecialFolderLocation(NULL, CSIDL_BITBUCKET, &pidlRecycleBin);
+    LPITEMIDLIST recycle_bin_id_list = nullptr;
+    hr = SHGetSpecialFolderLocation(NULL, CSIDL_BITBUCKET, &recycle_bin_id_list);
     if (FAILED(hr)) {
         logger::error("Failed to find recycle bin");
-        psfRecycleBin->Release();
+        recycle_bin_folder->Release();
         CoUninitialize();
         return;
     }
 
-    IShellFolder* psfBin = nullptr;
-    hr = psfRecycleBin->BindToObject(pidlRecycleBin, NULL, IID_IShellFolder, (void**)&psfBin);
-    CoTaskMemFree(pidlRecycleBin);
-    psfRecycleBin->Release();
+    IShellFolder* shell_folder = nullptr;
+    hr = recycle_bin_folder->BindToObject(recycle_bin_id_list, NULL, IID_IShellFolder, (void**)&shell_folder);
+    CoTaskMemFree(recycle_bin_id_list);
+    recycle_bin_folder->Release();
 
     if (FAILED(hr)) {
         logger::error("Failed to bind to recycle bin folder.");
@@ -602,35 +602,36 @@ void FastFileSearchDialog::restore_deleted_files()
         return;
     }
 
-    IEnumIDList* peidl = nullptr;
-    hr = psfBin->EnumObjects(NULL, SHCONTF_FOLDERS | SHCONTF_NONFOLDERS, &peidl);
+    IEnumIDList* id_list = nullptr;
+    hr = shell_folder->EnumObjects(NULL, SHCONTF_FOLDERS | SHCONTF_NONFOLDERS, &id_list);
     if (hr != S_OK) {
         logger::error("Failed to enumerate recycle bin items.");
-        psfBin->Release();
+        shell_folder->Release();
         CoUninitialize();
         return;
     }
 
-    std::vector<LPITEMIDLIST> itemsToRestore;
-    LPITEMIDLIST pidlItem = nullptr;
-    int itemsFound = 0;
+    std::vector<LPITEMIDLIST> items_to_restore;
+    LPITEMIDLIST item_id_list = nullptr;
+    int items_found = 0;
 
-    while (peidl->Next(1, &pidlItem, NULL) == S_OK) {
-        itemsFound++;
+    while (id_list->Next(1, &item_id_list, NULL) == S_OK) {
+        items_found++;
 
         // Get original path from recycle bin metadata
         STRRET strret;
-        if (SUCCEEDED(psfBin->GetDisplayNameOf(pidlItem, SHGDN_FORPARSING | SHGDN_INFOLDER, &strret))) {
-            LPWSTR pszOriginalPath = nullptr;
-            if (SUCCEEDED(StrRetToStrW(&strret, pidlItem, &pszOriginalPath))) {
-                std::wstring originalPath(pszOriginalPath);
-                CoTaskMemFree(pszOriginalPath);
+        if (SUCCEEDED(shell_folder->GetDisplayNameOf(item_id_list, SHGDN_FORPARSING | SHGDN_INFOLDER, &strret))) {
+            LPWSTR original_path_buffer = nullptr;
+            if (SUCCEEDED(StrRetToStrW(&strret, item_id_list, &original_path_buffer))) {
+                std::wstring original_path(original_path_buffer);
+                CoTaskMemFree(original_path_buffer);
 
-                for (const auto& deletedPath : recently_deleted_) {
-                    std::wstring deletedPathStr = deletedPath.wstring();
-                    if (originalPath == deletedPathStr || originalPath.find(deletedPathStr) != std::wstring::npos) {
-                        itemsToRestore.push_back(pidlItem);
-                        pidlItem = nullptr;
+                for (const auto& deleted_path : recently_deleted_) {
+                    std::wstring deleted_path_string = deleted_path.wstring();
+                    if (original_path == deleted_path_string ||
+                        original_path.find(deleted_path_string) != std::wstring::npos) {
+                        items_to_restore.push_back(item_id_list);
+                        item_id_list = nullptr;
                         break;
                     }
                 }
@@ -638,17 +639,17 @@ void FastFileSearchDialog::restore_deleted_files()
         }
 
         // If that didn't work, try the display name
-        if (pidlItem) {
-            if (SUCCEEDED(psfBin->GetDisplayNameOf(pidlItem, SHGDN_NORMAL, &strret))) {
-                LPWSTR pszDisplayName = nullptr;
-                if (SUCCEEDED(StrRetToStrW(&strret, pidlItem, &pszDisplayName))) {
-                    std::wstring displayName(pszDisplayName);
-                    CoTaskMemFree(pszDisplayName);
+        if (item_id_list) {
+            if (SUCCEEDED(shell_folder->GetDisplayNameOf(item_id_list, SHGDN_NORMAL, &strret))) {
+                LPWSTR display_name_buffer = nullptr;
+                if (SUCCEEDED(StrRetToStrW(&strret, item_id_list, &display_name_buffer))) {
+                    std::wstring display_name(display_name_buffer);
+                    CoTaskMemFree(display_name_buffer);
 
-                    for (const auto& deletedPath : recently_deleted_) {
-                        if (displayName.find(deletedPath.filename().wstring()) != std::wstring::npos) {
-                            itemsToRestore.push_back(pidlItem);
-                            pidlItem = nullptr;
+                    for (const auto& deleted_path : recently_deleted_) {
+                        if (display_name.find(deleted_path.filename().wstring()) != std::wstring::npos) {
+                            items_to_restore.push_back(item_id_list);
+                            item_id_list = nullptr;
                             break;
                         }
                     }
@@ -656,29 +657,30 @@ void FastFileSearchDialog::restore_deleted_files()
             }
         }
 
-        if (pidlItem) {
-            CoTaskMemFree(pidlItem);
-            pidlItem = nullptr;
+        if (item_id_list) {
+            CoTaskMemFree(item_id_list);
+            item_id_list = nullptr;
         }
     }
 
-    QString msg = QString("Found %1 items in recycle bin, %2 to restore").arg(itemsFound).arg(itemsToRestore.size());
+    QString msg = QString("Found %1 items in recycle bin, %2 to restore").arg(items_found).arg(items_to_restore.size());
 
-    if (itemsToRestore.empty()) {
+    if (items_to_restore.empty()) {
         QMessageBox::information(this, "Restore", msg + ". No matching files found in recycle bin.");
     } else {
-        IContextMenu* pcm = nullptr;
-        hr = psfBin->GetUIObjectOf(NULL, static_cast<UINT>(itemsToRestore.size()),
-                                   (LPCITEMIDLIST*)itemsToRestore.data(), IID_IContextMenu, NULL, (void**)&pcm);
+        IContextMenu* context_menu = nullptr;
+        hr = shell_folder->GetUIObjectOf(NULL, static_cast<UINT>(items_to_restore.size()),
+                                         (LPCITEMIDLIST*)items_to_restore.data(), IID_IContextMenu, NULL,
+                                         (void**)&context_menu);
         if (SUCCEEDED(hr)) {
             HMENU hmenu = CreatePopupMenu();
             if (hmenu) {
-                hr = pcm->QueryContextMenu(hmenu, 0, 1, 0x7FFF, CMF_NORMAL);
+                hr = context_menu->QueryContextMenu(hmenu, 0, 1, 0x7FFF, CMF_NORMAL);
                 if (SUCCEEDED(hr)) {
                     CMINVOKECOMMANDINFO info = {};
                     info.cbSize = sizeof(info);
                     info.lpVerb = "undelete";
-                    hr = pcm->InvokeCommand(&info);
+                    hr = context_menu->InvokeCommand(&info);
                     if (!SUCCEEDED(hr)) {
 
                         logger::error("InvokeCommand failed with error: {:x}", hr);
@@ -691,18 +693,18 @@ void FastFileSearchDialog::restore_deleted_files()
                 }
                 DestroyMenu(hmenu);
             }
-            pcm->Release();
+            context_menu->Release();
         } else {
             logger::error("GetUIObjectOf failed with error: {:x}", hr);
             QMessageBox::warning(this, "Error", "Restore failed. Go to recycle bin and restore manually");
         }
     }
 
-    for (auto pidl : itemsToRestore) {
+    for (auto pidl : items_to_restore) {
         CoTaskMemFree(pidl);
     }
-    peidl->Release();
-    psfBin->Release();
+    id_list->Release();
+    shell_folder->Release();
     CoUninitialize();
     recently_deleted_.clear();
 }

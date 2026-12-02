@@ -44,14 +44,14 @@ static inline std::string to_string(Qt::ApplicationState state)
 template<class T> class SaveState {
 private:
     T& var_;
-    T old_value;
+    T old_value_;
 
 public:
     SaveState(T& var, T value)
         : var_(var)
     {
-        old_value = var;
+        old_value_ = var;
         var_ = value;
     }
-    ~SaveState() { var_ = old_value; }
+    ~SaveState() { var_ = old_value_; }
 };
