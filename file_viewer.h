@@ -21,11 +21,11 @@ public:
 
         auto* buttonLayout = new QHBoxLayout();
         auto* refreshButton = new QPushButton("Refresh", this);
-        connect(refreshButton, &QPushButton::clicked, this, &FileViewer::loadFile);
+        connect(refreshButton, &QPushButton::clicked, this, &FileViewer::load_file);
         buttonLayout->addWidget(refreshButton);
 
         auto* clearButton = new QPushButton("Clear", this);
-        connect(clearButton, &QPushButton::clicked, this, &FileViewer::clearFile);
+        connect(clearButton, &QPushButton::clicked, this, &FileViewer::clear_file);
         buttonLayout->addWidget(clearButton);
 
         buttonLayout->addStretch();
@@ -36,7 +36,7 @@ public:
         layout->addWidget(text_edit_);
 
         setCentralWidget(centralWidget);
-        loadFile();
+        load_file();
         resize(800, 600);
     }
 
@@ -46,28 +46,28 @@ protected:
         QMainWindow::showEvent(event);
         if (!initial_search_done_ && !search_text_.isEmpty()) {
             initial_search_done_ = true;
-            QTimer::singleShot(0, this, &FileViewer::searchNext);
+            QTimer::singleShot(0, this, &FileViewer::search_next);
         }
     }
 
     void keyPressEvent(QKeyEvent* event) override
     {
         if (event->modifiers() & Qt::ControlModifier && event->key() == Qt::Key_F) {
-            showSearchDialog();
+            show_search_dialog();
             return;
         }
         if (event->key() == Qt::Key_F3) {
             if (event->modifiers() & Qt::ShiftModifier)
-                searchPrevious();
+                search_previous();
             else
-                searchNext();
+                search_next();
             return;
         }
         QMainWindow::keyPressEvent(event);
     }
 
 private slots:
-    void loadFile()
+    void load_file()
     {
         QString q_filename = QString::fromStdString(filename_);
         QFile file(q_filename);
@@ -77,7 +77,7 @@ private slots:
         }
     }
 
-    void clearFile()
+    void clear_file()
     {
         QString q_filename = QString::fromStdString(filename_);
         QFile file(q_filename);
@@ -87,17 +87,17 @@ private slots:
         }
     }
 
-    void showSearchDialog()
+    void show_search_dialog()
     {
         bool ok;
         QString text = QInputDialog::getText(this, "Search", "Find:", QLineEdit::Normal, search_text_, &ok);
         if (ok && !text.isEmpty()) {
             search_text_ = text;
-            searchNext();
+            search_next();
         }
     }
 
-    void searchNext()
+    void search_next()
     {
         if (search_text_.isEmpty())
             return;
@@ -110,10 +110,10 @@ private slots:
             found = text_edit_->find(search_text_);
         }
         if (found)
-            selectCurrentLine();
+            select_current_line();
     }
 
-    void searchPrevious()
+    void search_previous()
     {
         if (search_text_.isEmpty())
             return;
@@ -126,10 +126,10 @@ private slots:
             found = text_edit_->find(search_text_, QTextDocument::FindBackward);
         }
         if (found)
-            selectCurrentLine();
+            select_current_line();
     }
 
-    void selectCurrentLine()
+    void select_current_line()
     {
         QTextCursor cursor = text_edit_->textCursor();
         cursor.movePosition(QTextCursor::StartOfBlock);

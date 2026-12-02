@@ -576,10 +576,10 @@ bool MusicReader::eventFilter(QObject* watched, QEvent* event)
         auto y = QCursor::pos().y();
         if (y <= 15) { // If mouse is near the top
             if (!exit_button_->isVisible())
-                exit_button_->showAtTop();
+                exit_button_->show_at_top();
             return true;
         } else if (y > 200 && exit_button_->isVisible()) {
-            exit_button_->hideWithAnimation();
+            exit_button_->hide_with_animation();
             return true;
         }
     }

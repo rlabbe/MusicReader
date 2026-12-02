@@ -159,7 +159,7 @@ FastFileSearchDialog::FastFileSearchDialog(QWidget* parent, const ConfigFile& co
 
     display_files(files_);
 
-    connect(&UpdateSignal::instance(), &UpdateSignal::filesUpdated, this, &FastFileSearchDialog::update_files);
+    connect(&UpdateSignal::instance(), &UpdateSignal::files_updated, this, &FastFileSearchDialog::update_files);
 }
 
 
@@ -398,7 +398,7 @@ void FastFileSearchDialog::display_files(const QStringList& file_paths, bool res
 void FastFileSearchDialog::class_file_changed()
 {
     instance_->files_ = instance_->find_files(path_, file_ending_);
-    emit UpdateSignal::instance().filesUpdated();
+    emit UpdateSignal::instance().files_updated();
 }
 
 

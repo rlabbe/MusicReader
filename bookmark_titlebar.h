@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 
 #include <QtWidgets>
@@ -27,14 +27,14 @@ public:
         close_button_ = new QPushButton("✕", this);
         close_button_->setFixedSize(20, 20);
         close_button_->setToolTip("Close bookmarks");
-        connect(close_button_, &QPushButton::clicked, this, &BookmarkTitleBar::onCloseClicked);
+        connect(close_button_, &QPushButton::clicked, this, &BookmarkTitleBar::on_close_clicked);
         layout->addWidget(close_button_, 0);
 
         setLayout(layout);
     }
 
 private slots:
-    void onCloseClicked()
+    void on_close_clicked()
     {
         if (main_window_)
             parentWidget()->setVisible(false);

@@ -336,7 +336,7 @@ private:
     bool was_suspended_ = false;
 
 signals:
-    void fastSearchInitialized();
+    void fast_search_initialized();
 
     // Notify UI when loading is done
     void document_loaded(std::string name, int page);

@@ -39,7 +39,7 @@ public:
     }
 
 signals:
-    void filesUpdated();
+    void files_updated();
 };
 
 class FastFileSearchDialog : public QDialog {

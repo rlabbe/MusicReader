@@ -30,7 +30,7 @@ public:
             }
         )");
         exit_button->setText("x");
-        connect(exit_button, &QPushButton::clicked, this, &FullscreenExitButton::exitFullscreen);
+        connect(exit_button, &QPushButton::clicked, this, &FullscreenExitButton::exit_fullscreen);
 
         QVBoxLayout* layout = new QVBoxLayout(this);
         layout->addWidget(exit_button);
@@ -55,10 +55,10 @@ public:
         // Auto-hide timer
         auto_hide_timer_ = new QTimer(this);
         auto_hide_timer_->setInterval(2500);
-        connect(auto_hide_timer_, &QTimer::timeout, this, &FullscreenExitButton::hideWithAnimation);
+        connect(auto_hide_timer_, &QTimer::timeout, this, &FullscreenExitButton::hide_with_animation);
     }
 
-    void showAtTop()
+    void show_at_top()
     {
         QScreen* screen = QGuiApplication::primaryScreen();
         QRect screen_geometry = screen->geometry();
@@ -79,7 +79,7 @@ public:
     }
 
 public slots:
-    void exitFullscreen()
+    void exit_fullscreen()
     {
         if (parentWidget()) {
             parentWidget()->showNormal(); // Exit fullscreen
@@ -87,7 +87,7 @@ public slots:
         hide();
     }
 
-    void hideWithAnimation()
+    void hide_with_animation()
     {
         fade_out_->start();
         connect(fade_out_, &QPropertyAnimation::finished, this, [this]() {
