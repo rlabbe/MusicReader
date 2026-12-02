@@ -64,7 +64,7 @@ DevStatusDialog::DevStatusDialog(ConfigFile& config, QWidget* parent)
 
     update_timer_ = new QTimer(this);
     connect(update_timer_, &QTimer::timeout, this, &DevStatusDialog::update_status);
-    update_timer_->start(UPDATE_INTERVAL_MS);
+    update_timer_->start(update_interval_ms);
 
     update_status();
 }

@@ -753,7 +753,7 @@ bool Document::change_annotation_font(const AnnotationHandle& handle, const Font
 
     std::optional<Annotation> old_ann;
     bool is_music = false;
-    char32_t codepoint = NO_MUSIC_SYMBOL;
+    char32_t codepoint = no_music_symbol;
     float baseline_x = 0.0f, baseline_y = 0.0f;
     int page_num = 0;
     {

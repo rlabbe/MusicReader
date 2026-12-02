@@ -43,5 +43,5 @@ private:
     QWidget* parent_widget_ = nullptr;
 
     static DevStatusDialog* instance_;
-    static constexpr int UPDATE_INTERVAL_MS = 1000;
+    static constexpr int update_interval_ms = 1000;
 };

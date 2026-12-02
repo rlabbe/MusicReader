@@ -9,7 +9,7 @@
 
 class BookmarkHandle {
 public:
-    static constexpr inline int NO_HANDLE = -1;
+    static constexpr inline int no_handle = -1;
 
 private:
     int handle_ = -1;
@@ -20,7 +20,7 @@ public:
     explicit BookmarkHandle(int h)
         : handle_(h)
     {
-        assert(h != NO_HANDLE);
+        assert(h != no_handle);
     }
 
     BookmarkHandle& operator=(int h)
@@ -30,8 +30,8 @@ public:
     }
 
     operator int() const { return handle_; }
-    operator bool() const { return handle_ != NO_HANDLE; }
-    void clear() { handle_ = NO_HANDLE; }
+    operator bool() const { return handle_ != no_handle; }
+    void clear() { handle_ = no_handle; }
 };
 
 

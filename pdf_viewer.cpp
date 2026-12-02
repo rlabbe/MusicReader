@@ -1569,7 +1569,7 @@ void PDFViewer::set_text_annotation_mode(bool enabled)
     TRACE_CALL;
     text_annotation_mode_ = enabled;
     if (!enabled)
-        pending_music_symbol_ = NO_MUSIC_SYMBOL;
+        pending_music_symbol_ = no_music_symbol;
     setCursor(enabled ? Qt::IBeamCursor : Qt::ArrowCursor);
 }
 
@@ -1585,7 +1585,7 @@ void PDFViewer::set_pending_music_symbol(char32_t symbol)
         annotation_editor_->clearFocus();
 
     pending_music_symbol_ = symbol;
-    if (symbol != NO_MUSIC_SYMBOL)
+    if (symbol != no_music_symbol)
         setCursor(Qt::IBeamCursor);
     else if (text_annotation_mode_)
         setCursor(Qt::IBeamCursor);
@@ -1739,7 +1739,7 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         logger::info("mousePressEvent annotation: last_click_target page={} x={:.1f} y={:.1f}",
                      last_click_target_.page_num, last_click_target_.points_x, last_click_target_.points_y);
 
-        if (pending_music_symbol_ != NO_MUSIC_SYMBOL) {
+        if (pending_music_symbol_ != no_music_symbol) {
             // The IBeam cursor compensation above shifts last_click_target_.points_y
             // downward in PDF coords to match where users perceive the IBeam
             // hotspot. With the crosshair cursor used for music symbols, the

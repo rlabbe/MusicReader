@@ -6,7 +6,7 @@
 
 namespace {
 
-constexpr int INFO_FILE_VERSION = 1;
+constexpr int info_file_version = 1;
 
 
 // Reads and parses the .mrd file for a PDF. Returns an empty object when the
@@ -51,7 +51,7 @@ bool write_info_file(const std::filesystem::path& pdf_path, nlohmann::json& j)
     if (!has_data && !std::filesystem::exists(path))
         return true;
 
-    j["version"] = INFO_FILE_VERSION;
+    j["version"] = info_file_version;
 
     std::ofstream file(path);
     if (!file.is_open()) {

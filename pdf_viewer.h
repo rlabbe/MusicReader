@@ -97,7 +97,7 @@ public:
 
     void set_text_annotation_mode(bool enabled);
     // While in annotation mode, set a SMuFL codepoint that the next click
-    // should place as a music symbol. NO_MUSIC_SYMBOL clears the pending symbol
+    // should place as a music symbol. no_music_symbol clears the pending symbol
     // and reverts to normal text-entry behavior. If a text edit is in progress
     // when this is called, it is committed first.
     void set_pending_music_symbol(char32_t symbol);
@@ -262,7 +262,7 @@ private:
     double aspect_ratio_ = 1.0;
     QRect margin_rect_;
     bool text_annotation_mode_ = false;
-    char32_t pending_music_symbol_ = NO_MUSIC_SYMBOL;
+    char32_t pending_music_symbol_ = no_music_symbol;
     bool page_break_edit_mode_ = false;
     PageBreakSubMode page_break_sub_mode_ = PageBreakSubMode::EditBreaks;
     // When true, single-page rendering ignores zoom_to_content so the full

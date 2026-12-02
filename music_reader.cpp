@@ -38,7 +38,7 @@
 #include "poly_metronome_dialog.h"
 #include "poly_metronome.h"
 
-constexpr int HIDE_MOUSE_TIMEOUT_MS = 5000;
+constexpr int hide_mouse_timeout_ms = 5000;
 
 namespace {
 // QMenu subclass that keeps itself open when the user toggles a checkable
@@ -740,7 +740,7 @@ void MusicReader::setup_mouse_hiding()
         }
     });
 
-    mouse_hide_timer_->start(HIDE_MOUSE_TIMEOUT_MS);
+    mouse_hide_timer_->start(hide_mouse_timeout_ms);
 }
 
 void MusicReader::reset_cursor_timer()
@@ -753,7 +753,7 @@ void MusicReader::reset_cursor_timer()
         QApplication::restoreOverrideCursor();
         cursor_hidden_ = false;
     }
-    mouse_hide_timer_->start(HIDE_MOUSE_TIMEOUT_MS);
+    mouse_hide_timer_->start(hide_mouse_timeout_ms);
 }
 
 void MusicReader::save_window_state_to_config()
@@ -1819,7 +1819,7 @@ void MusicReader::on_music_symbol_action_toggled()
         return;
 
     QAction* checked = music_palette_group_->checkedAction();
-    char32_t symbol_codepoint = checked ? static_cast<char32_t>(checked->data().toInt()) : NO_MUSIC_SYMBOL;
+    char32_t symbol_codepoint = checked ? static_cast<char32_t>(checked->data().toInt()) : no_music_symbol;
     viewer->set_pending_music_symbol(symbol_codepoint);
 }
 

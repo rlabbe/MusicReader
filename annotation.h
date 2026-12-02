@@ -4,12 +4,12 @@
 #include <vector>
 #include "font_info.h"
 
-constexpr char32_t NO_MUSIC_SYMBOL = 0;
+constexpr char32_t no_music_symbol = 0;
 
 
 class AnnotationHandle {
 public:
-    static constexpr inline int NO_HANDLE = -1;
+    static constexpr inline int no_handle = -1;
 
 private:
     int handle_ = -1;
@@ -28,8 +28,8 @@ public:
     }
 
     operator int() const { return handle_; }
-    operator bool() const { return handle_ != NO_HANDLE; }
-    void clear() { handle_ = NO_HANDLE; }
+    operator bool() const { return handle_ != no_handle; }
+    void clear() { handle_ = no_handle; }
 };
 
 inline bool operator==(const AnnotationHandle& lhs, const AnnotationHandle& rhs)
@@ -62,9 +62,9 @@ public:
     // Music-symbol annotations are placed/edited via the Bravura SMuFL path
     // (add_freetext_with_custom_font) rather than the standard Base-14 FreeText
     // writer. symbol_codepoint_ is the single SMuFL PUA codepoint (e.g. U+E262
-    // for sharp). NO_MUSIC_SYMBOL for normal text annotations.
+    // for sharp). no_music_symbol for normal text annotations.
     bool is_music_symbol_ = false;
-    char32_t symbol_ = NO_MUSIC_SYMBOL;
+    char32_t symbol_ = no_music_symbol;
     // Top edge of the on-disk /Rect in PDF Y-up coordinates. For music symbols
     // we hit-test and draw the selection box using this rect directly (same as
     // Foxit/Acrobat) instead of synthesising bounds from baseline + per-glyph

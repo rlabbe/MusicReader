@@ -60,7 +60,7 @@ Bookmark* Bookmark::find(const BookmarkHandle& handle)
 bool Bookmark::reparent(const BookmarkHandle& new_parent, std::vector<Bookmark>& top_level_bookmarks)
 {
     if (new_parent)
-        throw std::invalid_argument("new_parent cannot be NO_HANDLE");
+        throw std::invalid_argument("new_parent cannot be no_handle");
 
     // first, are we a topmost bookmark?
     if (parent_handle_) {

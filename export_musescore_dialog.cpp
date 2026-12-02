@@ -8,7 +8,7 @@
 
 namespace {
 // Longest run of child output copied into the error dialog.
-constexpr int MAX_REPORTED_OUTPUT = 800;
+constexpr int max_reported_output = 800;
 
 QString to_qstring(const std::filesystem::path& path)
 {
@@ -222,8 +222,8 @@ void ExportMuseScoreDialog::on_process_finished(int exit_code, QProcess::ExitSta
             QString("MuseScore failed with exit code %1: %2.").arg(exit_code).arg(converter_error_reason(exit_code));
 
         if (!child_output.trimmed().isEmpty()) {
-            if (child_output.size() > MAX_REPORTED_OUTPUT)
-                child_output = child_output.right(MAX_REPORTED_OUTPUT);
+            if (child_output.size() > max_reported_output)
+                child_output = child_output.right(max_reported_output);
             message += "\n\nMuseScore output:\n" + child_output.trimmed();
         }
 

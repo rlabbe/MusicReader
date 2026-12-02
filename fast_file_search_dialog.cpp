@@ -14,7 +14,7 @@
 #pragma comment(lib, "shlwapi.lib")
 
 // Column index of the favorite-star column in file_table_.
-static constexpr int FAVORITE_COLUMN = 3;
+static constexpr int favorite_column = 3;
 
 
 static std::u8string to_lower(const std::u8string& str)
@@ -224,7 +224,7 @@ void FastFileSearchDialog::init_ui(const QRect& size)
     h_header->setSectionResizeMode(0, QHeaderView::Stretch);
     h_header->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     h_header->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-    h_header->setSectionResizeMode(FAVORITE_COLUMN, QHeaderView::ResizeToContents);
+    h_header->setSectionResizeMode(favorite_column, QHeaderView::ResizeToContents);
 
     v_header->setVisible(false);
     v_header->setSectionResizeMode(QHeaderView::ResizeToContents);
@@ -362,7 +362,7 @@ void FastFileSearchDialog::display_files(const QStringList& file_paths, bool res
         file_table_->setItem(row_position, 0, path_item);
         file_table_->setItem(row_position, 1, date_item);
         file_table_->setItem(row_position, 2, size_item);
-        file_table_->setItem(row_position, FAVORITE_COLUMN, favorite_item);
+        file_table_->setItem(row_position, favorite_column, favorite_item);
     }
 
     file_table_->setSortingEnabled(true);
@@ -489,7 +489,7 @@ void FastFileSearchDialog::on_item_double_click(QTableWidgetItem* item)
 
 void FastFileSearchDialog::on_favorite_clicked(int row, int column)
 {
-    if (column != FAVORITE_COLUMN)
+    if (column != favorite_column)
         return;
 
     QTableWidgetItem* name_item = file_table_->item(row, 0);
