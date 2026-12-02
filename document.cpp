@@ -30,10 +30,10 @@ Document::Document(std::filesystem::path filename, int dpi, int start_page)
     , dpi_(dpi)
     , current_page_(start_page)
 {
-    ++unique_id;
-    id = unique_id;
+    ++unique_id_;
+    id_ = unique_id_;
 
-    TRACE_FUNCTION_MSG("document({})", id);
+    TRACE_FUNCTION_MSG("document({})", id_);
 
     initialize_document();
 }
@@ -41,7 +41,7 @@ Document::Document(std::filesystem::path filename, int dpi, int start_page)
 
 Document::~Document()
 {
-    TRACE_FUNCTION_MSG("document({})", id);
+    TRACE_FUNCTION_MSG("document({})", id_);
 
     if (is_temporary()) {
         std::filesystem::remove(filename_);
@@ -76,7 +76,7 @@ Document::~Document()
 Page Document::get_page(int page_num, bool is_current, int width_px) const
 {
     SAFE_METHOD;
-    TRACE_FUNCTION_MSG("Document({}) Requesting page {} of {}, is_current={}, width={}", id, page_num,
+    TRACE_FUNCTION_MSG("Document({}) Requesting page {} of {}, is_current={}, width={}", id_, page_num,
                        filename_.string(), is_current, width_px);
 
     if (is_current)
@@ -129,13 +129,13 @@ Page Document::get_page(int page_num, bool is_current, int width_px) const
 void Document::initialize_document()
 {
     SAFE_METHOD;
-    TRACE_FUNCTION_MSG("Document({}) Initializing", id);
+    TRACE_FUNCTION_MSG("Document({}) Initializing", id_);
 
     modified_ = false;
 
     auto [ctx, doc] = open_fitz(filename_.string());
     if (!ctx || !doc) {
-        logger::error("Failed to open document({}): {}", id, filename_.string());
+        logger::error("Failed to open document({}): {}", id_, filename_.string());
         return;
     }
 
@@ -159,7 +159,7 @@ void Document::initialize_document()
     }
 
     if (total_pages == 0) {
-        logger::debug("Document({}) has no pages: {}", id, filename_.string());
+        logger::debug("Document({}) has no pages: {}", id_, filename_.string());
         close_fitz(ctx, doc);
         return;
     }

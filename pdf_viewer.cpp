@@ -43,18 +43,18 @@ class PageLabel : public QLabel {
 public:
     using QLabel::QLabel;
 
-    std::function<void(QPainter&)> paint_overlay;
+    std::function<void(QPainter&)> paint_overlay_;
 
 protected:
     void paintEvent(QPaintEvent* event) override
     {
         QLabel::paintEvent(event);
 
-        if (!paint_overlay)
+        if (!paint_overlay_)
             return;
 
         QPainter painter(this);
-        paint_overlay(painter);
+        paint_overlay_(painter);
     }
 };
 
@@ -457,7 +457,7 @@ void PDFViewer::init_ui(int page)
     connect(scrollbar_, &QScrollBar::valueChanged, this, &PDFViewer::on_scrollbar_value_changed);
 
     label_ = new PageLabel(this);
-    label_->paint_overlay = [this](QPainter& painter) {
+    label_->paint_overlay_ = [this](QPainter& painter) {
         paint_edit_overlays(painter);
     };
     label_->setStyleSheet("border: 0px;");

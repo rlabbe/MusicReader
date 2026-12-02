@@ -625,14 +625,14 @@ bool MusicReader::nativeEvent(const QByteArray& eventType, void* message, qintpt
 
     if (msg->message == WM_POWERBROADCAST) {
         if (msg->wParam == PBT_APMSUSPEND) {
-            was_suspended = true;
+            was_suspended_ = true;
             logger::debug("System going to sleep");
         } else if (msg->wParam == PBT_APMRESUMEAUTOMATIC || msg->wParam == PBT_APMRESUMESUSPEND) {
-            if (was_suspended) {
+            if (was_suspended_) {
                 QTimer::singleShot(500, this, [this]() {
                     force_redraw_all_viewers();
                 });
-                was_suspended = false;
+                was_suspended_ = false;
             }
             logger::debug("System resumed from sleep");
         }
@@ -881,15 +881,15 @@ void MusicReader::show_log_file()
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
-    if (!m_logViewer) {
-        m_logViewer = new FileViewer(logger::log_file_path(), this);
-        connect(m_logViewer, &QObject::destroyed, this, [this]() {
-            m_logViewer = nullptr;
+    if (!log_viewer_) {
+        log_viewer_ = new FileViewer(logger::log_file_path(), this);
+        connect(log_viewer_, &QObject::destroyed, this, [this]() {
+            log_viewer_ = nullptr;
         });
     }
-    m_logViewer->show();
-    m_logViewer->raise();
-    m_logViewer->activateWindow();
+    log_viewer_->show();
+    log_viewer_->raise();
+    log_viewer_->activateWindow();
 }
 
 void MusicReader::on_external_edit_document()
@@ -1827,19 +1827,19 @@ void MusicReader::on_application_state_changed(Qt::ApplicationState state)
 {
     if (state == Qt::ApplicationSuspended) {
         // Application is being suspended
-        was_suspended = true;
+        was_suspended_ = true;
         logger::debug("Application suspended");
         return;
     }
 
-    TRACE_FUNCTION_MSG("state: {} was_suspended: {}", to_string(state), was_suspended);
-    if (was_suspended && (state & Qt::ApplicationActive)) {
+    TRACE_FUNCTION_MSG("state: {} was_suspended_: {}", to_string(state), was_suspended_);
+    if (was_suspended_ && (state & Qt::ApplicationActive)) {
         // System likely woke from sleep
         QTimer::singleShot(100, this, [this]() {
             force_redraw_all_viewers();
         });
     }
-    was_suspended = false;
+    was_suspended_ = false;
 }
 
 void MusicReader::force_redraw_all_viewers()

@@ -331,9 +331,9 @@ private:
     // their destruction must not rewrite the saved document list.
     bool quitting_ = false;
 
-    FileViewer* m_logViewer = nullptr;
+    FileViewer* log_viewer_ = nullptr;
 
-    bool was_suspended = false;
+    bool was_suspended_ = false;
 
 signals:
     void fastSearchInitialized();
