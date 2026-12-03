@@ -91,7 +91,7 @@ void BookmarkPanel::init_ui()
     connect(unindent_button_, &QPushButton::clicked, this, &BookmarkPanel::unindent_selected_bookmarks);
     button_layout->addWidget(unindent_button_);
 
-    // Redo button
+    // Indent button
     indent_button_ = new QPushButton();
     indent_button_->setIcon(QIcon(":/MusicReader/images/right.ico"));
     indent_button_->setToolTip("Indent (CTRL+Left)");
@@ -307,11 +307,11 @@ void BookmarkPanel::add_bookmark()
         return;
 
     auto [page_num, valid] = main_window_->current_page("no current page in add_bookmark");
-    auto [handle, save_succcess] = doc->add_bookmark("Untitled", page_num);
+    auto [handle, save_success] = doc->add_bookmark("Untitled", page_num);
     setVisible(true);
     populate();
 
-    if (!save_succcess) {
+    if (!save_success) {
         logger::error("Failed to save bookmark");
         main_window_->display_error_message("Failed to save bookmark");
         return;

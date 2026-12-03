@@ -46,9 +46,7 @@ class PDFViewer : public QWidget {
     Q_OBJECT
 
 public:
-    // When document is created it isn't opened yet. So,
-    // create this class, call document->load_document(), and when it is
-    // complete call get_page(page_num, true).
+    // The document is already open; page is the first page to show.
     PDFViewer(std::shared_ptr<Document> document,
               ConfigFile* config,
               int page,
@@ -60,8 +58,6 @@ public:
     ~PDFViewer();
 
 
-    // call if the application is closing - this object may receive page_loaded events
-    // after the close event, and we want to ignore them.
     void closing() { closing_ = true; }
 
     int page_count() const { return renderer_.page_count(); }

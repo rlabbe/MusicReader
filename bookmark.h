@@ -78,14 +78,14 @@ public:
     // handle - The unique handle of the bookmark to find.
     //
     // Returns:
-    // The found Bookmark object if it exists, otherwise std::nullopt.
+    // The found Bookmark if it exists, otherwise nullptr.
     Bookmark* find(const BookmarkHandle& handle);
 
 
     // Moves this bookmark to a new parent or to the top level.
     //
     // Parameters:
-    // new_parent - The new parent bookmark handle, or std::nullopt if moving to top level.
+    // parent_handle - The new parent handle, or an empty BookmarkHandle to move to the top level.
     // top_level_bookmarks - The list of top-level bookmarks in the document.
     //
     // Returns:
@@ -96,7 +96,7 @@ private:
     // Generates a unique handle for bookmarks.
     //
     // Returns:
-    // A unique string that serves as the bookmark's handle.
+    // A unique integer that serves as the bookmark's handle.
     int generate_uuid();
 
 public:

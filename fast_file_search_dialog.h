@@ -46,7 +46,7 @@ class FastFileSearchDialog : public QDialog {
     Q_OBJECT
 
 public:
-    // DO NOT constrcut until initialize_data has been called
+    // DO NOT construct until initialize_data has been called
     FastFileSearchDialog(QWidget* parent, const ConfigFile& config, const QRect& size);
 
     static void initialize_data(const std::filesystem::path& directory);

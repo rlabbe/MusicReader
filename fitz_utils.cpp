@@ -34,7 +34,7 @@ fz_locks_context get_locks_context()
 }
 
 
-inline PixmapData render_page_seh(fz_context* ctx, fz_document* doc, int page_num, int dpi, std::atomic<bool>& quit_now)
+PixmapData render_page_seh(fz_context* ctx, fz_document* doc, int page_num, int dpi, std::atomic<bool>& quit_now)
 {
     PixmapData result {
         .ctx = ctx, .data = nullptr, .width = 0, .height = 0, .stride = 0, .depth = 0, .size = 0, .success = false};
@@ -65,7 +65,7 @@ inline PixmapData render_page_seh(fz_context* ctx, fz_document* doc, int page_nu
 }
 
 
-inline void close_fitz(fz_context* ctx, fz_document* doc)
+void close_fitz(fz_context* ctx, fz_document* doc)
 {
     fz_flush_warnings(ctx);
 
@@ -79,7 +79,7 @@ inline void close_fitz(fz_context* ctx, fz_document* doc)
 }
 
 
-inline std::pair<fz_context*, fz_document*> open_fitz(const std::filesystem::path& filename)
+std::pair<fz_context*, fz_document*> open_fitz(const std::filesystem::path& filename)
 {
     fz_locks_context locks = get_locks_context();
     fz_context* ctx = fz_new_context(nullptr, &locks, FZ_STORE_DEFAULT);

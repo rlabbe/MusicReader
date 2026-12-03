@@ -3,10 +3,8 @@
 #include <QScreen>
 #include <QFont>
 #include <QFontMetricsF>
-#include <unordered_set>
 #include <algorithm>
 #include <cmath>
-#include <map>
 #include <optional>
 #include <qpainter.h>
 #include <Windows.h>

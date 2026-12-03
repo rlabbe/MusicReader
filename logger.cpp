@@ -4,7 +4,6 @@
 #include <spdlog/sinks/rotating_file_sink.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <fstream>
-#include <regex>
 #include <filesystem>
 #include <iostream>
 #include "config_file.h"
@@ -588,7 +587,7 @@ std::string strip_extra_call_info(const std::string& funcsig)
     return func_name;
 }
 
-std::atomic<int> indent_level_;
+static std::atomic<int> indent_level_;
 
 int indent_level()
 {

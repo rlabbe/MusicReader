@@ -36,7 +36,7 @@ std::string trim(const std::string& text)
 std::string to_lower(std::string text)
 {
     for (char& c : text)
-        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        c = std::tolower(static_cast<unsigned char>(c));
     return text;
 }
 
@@ -168,15 +168,6 @@ bool resolve_document_path(const std::filesystem::path& directory,
 }
 
 
-// MuseScore processes that convert scores at the same time: half the hardware
-// threads. hardware_concurrency returns 0 when the count is unknown, so there is
-// always at least one. A conversion spends most of its time starting MuseScore
-// and laying out the score, so several overlap well. Each instance needs several
-// hundred megabytes of memory.
-const int half_the_hardware_threads = std::thread::hardware_concurrency() / 2;
-const int max_parallel_exports = half_the_hardware_threads > 0 ? half_the_hardware_threads : 2;
-
-
 // Converts every entry that is not already a PDF, and calls progress for every
 // entry in spec order.
 //
@@ -273,6 +264,8 @@ bool export_entries(const std::filesystem::path& musescore,
 
         start_pending();
     };
+
+    int max_parallel_exports = std::max(int(std::thread::hardware_concurrency()), 2);
 
     // Reports the entries that are next in spec order and starts the documents
     // that fit in the free slots.

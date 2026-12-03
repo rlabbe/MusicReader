@@ -17,7 +17,7 @@ std::filesystem::path path_to_os_convention(const std::filesystem::path& path)
     try {
         return std::filesystem::canonical(std::filesystem::absolute(path));
     } catch (const std::filesystem::filesystem_error& e) {
-        logger::logger::error("Error canonicalizing path: " + std::string(e.what()));
+        logger::error("Error canonicalizing path: " + std::string(e.what()));
         return std::filesystem::absolute(path);
     }
 }
@@ -420,22 +420,22 @@ void ConfigFile::read(bool reset_on_error)
         logger::info("Invalid or missing 'dev_dialog_size_'");
 
     if (j.contains("toolbar_location") && j["toolbar_location"].is_number_integer()) {
-        int toolbar_int = j["toolbar_location"].get<int>();
-        if (toolbar_int < 1 || toolbar_int > 4) {
-            logger::error("Invalid value for 'toolbar_location': " + std::to_string(toolbar_int));
-            toolbar_int = (int)ToolbarLocation::Left;
+        int toolbar_location = j["toolbar_location"].get<int>();
+        if (toolbar_location < 1 || toolbar_location > 4) {
+            logger::error("Invalid value for 'toolbar_location': " + std::to_string(toolbar_location));
+            toolbar_location = (int)ToolbarLocation::Left;
         } else
-            toolbar_location_ = (ToolbarLocation)toolbar_int;
+            toolbar_location_ = (ToolbarLocation)toolbar_location;
     } else {
         logger::error("Invalid or missing 'toolbar_location'");
     }
 
     if (j.contains("page_location") && j["page_location"].is_number_integer()) {
-        int toolbar_int = j["page_location"].get<int>();
-        if (toolbar_int < 0 || toolbar_int > 1)
-            logger::error("Invalid value for 'page_location': " + std::to_string(toolbar_int));
+        int page_location = j["page_location"].get<int>();
+        if (page_location < 0 || page_location > 1)
+            logger::error("Invalid value for 'page_location': " + std::to_string(page_location));
         else
-            page_location_ = (PageLocation)toolbar_int;
+            page_location_ = (PageLocation)page_location;
     } else
         logger::error("Invalid or missing 'page_location'");
 

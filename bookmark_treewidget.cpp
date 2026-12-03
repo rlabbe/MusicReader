@@ -1,5 +1,4 @@
 #include "bookmark_treewidget.h"
-#include <iostream>
 #include "bookmark_panel.h"
 #include "music_reader.h"
 #include "logger.h"

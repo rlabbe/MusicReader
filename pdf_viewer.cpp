@@ -2572,7 +2572,7 @@ AnnotationHandle PDFViewer::find_annotation_at_point(QMouseEvent* event) const
 
         // Use the on-disk /Rect (same hit-test Foxit/Acrobat do). Pad music
         // glyphs so the click target doesn't fall on the ink itself; text
-        // annotations already store a /Rect that surrounds the glyphs.
+        // annotations store a /Rect tight to the ink and need no padding.
         float pad = annotation.is_music_symbol_ ? music_selection_pad_pt : 0.0f;
         float annot_left = annotation.x_ - pad;
         float annot_right = annotation.x_ + annotation.width_ + pad;

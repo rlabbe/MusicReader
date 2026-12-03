@@ -26,15 +26,14 @@ struct PixmapData {
     bool success;
 };
 
-extern std::pair<fz_context*, fz_document*> open_fitz(const std::filesystem::path& filename);
-extern void close_fitz(fz_context* ctx, fz_document* doc);
+std::pair<fz_context*, fz_document*> open_fitz(const std::filesystem::path& filename);
+void close_fitz(fz_context* ctx, fz_document* doc);
 
 // Render a page from a document to a QPixmap. quit_now may change value if the
-// read thead is prematurely shut down (e.g. app close). Function tries to
+// read thread is prematurely shut down (e.g. app close). Function tries to
 // exit as soon as possible to make ui as fast as possible.
-extern QImage::Format image_format(const PixmapData& data);
-extern PixmapData
-render_page_seh(fz_context* ctx, fz_document* doc, int page_num, int dpi, std::atomic<bool>& quit_now);
+QImage::Format image_format(const PixmapData& data);
+PixmapData render_page_seh(fz_context* ctx, fz_document* doc, int page_num, int dpi, std::atomic<bool>& quit_now);
 
 
 enum class BookmarkResult {
@@ -47,8 +46,7 @@ enum class BookmarkResult {
     MuPdfException
 };
 
-extern BookmarkResult add_bookmarks_to_pdf(const std::filesystem::path& pdf_filename,
-                                           const std::vector<Bookmark>& bookmarks);
+BookmarkResult add_bookmarks_to_pdf(const std::filesystem::path& pdf_filename, const std::vector<Bookmark>& bookmarks);
 
 
 enum class TextResult {
@@ -61,19 +59,19 @@ enum class TextResult {
     MuPdfException
 };
 
-extern TextResult add_text_to_pdf(const std::filesystem::path& pdf_filename,
-                                  const std::string& text,
-                                  int page_num, // 1-based
-                                  float x,
-                                  float y, // in PDF points, (0,0) = bottom-left
-                                  float font_size,
-                                  const std::string& font_name,
-                                  int r,
-                                  int g,
-                                  int b);
+TextResult add_text_to_pdf(const std::filesystem::path& pdf_filename,
+                           const std::string& text,
+                           int page_num, // 1-based
+                           float x,
+                           float y, // in PDF points, (0,0) = bottom-left
+                           float font_size,
+                           const std::string& font_name,
+                           int r,
+                           int g,
+                           int b);
 
 // Encode a single Unicode codepoint as UTF-8. Used for SMuFL PUA codepoints.
-extern std::string codepoint_to_utf8(int codepoint);
+std::string codepoint_to_utf8(int codepoint);
 
 // Measure a single glyph's advance width and total ink height in points,
 // loading the font from disk on demand. Used to size music-symbol annotations
@@ -84,7 +82,7 @@ struct GlyphMetrics {
     float ascent;
     float descent;
 };
-extern GlyphMetrics
+GlyphMetrics
 measure_glyph(const std::filesystem::path& font_file, const std::string& font_family, int codepoint, float font_size);
 
 // Add a FreeText annotation that uses an embedded CID font (e.g. Bravura SMuFL).
@@ -94,19 +92,19 @@ measure_glyph(const std::filesystem::path& font_file, const std::string& font_fa
 // whose /Resources carry the embedded font, then injecting it via
 // pdf_set_annot_appearance — mupdf marks the annot as resynthesised and won't
 // regenerate over our stream.
-extern TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf_filename,
-                                                const std::string& text,
-                                                int page_num, // 1-based
-                                                float x,
-                                                float y, // PDF points, (0,0) = bottom-left, lower-left of rect
-                                                float width,
-                                                float height,
-                                                float font_size,
-                                                const std::string& font_family,
-                                                const std::filesystem::path& font_file, // TTF/OTF
-                                                int r,
-                                                int g,
-                                                int b);
+TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf_filename,
+                                         const std::string& text,
+                                         int page_num, // 1-based
+                                         float x,
+                                         float y, // PDF points, (0,0) = bottom-left, lower-left of rect
+                                         float width,
+                                         float height,
+                                         float font_size,
+                                         const std::string& font_family,
+                                         const std::filesystem::path& font_file, // TTF/OTF
+                                         int r,
+                                         int g,
+                                         int b);
 
-extern QImage qimage_from_pixmapdata(const PixmapData& data);
-extern QImage render_page(fz_context* ctx, fz_document* doc, int page_num, int dpi, std::atomic<bool>& quit_now);
+QImage qimage_from_pixmapdata(const PixmapData& data);
+QImage render_page(fz_context* ctx, fz_document* doc, int page_num, int dpi, std::atomic<bool>& quit_now);

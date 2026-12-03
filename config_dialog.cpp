@@ -109,7 +109,7 @@ void ConfigDialog::setup_ui()
 
     check_append_log_ = new QCheckBox("append to log each run", this);
     check_append_log_->setWhatsThis(
-        "If enabled the log will contain ouput from all runs, otherwise it will be cleared on each app launch");
+        "If enabled the log will contain output from all runs, otherwise it will be cleared on each app launch");
 
     btn_save_ = new QPushButton("Save", this);
     btn_save_->setDefault(true);

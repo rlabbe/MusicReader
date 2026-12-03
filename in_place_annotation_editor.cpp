@@ -2,28 +2,27 @@
 #include "annotation_coords.h"
 #include "config_file.h"
 #include "logger.h"
-#include <iostream>
 
 // InPlaceAnnotationEditor Design
 // ==============================
 //
-// This is a transparent text input widget overlaid on the PDF view. Its sole purpose
-// is to capture keystrokes and provide a cursor - the actual text rendering is done
-// by MuPDF. MuPDF and Qt use different font metrics, so Qt-rendered text won't match
-// the final PDF annotation position/size
+// A text input widget overlaid on the PDF view. It captures keystrokes and
+// shows the text with Qt's font while the user edits. MuPDF renders the
+// preview and the final annotation because Qt and MuPDF use different font
+// metrics, so Qt-rendered text would not match the PDF position or size.
 //
 // How it works:
-// 1. User clicks on PDF in annotation mode -> start_editing() positions this widget
-// 2. As user types, text_changed_for_preview signal triggers MuPDF to render a preview
-// 3. set_preview_mode(true) makes Qt's text invisible (color: transparent) so only
-//    MuPDF's rendered preview shows through
-// 4. The widget still displays the cursor, allowing the user to see where they're typing
-// 5. On Enter/focus loss, editing_finished signal sends final text to create the annotation
+// 1. User clicks on the PDF in annotation mode; start_editing() positions the
+//    widget at the click.
+// 2. As the user types, text_changed_for_preview triggers a MuPDF preview.
+// 3. set_preview_mode(true) makes the Qt text transparent and keeps the
+//    cursor visible, so only the MuPDF preview shows.
+// 4. Enter or focus loss finishes editing; Escape also exits annotation mode.
 //
 // Key signals:
-// - text_changed_for_preview: emitted on each keystroke for live MuPDF preview
-// - editing_finished: emitted when user presses Enter or widget loses focus
-// - escape_pressed: emitted to exit annotation mode entirely
+// - text_changed_for_preview: emitted when the text changes, for the preview
+// - editing_finished: emitted when editing ends
+// - escape_pressed: emitted when Escape exits annotation mode
 
 InPlaceAnnotationEditor::InPlaceAnnotationEditor(ConfigFile* config, QWidget* parent)
     : QTextEdit(parent)
