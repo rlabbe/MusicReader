@@ -51,8 +51,6 @@ public slots:
     void resume_tracking() { tracking_paused_ = false; }
 
 private:
-    BookmarkHandle find_bookmark_by_page(int page_num, const std::vector<Bookmark>& bookmarks);
-
     std::pair<int, BookmarkHandle> find_bookmark_for_page(int page_num, const std::vector<Bookmark>& bookmarks);
     std::vector<std::pair<int, BookmarkHandle>> flatten_bookmarks(const std::vector<Bookmark>& bookmarks);
 
@@ -75,7 +73,6 @@ private:
 
     void on_bookmark_clicked(QTreeWidgetItem* item, int);
     void on_bookmark_edited(QTreeWidgetItem* item, int);
-    void update_undo_redo_buttons();
     QList<int> selected_rows() const;
 
     // true iff the selection allows for indent/unindent

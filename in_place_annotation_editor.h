@@ -31,10 +31,8 @@ protected:
 
 private:
     void finish_editing();
-    void cancel_editing();
 
     ConfigFile* config_ = nullptr;
     bool editing_finished_ = false;
     float dpi_scale_ = 1.0f;
-    bool preview_mode_ = false;
 };

@@ -31,7 +31,6 @@ private:
     QSpinBox* spin_max_recent_documents_;
     QSpinBox* spin_save_cadence_;
 
-    QComboBox* combo_theme_;
     QComboBox* combo_log_level_;
 
     QComboBox* combo_horiz_alignment_;

@@ -3,8 +3,8 @@
 #include <string>
 #include <vector>
 #include <filesystem>
-#include <future>
 #include <mutex>
+#include <condition_variable>
 #include <atomic>
 #include <memory>
 #pragma warning(push, 0)
@@ -113,7 +113,6 @@ public:
     void save_performance_data();
 
 signals:
-    void document_loaded(std::string name, int page);
     void bookmarks_loaded();
 
 private:
@@ -141,7 +140,6 @@ private:
     // actually changed.
     bool
     update_annotation_in_pdf(const Annotation& old_ann, const Annotation& new_ann, bool preserve_appearance = false);
-    void clear_completed_features();
 
     std::vector<Bookmark> bookmarks_;
     std::vector<Annotation> annotations_;
@@ -159,8 +157,6 @@ private:
 
     std::vector<std::vector<Bookmark>> undo_stack_;
     std::vector<std::vector<Bookmark>> redo_stack_;
-
-    std::vector<std::future<void>> save_futures_;
 
     std::recursive_mutex bookmark_mutex_;
 

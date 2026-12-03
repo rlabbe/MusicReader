@@ -87,7 +87,7 @@ private:
     void save_bookmarks_to_file();
 
     void closeEvent(QCloseEvent* event) override;
-    bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override;
+    bool nativeEvent(const QByteArray& event_type, void* message, qintptr* result) override;
     QMenu* createPopupMenu() override { return nullptr; }
 
     // called after config file changed, update all the UI to reflect
@@ -127,49 +127,17 @@ private:
     void open_file_dialog_default_path();
     void open_file_dialog(const std::filesystem::path& pathname);
     void open_dev_status_dialog();
-    // Metronome dialog plumbing.
-    //
-    // The dialog is a third-party PolyMetronomeLib widget constructed with
-    // no_focus=true so it never steals keyboard focus from MusicReader.
-    // It is created lazily on first show, kept alive for the lifetime of
-    // the main window (WA_DeleteOnClose=false), and hide/show is used
-    // instead of close/open so its state survives between sessions.
-    //
-    // show_metronome_dialog               creates (first time only) and shows
-    //                                     the dialog, restoring its on-screen
-    //                                     position from ConfigFile and the
-    //                                     per-PDF state from the active doc.
-    // apply_metronome_state_to_dialog     pushes the active document's saved
-    //                                     metronome state (JSON in .mrd)
-    //                                     into the dialog. Called on tab
-    //                                     switch and on dialog open.
-    //                                     [currently early-returned — see .cpp]
-    // on_metronome_state_changed          connected to the dialog's
-    //                                     state_changed signal; serialises
-    //                                     the new state and starts the
-    //                                     debounce timer.
-    //                                     [currently early-returned — see .cpp]
-    // flush_metronome_save                writes the pending doc's info
-    //                                     file. Called from the debounce
-    //                                     timer, on tab switch, and at exit.
-    //                                     [currently early-returned — see .cpp]
     void show_metronome_dialog();
-    void apply_metronome_state_to_dialog();
-    void on_metronome_state_changed();
-    void flush_metronome_save();
 
     void open_fast_search_dialog();
     void open_config_dialog();
     void open_musescore_export_dialog();
     void open_create_book_dialog();
     void update_recent_files_list();
-    void toggle_draw_margin() { /*TODO*/ }
     void toggle_bookmark_panel();
     void toggle_toolbar_visibility();
     void toggle_menu_visibility();
     void toggle_statusbar_visibility();
-    void set_light_theme() { /*TODO*/ }
-    void set_dark_theme() { /*TODO*/ }
 
     void update_logging_level();
 
@@ -214,14 +182,12 @@ private:
     void set_page_view_count(int count);
 
     void go_to_bookmark(int page_num);
-    void update_menu_bookmark_visibility();
     void show_context_menu(const QPoint& pos);
 
     void on_reload_document();
     // Loads the file of viewer again from disk and replaces the document in it.
     void reload_viewer(PDFViewer* viewer);
     void on_external_edit_document(); // edit with external viewer
-    void on_document_loaded(std::string name, int page);
 
     // Check if the given document is open in any window and return its viewer
     PDFViewer* open_viewer(const std::filesystem::path& name) const;
@@ -240,7 +206,6 @@ private:
     void toggle_tab_visibility();
 
 
-    QToolBar* main_toolbar_ = nullptr;
     StatusBar* status_bar_ = nullptr;
     QSplitter* splitter_ = nullptr;
     BookmarkPanel* bookmark_panel_ = nullptr;
@@ -249,13 +214,10 @@ private:
 
     QMenu* open_recent_menu_ = nullptr;
     QMenu* edit_menu_ = nullptr;
-    QAction* edit_margin_action_ = nullptr;
     QAction* undo_action_ = nullptr;
     QAction* redo_action_ = nullptr;
     QAction* goto_action_ = nullptr;
     QAction* bookmark_menu_action_ = nullptr;
-    QAction* light_theme_menu_item_ = nullptr;
-    QAction* dark_theme_menu_item_ = nullptr;
     QToolBar* toolbar_ = nullptr;
     QComboBox* toolbar_page_selector_ = nullptr;
     QLCDNumber* toolbar_clock_ = nullptr;
@@ -263,7 +225,6 @@ private:
     QAction* view_toggle_action_ = nullptr;
     QAction* page_step_action_ = nullptr;
     QAction* zoom_in_out_action_ = nullptr;
-    QAction* margin_action_ = nullptr;
     QAction* statusbar_menu_action_ = nullptr;
     QAction* toolbar_menu_action_ = nullptr;
     QAction* menubar_menu_action_ = nullptr;
@@ -293,7 +254,6 @@ private:
 
     QTimer* timer_ = nullptr;
     FullscreenExitButton* exit_button_ = nullptr;
-    bool has_full_menu_bar_ = true;
 
     bool tabs_visible_ = true; // we can show/hide the tabs with T key
 
@@ -305,17 +265,6 @@ private:
     // first show, kept alive across hide/show. Set back to nullptr by the
     // QObject::destroyed connection if Qt ever tears it down.
     PolyMetronomeDialog* metronome_dialog_ = nullptr;
-
-    // Debounces per-PDF metronome state writes. The dialog can emit
-    // state_changed many times per second (slider drags, dial spins); we
-    // restart this 500ms one-shot on every change and only flush when it
-    // fires, so we don't churn the info file on disk.
-    QTimer* metronome_save_timer_ = nullptr;
-
-    // The Document whose info file owes a write. Captured when the dialog
-    // emits state_changed, flushed by flush_metronome_save(). Held by
-    // shared_ptr so the doc can't disappear out from under a pending save.
-    std::shared_ptr<Document> metronome_save_pending_doc_;
 
     // Mouse hiding related members
     QTimer* mouse_hide_timer_ = nullptr;
@@ -334,10 +283,4 @@ private:
     FileViewer* log_viewer_ = nullptr;
 
     bool was_suspended_ = false;
-
-signals:
-    void fast_search_initialized();
-
-    // Notify UI when loading is done
-    void document_loaded(std::string name, int page);
 };

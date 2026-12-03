@@ -6,8 +6,6 @@
 #include <iostream>
 #include <QtWidgets>
 #include <QtConcurrent/QtConcurrent>
-#include <QJsonDocument>
-#include <QJsonObject>
 
 #include "bookmark_titlebar.h"
 #include "bookmark_treewidget.h"
@@ -89,12 +87,6 @@ MusicReader::~MusicReader()
 }
 
 // DOCUMENT AND TABS
-void MusicReader::on_document_loaded(std::string name, int page)
-{
-    if (auto* viewer = open_viewer(name))
-        viewer->get_page(page);
-}
-
 PDFViewer* MusicReader::current_tab() const
 {
     SAFE_METHOD;
@@ -483,7 +475,6 @@ void MusicReader::closeEvent(QCloseEvent* event)
 
 
     DevStatusDialog::close_if_open();
-    flush_metronome_save();
     save_config();
 
     // The config now lists the documents in the detached windows. From here on
@@ -607,7 +598,7 @@ bool MusicReader::handle_mouse_movement(QObject* watched, QEvent* event)
     return false;
 }
 
-bool MusicReader::nativeEvent(const QByteArray& eventType, void* message, qintptr* result)
+bool MusicReader::nativeEvent(const QByteArray& event_type, void* message, qintptr* result)
 {
     SAFE_METHOD;
 
@@ -638,7 +629,7 @@ bool MusicReader::nativeEvent(const QByteArray& eventType, void* message, qintpt
         }
     }
 #endif
-    return QMainWindow::nativeEvent(eventType, message, result);
+    return QMainWindow::nativeEvent(event_type, message, result);
 }
 
 void MusicReader::keyPressEvent(QKeyEvent* event)
@@ -729,11 +720,11 @@ void MusicReader::setup_mouse_hiding()
         // Only hide cursor if we're over a document
         PDFViewer* current = current_viewer();
         if (current) {
-            QRect viewerRect = current->rect();
-            QPoint globalPos = QCursor::pos();
-            QPoint localPos = current->mapFromGlobal(globalPos);
+            QRect viewer_rect = current->rect();
+            QPoint global_pos = QCursor::pos();
+            QPoint local_pos = current->mapFromGlobal(global_pos);
 
-            if (viewerRect.contains(localPos)) {
+            if (viewer_rect.contains(local_pos)) {
                 QApplication::setOverrideCursor(Qt::BlankCursor);
                 cursor_hidden_ = true;
             }
@@ -1021,12 +1012,6 @@ void MusicReader::on_tab_current_changed()
     if (viewer)
         viewer->clear_selection();
 
-    // Persist any pending metronome change to the previous document, then
-    // load the new document's state into the dialog (no-op if dialog absent).
-    if (metronome_save_pending_doc_)
-        flush_metronome_save();
-    apply_metronome_state_to_dialog();
-
     update_title();
     update_bookmark_panel();
     show_page_count();
@@ -1034,7 +1019,6 @@ void MusicReader::on_tab_current_changed()
         return;
 
     viewer->refresh_if_dirty();
-    viewer->update_status_bar();
 
     // Update page break edit button state based on current viewer
     page_break_edit_action_->setChecked(viewer->in_page_break_edit_mode());
@@ -1165,9 +1149,6 @@ void MusicReader::on_tab_drag_finished(QTabWidget* source, int index, const QPoi
     window->move(global_pos - QPoint(120, 30));
     window->show();
 
-    if (auto* viewer = page->findChild<PDFViewer*>())
-        viewer->update_status_bar();
-
     save_open_documents_to_config();
 }
 
@@ -1219,9 +1200,6 @@ DetachedWindow* MusicReader::create_detached_window()
             return;
 
         window->setWindowTitle(current_tabs->tabText(current_tabs->currentIndex()));
-
-        if (auto* viewer = page->findChild<PDFViewer*>())
-            viewer->update_status_bar();
     });
 
     connect(tabs, &QTabWidget::tabCloseRequested, this, [this, window](int index) {
@@ -1403,12 +1381,6 @@ void MusicReader::go_to_bookmark(int page_num)
     }
 }
 
-void MusicReader::update_menu_bookmark_visibility()
-{
-    // TODO
-    SAFE_METHOD;
-}
-
 void MusicReader::refresh_all_documents()
 {
     SAFE_METHOD;
@@ -1477,12 +1449,12 @@ bool MusicReader::display_query(const std::string& msg)
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    QMessageBox msgBox(this);
-    msgBox.setIcon(QMessageBox::Question);
-    msgBox.setText(QString::fromStdString(msg));
-    msgBox.setWindowTitle("Confirmation");
-    msgBox.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
-    return msgBox.exec() == QMessageBox::Yes;
+    QMessageBox msg_box(this);
+    msg_box.setIcon(QMessageBox::Question);
+    msg_box.setText(QString::fromStdString(msg));
+    msg_box.setWindowTitle("Confirmation");
+    msg_box.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
+    return msg_box.exec() == QMessageBox::Yes;
 }
 
 void MusicReader::update_memory_usage()
@@ -1883,17 +1855,17 @@ void MusicReader::check_first_run_tour()
     TRACE_CALL;
 
     if (!config_.tour_has_run()) {
-        QMessageBox msgBox(this);
-        msgBox.setWindowTitle("Welcome to MusicReader");
-        msgBox.setText("Would you like to take a quick tour of MusicReader's features?");
-        msgBox.setInformativeText("You can always access the tour later through the menu View | Tour...");
-        msgBox.setIcon(QMessageBox::Question);
-        msgBox.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
-        msgBox.setDefaultButton(QMessageBox::Yes);
+        QMessageBox msg_box(this);
+        msg_box.setWindowTitle("Welcome to MusicReader");
+        msg_box.setText("Would you like to take a quick tour of MusicReader's features?");
+        msg_box.setInformativeText("You can always access the tour later through the menu View | Tour...");
+        msg_box.setIcon(QMessageBox::Question);
+        msg_box.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
+        msg_box.setDefaultButton(QMessageBox::Yes);
 
         config_.set_tour_has_run(true); // Mark as shown regardless of choice
 
-        if (msgBox.exec() == QMessageBox::Yes)
+        if (msg_box.exec() == QMessageBox::Yes)
             open_tour_dialog();
     }
 }
@@ -2324,17 +2296,12 @@ void MusicReader::open_dev_status_dialog()
 }
 
 // Lazy-create the metronome dialog on first call, then restore its last
-// known geometry and per-PDF state and bring it on screen.
+// known geometry and bring it on screen.
 //
 // The dialog is constructed with no_focus=true: PolyMetronomeLib then sets
 // it up as a frameless, never-activating tool palette so MusicReader keeps
 // keyboard focus while the user clicks sliders/dials/buttons inside it.
 // See PolyMetronomeDialog's constructor for the focus-prevention details.
-//
-// The dialog is reused across opens — WA_DeleteOnClose is disabled so
-// hide() leaves it intact; subsequent calls just re-show the existing
-// instance. The QObject::destroyed connection clears the pointer in the
-// event Qt does eventually tear it down (e.g. on app shutdown).
 void MusicReader::show_metronome_dialog()
 {
     SAFE_METHOD;
@@ -2349,17 +2316,6 @@ void MusicReader::show_metronome_dialog()
             metronome_dialog_ = nullptr;
         });
 
-        // state_changed fires whenever the user moves a slider, spins the
-        // dial, edits a meter, etc. We use it to write per-PDF state.
-        connect(metronome_dialog_, &PolyMetronomeDialog::state_changed, this, &MusicReader::on_metronome_state_changed);
-
-        // 500ms debounce: collapses bursts of state_changed signals (slider
-        // drags) into a single info file write.
-        metronome_save_timer_ = new QTimer(this);
-        metronome_save_timer_->setSingleShot(true);
-        metronome_save_timer_->setInterval(500);
-        connect(metronome_save_timer_, &QTimer::timeout, this, &MusicReader::flush_metronome_save);
-
         // Watch for QEvent::Hide so we can persist the dialog's last
         // on-screen geometry to the global config (see eventFilter()).
         // This is independent of the focus-blocking event filter the
@@ -2367,9 +2323,6 @@ void MusicReader::show_metronome_dialog()
         // watches FocusIn/WindowActivate and lives in the library.
         metronome_dialog_->installEventFilter(this);
     }
-
-    // Pull the active document's saved metronome settings into the dialog.
-    apply_metronome_state_to_dialog();
 
     // Restore the last on-screen size and position from the global config.
     // Width/height are applied first so the dialog is the right size when
@@ -2418,99 +2371,6 @@ void MusicReader::show_metronome_dialog()
     metronome_dialog_->show();
     metronome_dialog_->raise();
 }
-
-// Per-PDF metronome state: load
-//
-// Reads the active document's metronome state (a compact JSON blob stored
-// in the .mrd info file) and pushes it into the dialog. apply_state() does
-// not re-emit state_changed, so this round-trip won't kick the save
-// timer back on.
-//
-// Falls through to a default-constructed PolyMetronomeState (nice
-// defaults built into the struct) if there is no document, no saved
-// state, or the JSON fails to parse.
-//
-// Currently early-returned — the per-PDF feature is paused while the
-// approach is reworked. The body is kept so the wiring is preserved
-// for when it's re-enabled. See also on_metronome_state_changed and
-// flush_metronome_save.
-void MusicReader::apply_metronome_state_to_dialog()
-{
-    SAFE_METHOD;
-    return; // TODO: per-PDF metronome state temporarily disabled
-    /*if (!metronome_dialog_)
-        return;
-
-    PolyMetronomeState s;
-    auto doc = current_document();
-    if (doc) {
-        const std::string& json_str = doc->performance_data().metronome_state();
-        if (!json_str.empty()) {
-            QJsonParseError err{};
-            QJsonDocument jd = QJsonDocument::fromJson(QByteArray::fromStdString(json_str), &err);
-            if (err.error == QJsonParseError::NoError && jd.isObject())
-                s = PolyMetronomeState::from_json(jd.object());
-            else
-                logger::warning("Metronome state JSON parse failed for {}: {}", doc->filename(),
-                                err.errorString().toStdString());
-        }
-    }
-    metronome_dialog_->apply_state(s);*/
-}
-
-// Per-PDF metronome state: capture pending save
-//
-// Connected to PolyMetronomeDialog::state_changed. Serialises the
-// dialog's current state to compact JSON, stashes it in the active
-// document's PerformanceData, and (re)starts the debounce timer so the
-// info file is only written once after a burst of changes settles.
-//
-// If a save is already pending for a *different* document (the user
-// switched tabs mid-edit), flush that one first so its edits are not
-// clobbered when we overwrite metronome_save_pending_doc_ below.
-//
-// Currently early-returned — see apply_metronome_state_to_dialog.
-void MusicReader::on_metronome_state_changed()
-{
-    SAFE_METHOD;
-    return; // TODO: per-PDF metronome state temporarily disabled
-    /*if (!metronome_dialog_)
-        return;
-    auto doc = current_document();
-    if (!doc)
-        return;
-
-    if (metronome_save_pending_doc_ && metronome_save_pending_doc_ != doc)
-        flush_metronome_save();
-
-    QJsonDocument jd(metronome_dialog_->state().to_json());
-    QByteArray ba = jd.toJson(QJsonDocument::Compact);
-    doc->performance_data().set_metronome_state(ba.toStdString());
-
-    metronome_save_pending_doc_ = doc;
-    metronome_save_timer_->start();*/
-}
-
-// Per-PDF metronome state: write to disk
-//
-// Flushes any pending state change to the corresponding document's
-// .mrd info file. Called from the debounce timer's timeout, on tab change,
-// and at app exit. Cancels the timer first so a flush forced from
-// outside the timer doesn't re-fire it for the same data.
-//
-// Currently early-returned — see apply_metronome_state_to_dialog.
-void MusicReader::flush_metronome_save()
-{
-    SAFE_METHOD;
-    return; // TODO: per-PDF metronome state temporarily disabled
-    /*if (metronome_save_timer_)
-        metronome_save_timer_->stop();
-    if (!metronome_save_pending_doc_)
-        return;
-    metronome_save_pending_doc_->save_performance_data();
-    metronome_save_pending_doc_.reset();*/
-}
-
 
 void MusicReader::open_file_dialog_default_path()
 {
@@ -2640,9 +2500,8 @@ void MusicReader::setup_UI()
     connect(tab_widget_, &QTabWidget::customContextMenuRequested, this, &MusicReader::show_context_menu);
 
     // repaint the tab bar when a tab is moved, plus save the new order to config
-    auto* tabBar = tab_widget_->tabBar();
-    connect(tabBar, &QTabBar::tabMoved, this, &MusicReader::on_tab_moved);
-    connect(this, &MusicReader::document_loaded, this, &MusicReader::on_document_loaded);
+    auto* tab_bar = tab_widget_->tabBar();
+    connect(tab_bar, &QTabBar::tabMoved, this, &MusicReader::on_tab_moved);
 
     splitter_->addWidget(tab_widget_);
     splitter_->setStretchFactor(0, 0); // Give bookmark panel minimal space
@@ -3342,9 +3201,6 @@ void MusicReader::create_bookmark_panel()
     bookmark_panel_ = new BookmarkPanel(this);
     [[maybe_unused]] bool s =
         connect(bookmark_panel_, &BookmarkPanel::bookmark_clicked, this, &MusicReader::go_to_bookmark);
-
-    connect(bookmark_panel_, &BookmarkPanel::bookmark_visibility_changed, this,
-            &MusicReader::update_menu_bookmark_visibility);
 }
 
 void MusicReader::create_status_bar()

@@ -23,37 +23,6 @@ std::filesystem::path path_to_os_convention(const std::filesystem::path& path)
 }
 
 
-// Implementation of get_persistent_config_path
-std::filesystem::path get_persistent_config_path(const std::string& filename)
-{
-    return filename;
-
-    /*
-#ifdef _WIN32
-    // Retrieve the APPDATA environment variable on Windows
-    wchar_t *wappdata = nullptr;
-    size_t len = 0;
-    _wdupenv_s(&wappdata, &len, L"APPDATA");
-    if (wappdata) {
-        // Construct the path: %APPDATA%\MusicReader\filename
-        std::filesystem::path path = std::filesystem::path(wappdata) / L"MusicReader" / std::filesystem::path(filename);
-        free(wappdata);
-        return path;
-    }
-#else
-    // Retrieve the HOME environment variable on Unix-like systems
-    const char *home = std::getenv("HOME");
-    if (home) {
-        // Construct the path: $HOME/.config/MusicReader/filename
-        return std::filesystem::path(home) / ".config" / "MusicReader" / filename;
-    }
-#endif
-    // Fallback to the current working directory if environment variables are not set
-    return std::filesystem::current_path() / filename;
-    */
-}
-
-
 // Implementation of point_to_same_file
 bool point_to_same_file(const std::filesystem::path& path1, const std::filesystem::path& path2)
 {
@@ -204,7 +173,7 @@ static bool string_to_page_vertical_location(const std::string& str, PageVertica
 
 // Constructor
 ConfigFile::ConfigFile()
-    : filename_(get_persistent_config_path("MusicReader.config"))
+    : filename_("MusicReader.config")
     , save_operation_enabled_(true)
 {
     set_defaults();
@@ -311,16 +280,6 @@ void ConfigFile::read(bool reset_on_error)
         book_save_exports_ = j["book_save_exports"].get<bool>();
 
     // developer only
-    if (j.contains("dev_page_load_delay"))
-        page_load_delay_ = j["dev_page_load_delay"].get<int>();
-    else
-        page_load_delay_ = 0;
-
-    if (j.contains("dev_do_async_loads"))
-        do_async_loads_ = j["dev_do_async_loads"].get<bool>();
-    else
-        do_async_loads_ = true;
-
     if (j.contains("dev_trace_while_debug_logging"))
         trace_while_debug_logging_ = j["dev_trace_while_debug_logging"].get<bool>();
     else
@@ -683,8 +642,6 @@ json ConfigFile::to_json() const
     j["musescore_export_open_after"] = musescore_export_open_after_;
     j["musescore_path"] = std::string(reinterpret_cast<const char*>(musescore_path_.u8string().c_str()));
     j["book_save_exports"] = book_save_exports_;
-    j["dev_page_load_delay"] = page_load_delay_;
-    j["dev_do_async_loads"] = do_async_loads_;
     j["dev_trace_while_debug_logging"] = trace_while_debug_logging_;
     j["dev_debug_annotations"] = debug_annotations_;
 
@@ -923,8 +880,6 @@ void ConfigFile::set_defaults()
     border_margin_ = 10;
     music_directory_ = "";
     log_level_ = LogLevel::Normal;
-    page_load_delay_ = 0;
-    do_async_loads_ = true;
     trace_while_debug_logging_ = true;
     debug_annotations_ = false;
     dev_mode_ = false;
@@ -994,8 +949,6 @@ std::string ConfigFile::repr() const
     j["musescore_export_open_after"] = musescore_export_open_after_;
     j["musescore_path"] = musescore_path_.string();
     j["book_save_exports"] = book_save_exports_;
-    j["dev_page_load_delay"] = page_load_delay_;
-    j["dev_do_async_loads"] = do_async_loads_;
     j["dev_trace_while_debug_logging"] = trace_while_debug_logging_;
 
     return j.dump(4); // Pretty print with 4 spaces indentation

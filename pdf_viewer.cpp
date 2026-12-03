@@ -93,20 +93,6 @@ PDFViewer::~PDFViewer()
 }
 
 
-void PDFViewer::update_status_bar()
-{
-    SAFE_METHOD;
-    TRACE_CALL;
-    REQUIRES(document_);
-    REQUIRES(status_bar_);
-
-    if (!status_bar_)
-        return;
-    if (!isVisible())
-        return;
-}
-
-
 bool PDFViewer::in_single_page_view() const
 {
     SAFE_METHOD;
@@ -146,10 +132,6 @@ void PDFViewer::refresh()
     // Clear any annotation selection when mode changes (zoom, page view, performance mode)
     clear_selection();
 
-    // PrefetchEntry::valid() does not track every piece of state that triggers
-    // a refresh, so drop cached pixmaps to force a re-render on next navigation.
-    clear_prefetch();
-
     const int count = renderer_.page_count();
     if (count == 0)
         return;
@@ -158,21 +140,14 @@ void PDFViewer::refresh()
 
     const bool is_double = in_double_page_view();
 
-    PrefetchEntry entry = is_double ? make_double_page_entry(current_idx, PageRequestType::CurrentDisplay)
-                                    : make_single_page_entry(current_idx, PageRequestType::CurrentDisplay);
+    PageRender entry = is_double ? make_double_page_entry(current_idx, PageRequestType::CurrentDisplay)
+                                 : make_single_page_entry(current_idx, PageRequestType::CurrentDisplay);
 
     int physical_page = entry.p1.page_num;
 
     page_ = PixmapPage(entry.rendered, physical_page, is_double);
 
     update_image();
-
-    // Prefetch next and previous indices
-    if (current_idx + 1 <= count)
-        prefetch_async(current_idx + 1);
-
-    if (current_idx - 1 >= 1)
-        prefetch_async(current_idx - 1);
 
     if (bookmark_panel_)
         bookmark_panel_->select_page(physical_page);
@@ -183,7 +158,6 @@ void PDFViewer::refresh()
     manual_scrollbar_change_ = false;
 
     update_scrollbar_visibility();
-    update_status_bar();
 
     emit page_changed(current_idx);
 }
@@ -249,9 +223,6 @@ void PDFViewer::replace_document(std::shared_ptr<Document> document, int page)
         renderer_.goto_physical_page(page);
         index = qBound(1, renderer_.current_index(), count);
     }
-
-    // Prefetch entries were rendered from the old document.
-    clear_prefetch();
 
     get_page(index);
 
@@ -547,54 +518,6 @@ void PDFViewer::update_scrollbar_visibility()
 }
 
 
-void PDFViewer::prefetch_async(int /*index*/)
-{
-    /*SAFE_METHOD;
-    TRACE_CALL;
-    REQUIRES(document_);
-
-
-    if (!config_->do_async_loads())
-        return;
-
-    std::jthread([this, index]() {
-        const int count = renderer_.page_count();
-        if (index < 1 || index > count)
-            return;
-
-        const bool is_double = in_double_page_view();
-        int current_idx = renderer_.current_index();
-
-        // Choose correct slot
-        PrefetchEntry& slot = (index > current_idx) ? prefetch_.next : prefetch_.prev;
-        if (slot.index == index && slot.double_page == is_double)
-            return; // Already prefetched, matching mode
-
-        PrefetchEntry entry = is_double ? make_double_page_entry(index) : make_single_page_entry(index);
-
-        if (entry.rendered.isNull())
-            return;
-
-        {
-            std::lock_guard lock(prefetch_mutex_);
-            PrefetchEntry& dest = (entry.index > current_idx) ? prefetch_.next : prefetch_.prev;
-            dest = std::move(entry);
-            logger::info("Prefetched page index {}", index);
-        }
-    }).detach();*/
-}
-
-
-void PDFViewer::clear_prefetch()
-{
-    SAFE_METHOD;
-    TRACE_FUNCTION;
-
-    prefetch_.next.clear();
-    prefetch_.prev.clear();
-}
-
-
 // Compute the crop QRect for a single page image, taking the user paper crop
 // and the segment range into account. The returned rect is in the image's
 // pixel space.
@@ -712,15 +635,15 @@ QRect PDFViewer::compute_display_rect(const PixmapPage& p, PageRenderer::Segment
 }
 
 
-PDFViewer::PrefetchEntry PDFViewer::make_double_page_entry(int index, PageRequestType request_type) const
+PDFViewer::PageRender PDFViewer::make_double_page_entry(int index, PageRequestType request_type) const
 {
     SAFE_METHOD;
     TRACE_FUNCTION_MSG("index={}", index);
 
     if (!config_ || !document_)
-        return PrefetchEntry(index, false, 0);
+        return {};
 
-    PrefetchEntry entry(index, true, config_->border_margin());
+    PageRender entry;
 
     // Get page at this index from renderer
     int base_width = display_width_px();
@@ -763,15 +686,15 @@ PDFViewer::PrefetchEntry PDFViewer::make_double_page_entry(int index, PageReques
 }
 
 
-PDFViewer::PrefetchEntry PDFViewer::make_single_page_entry(int index, PageRequestType request_type) const
+PDFViewer::PageRender PDFViewer::make_single_page_entry(int index, PageRequestType request_type) const
 {
     SAFE_METHOD;
     TRACE_FUNCTION_MSG("index={}", index);
 
     if (!config_ || !document_)
-        return PrefetchEntry(index, false, 0);
+        return {};
 
-    PrefetchEntry entry(index, false, config_->border_margin());
+    PageRender entry;
 
     // Get page at this index from renderer
     int base_width = display_width_px();
@@ -838,29 +761,8 @@ void PDFViewer::get_page(int index)
 
     const bool is_double = in_double_page_view();
 
-    // Check if this index is already in prefetch cache
-    PrefetchEntry entry;
-    bool found_in_cache = false;
-
-    {
-        std::lock_guard lock(prefetch_mutex_);
-        if (prefetch_.next.valid(index, *config_)) {
-            logger::debug("CACHE HIT next, moving entry");
-            entry = std::move(prefetch_.next);
-            prefetch_.next.clear();
-            found_in_cache = true;
-        } else if (prefetch_.prev.valid(index, *config_)) {
-            logger::debug("CACHE HIT prev, moving entry");
-            entry = std::move(prefetch_.prev);
-            prefetch_.prev.clear();
-            found_in_cache = true;
-        }
-    }
-
-    // If not in cache, render it now
-    if (!found_in_cache)
-        entry = is_double ? make_double_page_entry(index, PageRequestType::CurrentDisplay)
-                          : make_single_page_entry(index, PageRequestType::CurrentDisplay);
+    PageRender entry = is_double ? make_double_page_entry(index, PageRequestType::CurrentDisplay)
+                                 : make_single_page_entry(index, PageRequestType::CurrentDisplay);
 
     // Get physical page from the entry
     int physical_page = entry.p1.page_num;
@@ -871,13 +773,6 @@ void PDFViewer::get_page(int index)
     page_.double_page = is_double;
 
     update_image();
-
-    // Prefetch next and previous indices
-    if (index + 1 <= count)
-        prefetch_async(index + 1);
-
-    if (index - 1 >= 1)
-        prefetch_async(index - 1);
 
     if (bookmark_panel_)
         bookmark_panel_->select_page(physical_page);
@@ -1553,16 +1448,6 @@ Qt::AlignmentFlag PDFViewer::page_vertical_alignment() const
 }
 
 
-bool PDFViewer::PrefetchEntry::valid(int target_index, ConfigFile& config) const
-{
-    SAFE_METHOD;
-    TRACE_CALL;
-
-    return index == target_index && double_page == (config.page_view_count() == 2) &&
-           border_margin == config.border_margin() && !rendered.isNull();
-}
-
-
 void PDFViewer::set_text_annotation_mode(bool enabled)
 {
     SAFE_METHOD;
@@ -1604,7 +1489,6 @@ void PDFViewer::set_page_break_edit_mode(bool enabled)
     force_full_page_ = enabled;
     drag_kind_ = DragKind::None;
     drag_is_existing_ = false;
-    clear_prefetch();
     setCursor(enabled ? Qt::CrossCursor : Qt::ArrowCursor);
     refresh();
     emit page_break_edit_mode_changed(enabled);
@@ -1684,22 +1568,22 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         int raw_bm_height = 0;
         int raw_y_hotspot = 0;
         bool is_color = false;
-        HCURSOR hCursor = LoadCursor(nullptr, IDC_IBEAM);
-        if (hCursor) {
-            ICONINFO iconInfo;
-            if (GetIconInfo(hCursor, &iconInfo)) {
-                is_color = iconInfo.hbmColor != nullptr;
+        HCURSOR ibeam_cursor = LoadCursor(nullptr, IDC_IBEAM);
+        if (ibeam_cursor) {
+            ICONINFO icon_info;
+            if (GetIconInfo(ibeam_cursor, &icon_info)) {
+                is_color = icon_info.hbmColor != nullptr;
                 BITMAP bm;
-                if (GetObject(iconInfo.hbmMask, sizeof(bm), &bm)) {
+                if (GetObject(icon_info.hbmMask, sizeof(bm), &bm)) {
                     raw_bm_height = bm.bmHeight;
-                    raw_y_hotspot = static_cast<int>(iconInfo.yHotspot);
+                    raw_y_hotspot = static_cast<int>(icon_info.yHotspot);
                     int cursor_height = is_color ? bm.bmHeight : bm.bmHeight / 2;
-                    cursor_offset = cursor_height - static_cast<int>(iconInfo.yHotspot);
+                    cursor_offset = cursor_height - static_cast<int>(icon_info.yHotspot);
                 }
-                if (iconInfo.hbmMask)
-                    DeleteObject(iconInfo.hbmMask);
-                if (iconInfo.hbmColor)
-                    DeleteObject(iconInfo.hbmColor);
+                if (icon_info.hbmMask)
+                    DeleteObject(icon_info.hbmMask);
+                if (icon_info.hbmColor)
+                    DeleteObject(icon_info.hbmColor);
             }
         }
         logger::info("mousePressEvent: IBeam bmHeight={} yHotspot={} is_color={} computed_offset={}", raw_bm_height,
@@ -1816,7 +1700,6 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
             if (std::abs(click_y - break_y_display) <= 5) {
                 document_->performance_data().remove_page_break(current_page(), break_pos);
                 document_->save_performance_data();
-                clear_prefetch();
                 update_image();
                 break;
             }
@@ -1900,7 +1783,6 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
             }
             if (deleted) {
                 document_->save_performance_data();
-                clear_prefetch();
                 update_image();
             }
         }
@@ -1979,7 +1861,6 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
             }
             if (deleted) {
                 document_->save_performance_data();
-                clear_prefetch();
                 update_image();
             }
         }
@@ -2165,7 +2046,6 @@ void PDFViewer::mouseReleaseEvent(QMouseEvent* event)
         }
 
         document_->save_performance_data();
-        clear_prefetch();
 
         drag_kind_ = DragKind::None;
         drag_is_existing_ = false;
@@ -2918,7 +2798,6 @@ void PDFViewer::set_performance_mode(PerformanceMode::Mode mode)
 
     int current_physical = page_.page_num;
     PerformanceMode::set(mode);
-    clear_prefetch();
     goto_physical_page(current_physical);
 }
 

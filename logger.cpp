@@ -5,7 +5,6 @@
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <fstream>
 #include <regex>
-#include <unordered_set>
 #include <filesystem>
 #include <iostream>
 #include "config_file.h"
@@ -245,40 +244,6 @@ void log_terminate()
 } // namespace
 
 
-static std::string get_persistent_config_path(const std::string& file_name,
-                                              [[maybe_unused]] const std::string& appname = "MusicReader")
-{
-
-    return file_name;
-    /*
-    // Determine the operating system
-    std::filesystem::path config_path;
-
-#if defined(_WIN32)
-    const char *appdata = std::getenv("APPDATA");
-    if (!appdata) throw std::runtime_error("APPDATA environment variable not set");
-    config_path = std::filesystem::path(appdata) / appname;
-#elif defined(__linux__)
-    const char *home = std::getenv("HOME");
-    if (!home) throw std::runtime_error("HOME environment variable not set");
-    config_path = std::filesystem::path(home) / ".config" / appname;
-#elif defined(__APPLE__)
-    const char *home = std::getenv("HOME");
-    if (!home) throw std::runtime_error("HOME environment variable not set");
-    config_path = std::filesystem::path(home) / "Library" / "Application Support" / appname;
-#else
-    throw std::runtime_error("Unsupported OS");
-#endif
-
-    // Ensure the directory exists
-    std::filesystem::create_directories(config_path);
-
-    // Return the full path to the config file
-    return (config_path / file_name).string();
-    */
-}
-
-
 void set_high_precision(std::shared_ptr<spdlog::logger> logger, bool high_precision, bool date)
 {
     if (!logger)
@@ -345,7 +310,7 @@ void logger::initialize(bool log_to_console, ConfigFile& cf, size_t max_size_kb)
 {
     SAFE_METHOD;
 
-    log_file_path_ = get_persistent_config_path("MusicReader.log");
+    log_file_path_ = "MusicReader.log";
     std::cout << "opening log file: " << log_file_path_ << std::endl;
 
     if (!cf.append_to_log()) {
@@ -540,13 +505,6 @@ void logger::enable_trace_logging(bool enable)
     trace_enabled_ = true;
     debug_enabled_ = false;
     set_high_precision(logger_, true, false);
-
-    /* we are logging with debug right now, not sure why
-    if (enable)
-        logger_->flush_on(spdlog::level::trace);
-    else
-        logger_->flush_on(spdlog::level::debug);
-        */
 }
 
 
@@ -576,76 +534,8 @@ std::string logger::get_log_content()
     return "";
 }
 
-std::unordered_set<std::string> func_names;
-void test_strip_extra_call_info()
+std::string strip_extra_call_info(const std::string& funcsig)
 {
-    struct TestCase {
-        std::string input;
-        std::string expected;
-    };
-
-    std::vector<TestCase> tests = {
-        {                                                       "void __cdecl MusicReader::setup_UI(void)","setup_UI()"                                                                                                           },
-        {                                          "void __cdecl MusicReader::create_bookmark_panel(void)",     "create_bookmark_panel()"},
-        {                   "void __cdecl MusicReader::create_file_menu<class QMenuBar>(class QMenuBar *)",          "create_file_menu()"},
-        {                   "void __cdecl MusicReader::create_edit_menu<class QMenuBar>(class QMenuBar *)",          "create_edit_menu()"},
-        {                  "void __cdecl MusicReader::create_imslp_menu<class QMenuBar>(class QMenuBar *)",         "create_imslp_menu()"},
-        {                   "void __cdecl MusicReader::create_view_menu<class QMenuBar>(class QMenuBar *)",          "create_view_menu()"},
-        {                   "void __cdecl MusicReader::create_help_menu<class QMenuBar>(class QMenuBar *)",          "create_help_menu()"},
-        {                                      "class QIcon __cdecl MusicReader::create_double_icon(void)",        "create_double_icon()"},
-        {                                      "bool __cdecl MusicReader::in_single_page_mode(void) const",       "in_single_page_mode()"},
-        {                                                          "class std::shared_ptr<class Document> __cdecl MusicReader::open_pdf_document(const class "
-                                                          "std::filesystem::path &,int)",         "open_pdf_document()"         },
-        {         "class std::vector<class Annotation,class std::allocator<class Annotation> > __cdecl "
-         "Document::load_annotations_from_pdf(struct fz_context *,struct fz_document *)", "load_annotations_from_pdf()"         },
-        {                           "enum Qt::AlignmentFlag __cdecl PDFViewer::page_alignment(void) const",            "page_alignment()"},
-        {      "struct PDFViewer::PrefetchEntry __cdecl PDFViewer::make_single_page_entry(int,bool) const",
-         "make_single_page_entry()"                                                                                                      },
-        {                                         "struct Page __cdecl Document::get_page(int,bool) const",                  "get_page()"},
-        {                                    "void __cdecl PDFViewer::update_image(const class QString &)",              "update_image()"},
-        {                                                           "void __cdecl PDFViewer::on_page_loaded(class std::basic_string<char,struct std::char_traits<char>,class "
-                                                           "std::allocator<char> >,int)",            "on_page_loaded()"         },
-        {              "auto __cdecl MusicReader::setup_mouse_hiding::<lambda_1>::operator ()(void) const",
-         "setup_mouse_hiding::<lambda_1>::operator ()"                                                                                   },
-        {         "class std::vector<int,class std::allocator<int> > __cdecl get_page_load_order(int,int)",
-         "get_page_load_order()"                                                                                                         },
-        {"void __cdecl DocumentLoadManager::prioritize_page_internal(const class std::filesystem::path &)",
-         "prioritize_page_internal()"                                                                                                    },
-    };
-
-    int passed = 0;
-    int failed = 0;
-    std::ofstream f;
-    f.open("c:\\tmp\\funcsigtest.txt");
-
-    for (const auto& test : tests) {
-        std::string result = strip_extra_call_info(test.input, false);
-        if (result == test.expected) {
-            passed++;
-        } else {
-            failed++;
-            f << "FAIL: " << test.input << "\n"
-              << "  Expected: " << test.expected << "\n"
-              << "  Got:      " << result << "\n";
-        }
-    }
-
-    f << "\nTests: " << passed << " passed, " << failed << " failed\n";
-}
-
-std::string strip_extra_call_info(const std::string& funcsig, bool log)
-{
-    std::ofstream f;
-
-    if (log)
-        log = !func_names.contains(funcsig);
-
-    if (log) {
-        func_names.insert(funcsig);
-        f.open("c:\\tmp\\funcsig.txt", std::ios::app);
-        f << funcsig << " ";
-    }
-
     if (funcsig.find("<lambda_") != std::string::npos) {
         size_t lambda_start = funcsig.find("::");
         if (lambda_start != std::string::npos) {
@@ -653,19 +543,14 @@ std::string strip_extra_call_info(const std::string& funcsig, bool log)
             size_t paren_pos = funcsig.find('(', lambda_start);
             if (paren_pos != std::string::npos) {
                 std::string lambda_part = funcsig.substr(lambda_start, paren_pos - lambda_start) + "()";
-                if (log)
-                    f << lambda_part << std::endl;
                 return lambda_part;
             }
         }
     }
 
     size_t paren_pos = funcsig.find('(');
-    if (paren_pos == std::string::npos) {
-        if (log)
-            f << std::endl;
+    if (paren_pos == std::string::npos)
         return funcsig;
-    }
 
     std::string before_paren = funcsig.substr(0, paren_pos);
 
@@ -700,8 +585,6 @@ std::string strip_extra_call_info(const std::string& funcsig, bool log)
         func_name = func_name.substr(scope_op + 2);
 
     func_name += "()";
-    if (log)
-        f << func_name << std::endl;
     return func_name;
 }
 

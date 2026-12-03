@@ -83,7 +83,6 @@ public:
     void page_up();
     void page_down();
     void change_page(int step);
-    void update_status_bar();
     void force_redraw();
 
     std::shared_ptr<Document> document() const { return document_; }
@@ -149,48 +148,19 @@ private:
     ClickTarget get_click_target(QMouseEvent* event) const;
 
 
-    struct PrefetchEntry {
-
-        PrefetchEntry() = default;
-        PrefetchEntry(int index, bool double_page, int margin)
-            : index(index)
-            , double_page(double_page)
-            , border_margin(margin)
-        {
-        }
-
-        int index = -1;
-
-        // render settings
-        bool double_page = false;
-        // bool zoom_to_content = false;
-        int border_margin = 0;
-
+    struct PageRender {
         PixmapPage p1;
         PixmapPage p2;
         QPixmap rendered;
-
-        void clear() { index = -1; }
-        bool valid(int target_index, ConfigFile& config) const;
     };
 
-    struct PrefetchCache {
-        PrefetchEntry next;
-        PrefetchEntry prev;
-    };
-
-    PrefetchCache prefetch_;
-    mutable std::mutex prefetch_mutex_;
-
-    void prefetch_async(int index);
     QPixmap compose_double_page(const PixmapPage& p1,
                                 const PixmapPage& p2,
                                 PageRenderer::SegmentRange seg1,
                                 PageRenderer::SegmentRange seg2) const;
     QRect compute_display_rect(const PixmapPage& p, PageRenderer::SegmentRange seg) const;
-    void clear_prefetch();
-    PrefetchEntry make_double_page_entry(int index, PageRequestType request_type = PageRequestType::Prefetch) const;
-    PrefetchEntry make_single_page_entry(int index, PageRequestType request_type = PageRequestType::Prefetch) const;
+    PageRender make_double_page_entry(int index, PageRequestType request_type = PageRequestType::CurrentDisplay) const;
+    PageRender make_single_page_entry(int index, PageRequestType request_type = PageRequestType::CurrentDisplay) const;
 
     void init_ui(int page);
     void adjust_initial_subwindow_size();

@@ -194,34 +194,6 @@ void Document::initialize_document()
 }
 
 
-std::vector<int> get_page_load_order(int start_page, int total_pages, const std::string& doc_name)
-{
-    SAFE_METHOD;
-    TRACE_CALL_MSG("{}", doc_name);
-
-    std::vector<int> load_order;
-    load_order.push_back(start_page);
-
-    // Step 1: Load next page first
-    if (start_page + 1 <= total_pages)
-        load_order.push_back(start_page + 1);
-
-    // Step 2: Load previous page if it exists
-    if (start_page > 0)
-        load_order.push_back(start_page - 1);
-
-    // Step 3: Load remaining pages forward (start from +2 to avoid duplicate)
-    for (int i = start_page + 2; i <= total_pages; ++i)
-        load_order.push_back(i);
-
-    // Step 4: Load remaining pages backward (start from -2 to avoid duplicate)
-    for (int i = start_page - 2; i > 0; --i)
-        load_order.push_back(i);
-
-    return load_order;
-}
-
-
 std::pair<float, float> Document::get_page_dimensions_points(int page_num) const
 {
     SAFE_METHOD;
@@ -603,22 +575,6 @@ void Document::wait_for_save()
     save_cv_.wait(lock, [this]() {
         return !is_saving_;
     });
-}
-
-
-void Document::clear_completed_features()
-{
-    SAFE_METHOD;
-    TRACE_FUNCTION;
-
-    std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
-
-    // Remove completed futures
-    save_futures_.erase(std::remove_if(save_futures_.begin(), save_futures_.end(),
-                                       [](std::future<void>& f) {
-                                           return f.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
-                                       }),
-                        save_futures_.end());
 }
 
 

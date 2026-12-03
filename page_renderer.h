@@ -9,7 +9,6 @@ class Document;
 
 enum class PageRequestType {
     CurrentDisplay, // For the page being actively displayed
-    Prefetch        // For prefetching adjacent pages
 };
 
 
@@ -65,7 +64,6 @@ public:
     Page get_current_page(int width_px) const;
 
     // Get the page at a specific index without changing current position
-    // Used for both current display and prefetching
     Page get_page_at_index(int index, PageRequestType request_type, int width_px) const;
 
     // Map an index to physical page and segment (for UI callbacks)

@@ -108,22 +108,5 @@ extern TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf
                                                 int g,
                                                 int b);
 
-// Utility function for PDFViewer to convert pixel coordinates to PDF points
-extern std::pair<float, float> pixels_to_pdf_points(int pixel_x,
-                                                    int pixel_y,
-                                                    int page_width_pixels,
-                                                    int page_height_pixels,
-                                                    int page_width_points,
-                                                    int page_height_points);
-
 extern QImage qimage_from_pixmapdata(const PixmapData& data);
 extern QImage render_page(fz_context* ctx, fz_document* doc, int page_num, int dpi, std::atomic<bool>& quit_now);
-extern bool delete_all_freetext_annotations(fz_context* ctx, pdf_document* pdf);
-
-extern bool delete_annotation_by_content_and_position(fz_context* ctx,
-                                                      pdf_document* pdf,
-                                                      int target_page,
-                                                      const std::string& target_text,
-                                                      float target_x,
-                                                      float target_y,
-                                                      float tolerance = 1.0f);

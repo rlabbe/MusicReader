@@ -122,15 +122,6 @@ void BookmarkPanel::init_ui()
 }
 
 
-void BookmarkPanel::update_undo_redo_buttons()
-{
-    SAFE_METHOD;
-
-    unindent_button_->setEnabled(can_undo());
-    indent_button_->setEnabled(can_redo());
-}
-
-
 void BookmarkPanel::setup_shortcuts()
 {
     SAFE_METHOD;
@@ -637,20 +628,4 @@ std::pair<int, BookmarkHandle> BookmarkPanel::find_bookmark_for_page(int page_nu
     }
 
     return {-1, BookmarkHandle()};
-}
-
-
-BookmarkHandle BookmarkPanel::find_bookmark_by_page(int page_num, const std::vector<Bookmark>& bookmarks)
-{
-    auto flattened = flatten_bookmarks(bookmarks);
-
-    // Binary search for the first bookmark with page == page_num
-    auto it = std::lower_bound(flattened.begin(), flattened.end(), page_num, [](const auto& bookmark, int page) {
-        return bookmark.first < page;
-    });
-
-    if (it != flattened.end() && it->first == page_num)
-        return it->second; // Exact match - returns first bookmark on this page
-
-    return BookmarkHandle();
 }

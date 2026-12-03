@@ -147,14 +147,6 @@ void InPlaceAnnotationEditor::finish_editing()
     }
 }
 
-void InPlaceAnnotationEditor::cancel_editing()
-{
-    if (!editing_finished_)
-        emit editing_cancelled();
-    editing_finished_ = true;
-    hide();
-}
-
 void InPlaceAnnotationEditor::resize_to_content()
 {
     const FontInfo& font_info = config_->annotation_font();
@@ -185,7 +177,6 @@ void InPlaceAnnotationEditor::on_text_changed()
 
 void InPlaceAnnotationEditor::set_preview_mode(bool enabled)
 {
-    preview_mode_ = enabled;
     if (enabled) {
         // Make text invisible so only MuPDF preview shows, but keep cursor visible
         setStyleSheet("background-color: transparent; border: none; color: transparent;");

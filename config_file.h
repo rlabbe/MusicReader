@@ -71,9 +71,6 @@ private:
     bool musescore_export_open_after_;
     bool book_save_exports_;
 
-    bool hide_mouse_cursor_ = false;
-    int mouse_hide_delay_secs_ = 3;
-
     std::vector<OpenDocument> open_documents_;
     std::vector<std::filesystem::path> recent_documents_;
     std::array<int, 4> app_size_;
@@ -98,8 +95,6 @@ private:
 
 
     // developer only.
-    int page_load_delay_ = 0;
-    bool do_async_loads_ = true;
     bool trace_while_debug_logging_ = true;
     bool debug_annotations_ = false;
 
@@ -307,13 +302,6 @@ public:
         save();
     }
 
-    Theme theme() const { return theme_; }
-    void set_theme(Theme value)
-    {
-        theme_ = value;
-        save();
-    }
-
     // [x, y, sx, sy]
     const std::array<int, 4>& fast_search_dialog_size() const { return fast_search_dialog_size_; }
     void set_fast_search_dialog_size(const std::array<int, 4>& value)
@@ -398,8 +386,6 @@ public:
     }
 
 
-    int page_load_delay() const { return page_load_delay_; }
-    bool do_async_loads() const { return do_async_loads_; }
     bool trace_while_debug_logging() const { return trace_while_debug_logging_; }
     bool debug_annotations() const { return debug_annotations_; }
 
