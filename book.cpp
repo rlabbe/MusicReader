@@ -58,12 +58,6 @@ std::vector<std::string> split_fields(const std::string& line, char separator)
 }
 
 
-std::string path_to_utf8(const std::filesystem::path& path)
-{
-    return wide_to_utf8(path.wstring());
-}
-
-
 bool parse_on_off(const std::string& value, bool& result)
 {
     if (value == "on" || value == "true" || value == "1") {
@@ -99,7 +93,7 @@ bool resolve_document_path(const std::filesystem::path& directory,
     std::error_code exists_error;
     if (!candidate.extension().empty()) {
         if (!std::filesystem::exists(candidate, exists_error)) {
-            error = "file not found: " + candidate.string();
+            error = "file not found: " + path_to_utf8(candidate);
             return false;
         }
 
@@ -138,7 +132,7 @@ bool resolve_document_path(const std::filesystem::path& directory,
     }
 
     if (iterate_error) {
-        error = "cannot read " + search_directory.string() + ": " + iterate_error.message();
+        error = "cannot read " + path_to_utf8(search_directory) + ": " + iterate_error.message();
         return false;
     }
 
@@ -152,7 +146,7 @@ bool resolve_document_path(const std::filesystem::path& directory,
         for (const auto& source : sources) {
             if (!names.empty())
                 names += ", ";
-            names += source.filename().string();
+            names += path_to_utf8(source.filename());
         }
         error = "'" + name + "' matches more than one file: " + names;
         return false;
@@ -182,7 +176,7 @@ bool export_entries(const std::filesystem::path& musescore,
                     std::string& error)
 {
     if (!std::filesystem::exists(musescore)) {
-        error = "MuseScore program not found: " + musescore.string();
+        error = "MuseScore program not found: " + path_to_utf8(musescore);
         return false;
     }
 
@@ -228,7 +222,7 @@ bool export_entries(const std::filesystem::path& musescore,
             const BookEntry& finished_entry = entries[job_ptr->entry_index];
             if (status != QProcess::NormalExit || exit_code != 0 || !std::filesystem::exists(finished_entry.pdf)) {
                 finish_job(job_ptr, "MuseScore failed with exit code " + std::to_string(exit_code) + " for " +
-                                        finished_entry.score.string());
+                                        path_to_utf8(finished_entry.score));
                 return;
             }
             finish_job(job_ptr, {});
@@ -240,7 +234,7 @@ bool export_entries(const std::filesystem::path& musescore,
                 return;
 
             const BookEntry& failed_entry = entries[job_ptr->entry_index];
-            finish_job(job_ptr, "Cannot start " + musescore.string() + " for " + failed_entry.score.string());
+            finish_job(job_ptr, "Cannot start " + path_to_utf8(musescore) + " for " + path_to_utf8(failed_entry.score));
         };
         QObject::connect(process, &QProcess::errorOccurred, process, on_error);
 
@@ -277,12 +271,12 @@ bool export_entries(const std::filesystem::path& musescore,
 
             if (!entry.convert) {
                 if (progress)
-                    progress(static_cast<int>(index), total, "Adding " + entry.score.filename().string());
+                    progress(static_cast<int>(index), total, "Adding " + path_to_utf8(entry.score.filename()));
                 continue;
             }
 
             if (progress)
-                progress(static_cast<int>(index), total, "Exporting " + entry.score.filename().string());
+                progress(static_cast<int>(index), total, "Exporting " + path_to_utf8(entry.score.filename()));
 
             start_job(index);
         }
@@ -308,7 +302,7 @@ bool parse_book_spec(const std::filesystem::path& spec_file, BookSpec& spec, std
 
     std::ifstream file(spec_file);
     if (!file.is_open()) {
-        error = "Cannot open " + spec_file.string();
+        error = "Cannot open " + path_to_utf8(spec_file);
         return false;
     }
 
@@ -382,7 +376,7 @@ bool parse_book_spec(const std::filesystem::path& spec_file, BookSpec& spec, std
     }
 
     if (spec.entries.empty()) {
-        error = "No documents in " + spec_file.string();
+        error = "No documents in " + path_to_utf8(spec_file);
         return false;
     }
 
@@ -419,7 +413,7 @@ bool build_book(const BookSpec& spec,
     }
     std::filesystem::create_directories(work_directory, directory_error);
     if (directory_error) {
-        error = "Cannot create " + work_directory.string() + ": " + directory_error.message();
+        error = "Cannot create " + path_to_utf8(work_directory) + ": " + directory_error.message();
         return false;
     }
 
@@ -579,12 +573,12 @@ bool build_book(const BookSpec& spec,
     }
 
     if (!MoveFileExW(temporary.wstring().c_str(), spec.output.wstring().c_str(), MOVEFILE_REPLACE_EXISTING)) {
-        error = "Cannot replace " + spec.output.string() + ", error " + std::to_string(GetLastError());
+        error = "Cannot replace " + path_to_utf8(spec.output) + ", error " + std::to_string(GetLastError());
         return false;
     }
 
     if (!document_info::write_bookmarks(spec.output, bookmarks))
-        logger::error("Cannot write the .mrd file for {}", spec.output.string());
+        logger::error("Cannot write the .mrd file for {}", path_to_utf8(spec.output));
 
     if (progress)
         progress(total, total, "Done");

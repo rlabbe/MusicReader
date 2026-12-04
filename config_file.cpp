@@ -7,6 +7,7 @@
 
 #include "logger.h"
 #include "exception_logger.h"
+#include "utils.h"
 
 
 using json = nlohmann::json;
@@ -274,7 +275,7 @@ void ConfigFile::read(bool reset_on_error)
         musescore_export_open_after_ = j["musescore_export_open_after"].get<bool>();
 
     if (j.contains("musescore_path") && j["musescore_path"].is_string())
-        musescore_path_ = std::filesystem::path(j["musescore_path"].get<std::string>());
+        musescore_path_ = path_from_utf8(j["musescore_path"].get<std::string>());
 
     if (j.contains("book_save_exports") && j["book_save_exports"].is_boolean())
         book_save_exports_ = j["book_save_exports"].get<bool>();
@@ -548,7 +549,7 @@ void ConfigFile::read(bool reset_on_error)
 
 
     if (j.contains("music_directory") && j["music_directory"].is_string())
-        music_directory_ = std::filesystem::path(j["music_directory"].get<std::string>());
+        music_directory_ = path_from_utf8(j["music_directory"].get<std::string>());
     else
         logger::error("Invalid or missing 'music_directory'");
 
@@ -910,7 +911,7 @@ std::string ConfigFile::repr() const
     j["open_documents"] = json::array();
     for (const auto& doc : open_documents_) {
         json doc_json;
-        doc_json["filename"] = doc.filename.string();
+        doc_json["filename"] = path_to_utf8(doc.filename);
         doc_json["page"] = doc.page;
         doc_json["page_count"] = doc.page_count;
         doc_json["access_order"] = doc.access_order;
@@ -921,7 +922,7 @@ std::string ConfigFile::repr() const
     // Serialize recent_documents
     j["recent_documents"] = json::array();
     for (const auto& path : recent_documents_) {
-        j["recent_documents"].push_back(path.string());
+        j["recent_documents"].push_back(path_to_utf8(path));
     }
 
     j["app_size"] = app_size_;
@@ -941,15 +942,24 @@ std::string ConfigFile::repr() const
     j["fast_search_dialog_size"] = fast_search_dialog_size_;
     j["metronome_dialog_pos"] = metronome_dialog_pos_;
     j["border_margin"] = border_margin_;
-    j["music_directory"] = music_directory_.string();
+    j["music_directory"] = path_to_utf8(music_directory_);
     j["log_level"] = log_level_to_string(log_level_);
     j["tour_has_run"] = tour_has_run_;
     j["append_to_log"] = append_to_log_;
     j["musescore_export_overwrite"] = musescore_export_overwrite_;
     j["musescore_export_open_after"] = musescore_export_open_after_;
-    j["musescore_path"] = musescore_path_.string();
+    j["musescore_path"] = path_to_utf8(musescore_path_);
     j["book_save_exports"] = book_save_exports_;
     j["dev_trace_while_debug_logging"] = trace_while_debug_logging_;
+    j["dev_debug_annotations"] = debug_annotations_;
+
+    // Annotation font
+    json font_json;
+    font_json["family"] = annotation_font_.family;
+    font_json["size"] = annotation_font_.size;
+    auto [r, g, b] = annotation_font_.color;
+    font_json["color"] = {r, g, b};
+    j["annotation_font"] = font_json;
 
     return j.dump(4); // Pretty print with 4 spaces indentation
 }

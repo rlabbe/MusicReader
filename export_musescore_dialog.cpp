@@ -210,8 +210,8 @@ void ExportMuseScoreDialog::on_process_finished(int exit_code, QProcess::ExitSta
     TRACE_FUNCTION;
 
     // Read the child before finish_run drops the process object.
-    QString child_output = QString::fromLocal8Bit(process_->readAllStandardOutput());
-    const QString child_error = QString::fromLocal8Bit(process_->readAllStandardError());
+    QString child_output = QString::fromUtf8(process_->readAllStandardOutput());
+    const QString child_error = QString::fromUtf8(process_->readAllStandardError());
     if (!child_error.isEmpty())
         child_output += child_error;
 

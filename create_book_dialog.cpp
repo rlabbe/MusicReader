@@ -6,6 +6,7 @@
 #include "config_file.h"
 #include "logger.h"
 #include "music_reader.h"
+#include "utils.h"
 
 namespace {
 QString to_qstring(const std::filesystem::path& path)
@@ -167,7 +168,7 @@ void CreateBookDialog::on_create()
                 text += "... and " + std::to_string(existing_files.size() - shown) + " more\n";
                 break;
             }
-            text += path.string() + "\n";
+            text += path_to_utf8(path) + "\n";
             ++shown;
         }
         text += "\nContinue?";

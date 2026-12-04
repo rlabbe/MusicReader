@@ -527,7 +527,7 @@ void MusicReader::dropEvent(QDropEvent* event)
             if (url.isLocalFile()) {
                 QString file_path = url.toLocalFile();
                 if (file_path.toLower().endsWith(".pdf")) {
-                    open_pdf_in_tab(file_path.toStdString());
+                    open_pdf_in_tab(file_path.toStdU16String());
                 }
             }
         }
@@ -1657,16 +1657,28 @@ void MusicReader::copy_log_to_clipboard()
     EmptyClipboard();
 
     std::string contents = logger::get_log_content();
+    const QString text = QString::fromUtf8(contents.c_str(), static_cast<int>(contents.size()));
+    const std::wstring wide = text.toStdWString();
+    const size_t bytes = (wide.size() + 1) * sizeof(wchar_t);
 
-    HGLOBAL hglob = GlobalAlloc(GMEM_MOVEABLE, contents.size() + 1);
+    HGLOBAL hglob = GlobalAlloc(GMEM_MOVEABLE, bytes);
     if (!hglob) {
         CloseClipboard();
         return;
     }
 
-    memcpy(GlobalLock(hglob), contents.c_str(), contents.size() + 1);
+    void* data = GlobalLock(hglob);
+    if (!data) {
+        GlobalFree(hglob);
+        CloseClipboard();
+        return;
+    }
+
+    memcpy(data, wide.c_str(), bytes);
     GlobalUnlock(hglob);
-    SetClipboardData(CF_TEXT, hglob);
+
+    if (!SetClipboardData(CF_UNICODETEXT, hglob))
+        GlobalFree(hglob);
     CloseClipboard();
 }
 
@@ -2406,7 +2418,7 @@ void MusicReader::initialize_fast_search()
     SAFE_METHOD;
     TRACE_CALL;
 
-    std::string name = config_.music_directory().string();
+    const std::filesystem::path name = config_.music_directory();
 
     QTimer::singleShot(100, this, [this, name]() {
         FastFileSearchDialog::initialize_data(name);
