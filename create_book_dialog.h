@@ -20,6 +20,9 @@ protected:
     void reject() override;
 
 private slots:
+
+    // Opens the book file browser. The first open starts at the music
+    // directory; later opens start at the folder of the file chosen last.
     void on_browse();
     void on_create();
 

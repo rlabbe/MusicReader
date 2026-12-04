@@ -1667,14 +1667,14 @@ void MusicReader::copy_log_to_clipboard()
         return;
     }
 
-    void* data = GlobalLock(hglob);
-    if (!data) {
+    void* locked = GlobalLock(hglob);
+    if (!locked) {
         GlobalFree(hglob);
         CloseClipboard();
         return;
     }
 
-    memcpy(data, wide.c_str(), bytes);
+    memcpy(locked, wide.c_str(), bytes);
     GlobalUnlock(hglob);
 
     if (!SetClipboardData(CF_UNICODETEXT, hglob))

@@ -118,7 +118,13 @@ void CreateBookDialog::on_browse()
 {
     TRACE_FUNCTION;
 
-    std::filesystem::path start_directory = main_window_->config().music_directory();
+    // Remember where we browsed last time so the user does not
+    // have to re-traverse the file system again.
+    static std::filesystem::path last_directory;
+
+    std::filesystem::path start_directory = last_directory;
+    if (start_directory.empty())
+        start_directory = main_window_->config().music_directory();
     if (start_directory.empty())
         start_directory = std::filesystem::path(QDir::homePath().toStdU16String());
 
@@ -127,6 +133,7 @@ void CreateBookDialog::on_browse()
 
     if (!filename.isEmpty()) {
         spec_edit_->setText(filename);
+        last_directory = std::filesystem::path(filename.toStdU16String()).parent_path();
         create_button_->setFocus();
     }
 }
