@@ -31,7 +31,6 @@ private:
 
     void setup_ui();
     SystemStats get_system_stats();
-    QString format_memory(size_t bytes);
 
     QTextEdit* status_display_ = nullptr;
     QTimer* update_timer_ = nullptr;

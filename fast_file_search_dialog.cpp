@@ -5,6 +5,7 @@
 #include "qt_utils.h"
 #include "config_file.h"
 #include "document_info.h"
+#include "utils.h"
 #include <QPainter>
 
 #include <windows.h>
@@ -45,21 +46,6 @@ static bool human_search(const std::u8string& search_term, const std::u8string& 
     return normalized_search_string.find(normalized_search_term) != std::u8string::npos;
 }
 
-
-static std::u8string human_size(long size)
-{
-    const char8_t* units[] = {u8"B", u8"KB", u8"MB", u8"GB"};
-    int unit_index = 0;
-
-    while (size >= 1024 && unit_index < 3) {
-        size /= 1024;
-        ++unit_index;
-    }
-    std::u8string result = reinterpret_cast<const char8_t*>(std::to_string(size).c_str());
-    result += u8" ";
-    result += units[unit_index];
-    return result;
-}
 
 // A star icon in the app's accent yellow. Built once. An icon, unlike
 // coloured text, keeps its colour when the table row is selected.
@@ -336,7 +322,7 @@ void FastFileSearchDialog::display_files(const QStringList& file_paths, bool res
         QFileInfo file_info(file_paths[i]);
         QString relative_path = QDir(base_dir).relativeFilePath(file_paths[i]); // Strip directory
         QString date_text = QLocale().toString(file_info.lastModified(), QLocale::ShortFormat);
-        QString size_text = QString::fromUtf8(reinterpret_cast<const char*>(human_size(file_info.size()).c_str()));
+        QString size_text = QString::fromStdString(format_byte_size(file_info.size()));
 
         bool favorite = document_info::is_favorite(std::filesystem::path(file_paths[i].toStdU16String()));
 

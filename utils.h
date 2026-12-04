@@ -2,6 +2,7 @@
 
 #include <windows.h>
 #include <filesystem>
+#include <format>
 #include <string>
 
 
@@ -31,4 +32,20 @@ inline std::filesystem::path path_from_utf8(const std::string& str)
 inline std::string path_to_utf8(const std::filesystem::path& path)
 {
     return wide_to_utf8(path.wstring());
+}
+
+
+// Formats a byte count with the largest unit that keeps the value below 1024.
+inline std::string format_byte_size(size_t bytes, int decimals = 0)
+{
+    static const char* units[] = {"B", "KB", "MB", "GB", "TB"};
+
+    double size = static_cast<double>(bytes);
+    int unit_index = 0;
+    while (size >= 1024.0 && unit_index < 4) {
+        size /= 1024.0;
+        ++unit_index;
+    }
+
+    return std::format("{:.{}f} {}", size, decimals, units[unit_index]);
 }

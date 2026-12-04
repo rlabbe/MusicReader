@@ -1,5 +1,6 @@
 #include "dev_status_dialog.h"
 #include "config_file.h"
+#include "utils.h"
 #include <QTimer>
 #include <QTextEdit>
 #include <QVBoxLayout>
@@ -170,21 +171,6 @@ DevStatusDialog::SystemStats DevStatusDialog::get_system_stats()
 }
 
 
-QString DevStatusDialog::format_memory(size_t bytes)
-{
-    static const char* units[] = {"B", "KB", "MB", "GB", "TB"};
-    int unit_index = 0;
-    double size = static_cast<double>(bytes);
-
-    while (size >= 1024.0 && unit_index < 4) {
-        size /= 1024.0;
-        unit_index++;
-    }
-
-    return QString("%1 %2").arg(size, 0, 'f', 3).arg(units[unit_index]);
-}
-
-
 void DevStatusDialog::update_status()
 {
     // Save scroll position
@@ -202,7 +188,7 @@ void DevStatusDialog::update_status()
 
     int memory_pct = static_cast<int>(100.0 * system_stats.memory_usage_bytes / system_stats.total_memory_bytes);
     html += QString("<tr><td>Process Memory</td><td>%1 (%2%)</td></tr>")
-                .arg(format_memory(system_stats.memory_usage_bytes))
+                .arg(QString::fromStdString(format_byte_size(system_stats.memory_usage_bytes, 3)))
                 .arg(memory_pct);
 
     html += QString("<tr><td>Process CPU</td><td>%1%</td></tr>").arg(system_stats.cpu_percentage, 0, 'f', 1);

@@ -1462,19 +1462,6 @@ void MusicReader::update_memory_usage()
     SAFE_METHOD;
     // TRACE_FUNCTION;
 
-    auto format_memory = [](size_t bytes) -> std::string {
-        static const char* units[] = {"B", "KB", "MB", "GB", "TB"};
-        int unit_index = 0;
-        double size = static_cast<double>(bytes);
-
-        while (size >= 1024.0 && unit_index < 4) {
-            size /= 1024.0;
-            unit_index++;
-        }
-
-        return std::to_string(static_cast<int>(size)) + " " + units[unit_index];
-    };
-
     PROCESS_MEMORY_COUNTERS mem_info;
     if (GetProcessMemoryInfo(GetCurrentProcess(), &mem_info, sizeof(mem_info))) {
         size_t usage = mem_info.WorkingSetSize;
@@ -1483,7 +1470,7 @@ void MusicReader::update_memory_usage()
         GlobalMemoryStatusEx(&mem_status);
 
         int pct = static_cast<int>(100.0 * usage / mem_status.ullTotalPhys);
-        std::string msg = "Mem: " + format_memory(usage) + " (" + std::to_string(pct) + "%)";
+        std::string msg = "Mem: " + format_byte_size(usage) + " (" + std::to_string(pct) + "%)";
         status_bar_->set_memory_usage(msg);
     }
 }
