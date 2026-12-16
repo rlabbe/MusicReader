@@ -78,6 +78,22 @@ std::string line_error(int line_number, const std::string& text)
 }
 
 
+// True when the path names a regular file with the .pdf extension, in any case.
+bool is_pdf(const std::filesystem::path& path)
+{
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(path, error))
+        return false;
+
+    std::u8string extension = path.extension().u8string();
+    for (char8_t& c : extension) {
+        if (c >= u8'A' && c <= u8'Z')
+            c = static_cast<char8_t>(c - u8'A' + u8'a');
+    }
+    return extension == u8".pdf";
+}
+
+
 // Resolves the name of a document to a file in directory.
 //
 // A name written with an extension is taken as written. A bare name matches any
@@ -88,11 +104,11 @@ bool resolve_document_path(const std::filesystem::path& directory,
                            std::filesystem::path& result,
                            std::string& error)
 {
-    const std::filesystem::path candidate = directory / name;
+    std::filesystem::path candidate = directory / name;
 
     std::error_code exists_error;
     if (!candidate.extension().empty()) {
-        if (!std::filesystem::exists(candidate, exists_error)) {
+        if (!std::filesystem::is_regular_file(candidate, exists_error)) {
             error = "file not found: " + path_to_utf8(candidate);
             return false;
         }
@@ -102,14 +118,14 @@ bool resolve_document_path(const std::filesystem::path& directory,
     }
 
     // A file with no extension at all is taken as it is.
-    if (std::filesystem::exists(candidate, exists_error)) {
+    if (std::filesystem::is_regular_file(candidate, exists_error)) {
         result = candidate;
         return true;
     }
 
-    const std::string wanted = to_lower(path_to_utf8(candidate.filename()));
-    const std::filesystem::path parent = candidate.parent_path();
-    const std::filesystem::path search_directory = parent.empty() ? std::filesystem::path(".") : parent;
+    std::filesystem::path wanted = candidate.filename();
+    std::filesystem::path parent = candidate.parent_path();
+    std::filesystem::path search_directory = parent.empty() ? std::filesystem::path(".") : parent;
 
     // A PDF with the same name is the result of an earlier conversion, so it
     // never makes the name ambiguous. Only two sources with the same name do.
@@ -122,10 +138,16 @@ bool resolve_document_path(const std::filesystem::path& directory,
         if (!entry.is_regular_file(status_error) || status_error)
             continue;
 
-        if (to_lower(path_to_utf8(entry.path().stem())) != wanted)
+        // The spec spelling with this entry's extension. equivalent() asks the
+        // volume whether that name is this entry, so its case rules decide.
+        std::filesystem::path spelled =
+            search_directory / (wanted.native() + entry.path().extension().native());
+
+        std::error_code equivalent_error;
+        if (!std::filesystem::equivalent(spelled, entry.path(), equivalent_error))
             continue;
 
-        if (to_lower(path_to_utf8(entry.path().extension())) == ".pdf")
+        if (is_pdf(entry.path()))
             pdfs.push_back(entry.path());
         else
             sources.push_back(entry.path());
@@ -215,14 +237,14 @@ bool export_entries(const std::filesystem::path& musescore,
         jobs.push_back(std::move(job));
 
         process->setProgram(program);
-        process->setArguments({"-o", QString::fromStdU16String(entry.pdf.u16string()),
-                               QString::fromStdU16String(entry.score.u16string())});
+        process->setArguments({"-o", QString::fromStdU16String(entry.pdf_path.u16string()),
+                               QString::fromStdU16String(entry.score_path.u16string())});
 
         const auto on_finished = [&, job_ptr](int exit_code, QProcess::ExitStatus status) {
             const BookEntry& finished_entry = entries[job_ptr->entry_index];
-            if (status != QProcess::NormalExit || exit_code != 0 || !std::filesystem::exists(finished_entry.pdf)) {
+            if (status != QProcess::NormalExit || exit_code != 0 || !std::filesystem::exists(finished_entry.pdf_path)) {
                 finish_job(job_ptr, "MuseScore failed with exit code " + std::to_string(exit_code) + " for " +
-                                        path_to_utf8(finished_entry.score));
+                                        path_to_utf8(finished_entry.score_path));
                 return;
             }
             finish_job(job_ptr, {});
@@ -234,7 +256,8 @@ bool export_entries(const std::filesystem::path& musescore,
                 return;
 
             const BookEntry& failed_entry = entries[job_ptr->entry_index];
-            finish_job(job_ptr, "Cannot start " + path_to_utf8(musescore) + " for " + path_to_utf8(failed_entry.score));
+            finish_job(job_ptr,
+                       "Cannot start " + path_to_utf8(musescore) + " for " + path_to_utf8(failed_entry.score_path));
         };
         QObject::connect(process, &QProcess::errorOccurred, process, on_error);
 
@@ -269,14 +292,14 @@ bool export_entries(const std::filesystem::path& musescore,
             const BookEntry& entry = entries[index];
             ++next_entry;
 
-            if (!entry.convert) {
+            if (!entry.convert_to_pdf) {
                 if (progress)
-                    progress(static_cast<int>(index), total, "Adding " + path_to_utf8(entry.score.filename()));
+                    progress(static_cast<int>(index), total, "Adding " + path_to_utf8(entry.score_path.filename()));
                 continue;
             }
 
             if (progress)
-                progress(static_cast<int>(index), total, "Exporting " + path_to_utf8(entry.score.filename()));
+                progress(static_cast<int>(index), total, "Exporting " + path_to_utf8(entry.score_path.filename()));
 
             start_job(index);
         }
@@ -298,7 +321,7 @@ bool export_entries(const std::filesystem::path& musescore,
 bool parse_book_spec(const std::filesystem::path& spec_file, BookSpec& spec, std::string& error)
 {
     spec = BookSpec {};
-    spec.source = spec_file;
+    spec.source_path = spec_file;
 
     std::ifstream file(spec_file);
     if (!file.is_open()) {
@@ -325,12 +348,12 @@ bool parse_book_spec(const std::filesystem::path& spec_file, BookSpec& spec, std
             if (key == "output") {
                 output_name = value;
             } else if (key == "outline") {
-                if (!parse_on_off(to_lower(value), spec.outline)) {
+                if (!parse_on_off(to_lower(value), spec.do_outline)) {
                     error = line_error(line_number, "outline must be on or off, not '" + value + "'");
                     return false;
                 }
             } else if (key == "toc") {
-                if (!parse_on_off(to_lower(value), spec.toc)) {
+                if (!parse_on_off(to_lower(value), spec.has_toc)) {
                     error = line_error(line_number, "toc must be on or off, not '" + value + "'");
                     return false;
                 }
@@ -353,24 +376,24 @@ bool parse_book_spec(const std::filesystem::path& spec_file, BookSpec& spec, std
 
         BookEntry entry;
         std::string resolve_error;
-        if (!resolve_document_path(directory, name, entry.score, resolve_error)) {
+        if (!resolve_document_path(directory, name, entry.score_path, resolve_error)) {
             error = line_error(line_number, resolve_error);
             return false;
         }
 
-        entry.convert = to_lower(path_to_utf8(entry.score.extension())) != ".pdf";
+        entry.convert_to_pdf = !is_pdf(entry.score_path);
 
-        const std::string stem = path_to_utf8(entry.score.stem());
+        const std::string stem = path_to_utf8(entry.score_path.stem());
 
         if (fields.size() > 1)
-            entry.bookmark = trim(fields[1]);
-        if (entry.bookmark.empty())
-            entry.bookmark = stem;
+            entry.bookmark_text = trim(fields[1]);
+        if (entry.bookmark_text.empty())
+            entry.bookmark_text = stem;
 
         if (fields.size() > 2)
-            entry.toc = trim(fields[2]);
-        if (entry.toc.empty())
-            entry.toc = entry.bookmark;
+            entry.toc_text = trim(fields[2]);
+        if (entry.toc_text.empty())
+            entry.toc_text = entry.bookmark_text;
 
         spec.entries.push_back(entry);
     }
@@ -383,7 +406,7 @@ bool parse_book_spec(const std::filesystem::path& spec_file, BookSpec& spec, std
     if (output_name.empty())
         output_name = path_to_utf8(spec_file.stem()) + ".pdf";
 
-    spec.output = directory / output_name;
+    spec.output_path = directory / output_name;
     return true;
 }
 
@@ -422,17 +445,17 @@ bool build_book(const BookSpec& spec,
     // files that would be replaced can be confirmed up front. The book's own
     // file name is claimed first, so a document with the same name cannot
     // overwrite it.
-    const std::filesystem::path output_directory = spec.output.parent_path();
+    const std::filesystem::path output_directory = spec.output_path.parent_path();
     std::set<std::filesystem::path> export_paths;
-    export_paths.insert(spec.output);
+    export_paths.insert(spec.output_path);
 
     for (int i = 0; i < total; ++i) {
-        if (!entries[i].convert) {
-            entries[i].pdf = entries[i].score;
+        if (!entries[i].convert_to_pdf) {
+            entries[i].pdf_path = entries[i].score_path;
             continue;
         }
 
-        const std::string stem = path_to_utf8(entries[i].score.stem());
+        const std::string stem = path_to_utf8(entries[i].score_path.stem());
 
         if (save_exports) {
             std::filesystem::path export_path = output_directory / (stem + ".pdf");
@@ -440,9 +463,9 @@ bool build_book(const BookSpec& spec,
                 export_path = output_directory / (stem + "_" + std::to_string(suffix) + ".pdf");
 
             export_paths.insert(export_path);
-            entries[i].pdf = export_path;
+            entries[i].pdf_path = export_path;
         } else {
-            entries[i].pdf = work_directory / (std::to_string(i + 1) + "_" + stem + ".pdf");
+            entries[i].pdf_path = work_directory / (std::to_string(i + 1) + "_" + stem + ".pdf");
         }
     }
 
@@ -461,21 +484,21 @@ bool build_book(const BookSpec& spec,
     } temporary_files;
 
     for (const BookEntry& entry : entries) {
-        if (entry.convert && !save_exports)
-            temporary_files.paths.push_back(entry.pdf);
+        if (entry.convert_to_pdf && !save_exports)
+            temporary_files.paths.push_back(entry.pdf_path);
     }
 
     if (confirm_overwrite) {
         std::vector<std::filesystem::path> existing_files;
         std::error_code exists_error;
 
-        if (std::filesystem::exists(spec.output, exists_error))
-            existing_files.push_back(spec.output);
+        if (std::filesystem::exists(spec.output_path, exists_error))
+            existing_files.push_back(spec.output_path);
 
         if (save_exports) {
             for (const BookEntry& entry : entries) {
-                if (entry.convert && std::filesystem::exists(entry.pdf, exists_error))
-                    existing_files.push_back(entry.pdf);
+                if (entry.convert_to_pdf && std::filesystem::exists(entry.pdf_path, exists_error))
+                    existing_files.push_back(entry.pdf_path);
             }
         }
 
@@ -488,7 +511,7 @@ bool build_book(const BookSpec& spec,
     if (!export_entries(musescore, entries, progress, error))
         return false;
 
-    if (spec.toc)
+    if (spec.has_toc)
         logger::warning("The table of contents is not built yet, creating the book without it");
 
     // Count pages first, so the bookmarks carry final page numbers and the
@@ -506,7 +529,7 @@ bool build_book(const BookSpec& spec,
         fz_register_document_handlers(ctx);
 
         for (size_t i = 0; i < entries.size(); ++i) {
-            const std::string pdf_path = path_to_utf8(entries[i].pdf);
+            const std::string pdf_path = path_to_utf8(entries[i].pdf_path);
             fz_document* document = fz_open_document(ctx, pdf_path.c_str());
             page_counts[i] = fz_count_pages(ctx, document);
             fz_drop_document(ctx, document);
@@ -522,7 +545,7 @@ bool build_book(const BookSpec& spec,
     std::vector<Bookmark> bookmarks;
     int page = 1;
     for (size_t i = 0; i < entries.size(); ++i) {
-        bookmarks.emplace_back(entries[i].bookmark, page);
+        bookmarks.emplace_back(entries[i].bookmark_text, page);
         page += page_counts[i];
     }
 
@@ -531,7 +554,8 @@ bool build_book(const BookSpec& spec,
 
     // Written next to the output and renamed over it at the end, so a failure
     // leaves the previous book in place.
-    const std::filesystem::path temporary = spec.output.parent_path() / (path_to_utf8(spec.output.stem()) + ".tmp.pdf");
+    const std::filesystem::path temporary =
+        spec.output_path.parent_path() / (path_to_utf8(spec.output_path.stem()) + ".tmp.pdf");
     temporary_files.paths.push_back(temporary);
 
     pdf_document* merged = nullptr;
@@ -540,7 +564,7 @@ bool build_book(const BookSpec& spec,
         merged = pdf_create_document(ctx);
 
         for (size_t i = 0; i < entries.size(); ++i) {
-            const std::string pdf_path = path_to_utf8(entries[i].pdf);
+            const std::string pdf_path = path_to_utf8(entries[i].pdf_path);
             fz_document* source_document = fz_open_document(ctx, pdf_path.c_str());
             pdf_document* source = pdf_specifics(ctx, source_document);
 
@@ -564,7 +588,7 @@ bool build_book(const BookSpec& spec,
     pdf_drop_document(ctx, merged);
     fz_drop_context(ctx);
 
-    if (spec.outline) {
+    if (spec.do_outline) {
         const BookmarkResult result = add_bookmarks_to_pdf(temporary, bookmarks);
         if (result != BookmarkResult::Success) {
             error = "Cannot write the PDF bookmarks, error " + std::to_string(static_cast<int>(result));
@@ -572,13 +596,13 @@ bool build_book(const BookSpec& spec,
         }
     }
 
-    if (!MoveFileExW(temporary.wstring().c_str(), spec.output.wstring().c_str(), MOVEFILE_REPLACE_EXISTING)) {
-        error = "Cannot replace " + path_to_utf8(spec.output) + ", error " + std::to_string(GetLastError());
+    if (!MoveFileExW(temporary.wstring().c_str(), spec.output_path.wstring().c_str(), MOVEFILE_REPLACE_EXISTING)) {
+        error = "Cannot replace " + path_to_utf8(spec.output_path) + ", error " + std::to_string(GetLastError());
         return false;
     }
 
-    if (!document_info::write_bookmarks(spec.output, bookmarks))
-        logger::error("Cannot write the .mrd file for {}", path_to_utf8(spec.output));
+    if (!document_info::write_bookmarks(spec.output_path, bookmarks))
+        logger::error("Cannot write the .mrd file for {}", path_to_utf8(spec.output_path));
 
     if (progress)
         progress(total, total, "Done");

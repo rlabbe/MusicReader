@@ -23,18 +23,18 @@
 // earlier conversion. Two sources with the same name are an error. A PDF is
 // copied into the book as it is; anything else is converted by MuseScore first.
 struct BookEntry {
-    std::filesystem::path score; // source file, as written in the spec
-    std::filesystem::path pdf;   // PDF that goes into the book, filled by build_book
-    bool convert = true;         // false when score is already a PDF
-    std::string bookmark;        // text of the outline entry
-    std::string toc;             // text of the table of contents entry
+    std::filesystem::path score_path; // source file, as written in the spec
+    std::filesystem::path pdf_path;   // PDF that goes into the book, filled by build_book
+    bool convert_to_pdf = true;       // false when score is already a PDF
+    std::string bookmark_text;        // text of the outline entry
+    std::string toc_text;             // text of the table of contents entry
 };
 
 struct BookSpec {
-    std::filesystem::path source; // the .mrb file
-    std::filesystem::path output; // the merged PDF
-    bool outline = true;          // write PDF bookmarks
-    bool toc = false;             // reserved, not built yet
+    std::filesystem::path source_path; // the .mrb file
+    std::filesystem::path output_path; // the merged PDF
+    bool do_outline = true;            // write PDF bookmarks
+    bool has_toc = false;              // reserved, not built yet
     std::string toc_title = "Contents";
     std::vector<BookEntry> entries;
 };
@@ -51,7 +51,7 @@ using BookConfirmFn = std::function<bool(const std::vector<std::filesystem::path
 bool parse_book_spec(const std::filesystem::path& spec_file, BookSpec& spec, std::string& error);
 
 // Converts every document that is not already a PDF with MuseScore, merges the
-// PDFs into spec.output, then writes the outline and the .mrd sidecar. With
+// PDFs into spec.output_path, then writes the outline and the .mrd sidecar. With
 // save_exports the converted PDFs are kept in the output directory, named after
 // the source; otherwise they are temporary and removed. confirm_overwrite is
 // asked about every existing file before the first one is replaced. Returns
