@@ -66,7 +66,7 @@ private slots:
     void select_annotation_font();
 
 public:
-    // Reusable font picker — returns nullopt if the user cancelled. Does not
+    // Reusable font picker. Returns nullopt if the user cancelled. Does not
     // touch global config; the caller decides what to do with the result.
     static std::optional<FontInfo> show_font_picker(QWidget* parent, const FontInfo& current);
 
@@ -235,7 +235,7 @@ private:
     QAction* performance_mode_action_ = nullptr;
     bool text_annotation_mode_ = false;
 
-    // SMuFL music-symbol palette: shown only while in annotation mode. Each
+    // SMuFL music symbol palette: shown only while in annotation mode. Each
     // action is checkable and exclusive within music_palette_group_; selecting
     // one sets the active viewer's pending music symbol so the next click
     // places that glyph. Selecting it again (or none) clears the pending state.
@@ -261,7 +261,7 @@ private:
 
     FastFileSearchDialog* fast_search_dialog_ = nullptr;
 
-    // Lazily-constructed metronome dialog from PolyMetronomeLib. Created on
+    // Lazily constructed metronome dialog from PolyMetronomeLib. Created on
     // first show, kept alive across hide/show. Set back to nullptr by the
     // QObject::destroyed connection if Qt ever tears it down.
     PolyMetronomeDialog* metronome_dialog_ = nullptr;

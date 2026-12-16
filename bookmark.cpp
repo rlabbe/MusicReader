@@ -86,7 +86,7 @@ bool Bookmark::reparent(const BookmarkHandle& new_parent, std::vector<Bookmark>&
         }
         return false;
     } else {
-        parent_handle_.clear(); // No parent = top-level bookmark
+        parent_handle_.clear(); // No parent means top level bookmark
         top_level_bookmarks.push_back(*this);
         return true;
     }
@@ -148,7 +148,7 @@ std::string to_json(std::vector<Bookmark>& bookmarks) noexcept
             };
 
         j = convert(bookmarks, 0);
-        return j.dump(4); // Pretty-print with 4 spaces
+        return j.dump(4); // Pretty print with 4 spaces
     } catch (...) {
         return "";
     }

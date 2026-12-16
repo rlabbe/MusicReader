@@ -5,7 +5,7 @@
 class PerformanceMode {
 public:
     enum class Mode {
-        Normal,     // Standard page-by-page navigation
+        Normal,     // Standard page by page navigation
         Performance // Respects page breaks, repeats, jumps
     };
 

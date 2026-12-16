@@ -119,7 +119,7 @@ void CreateBookDialog::on_browse()
     TRACE_FUNCTION;
 
     // Remember where we browsed last time so the user does not
-    // have to re-traverse the file system again.
+    // have to traverse the file system again.
     static std::filesystem::path last_directory;
 
     std::filesystem::path start_directory = last_directory;

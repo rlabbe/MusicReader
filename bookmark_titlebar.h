@@ -24,7 +24,7 @@ public:
         layout->addWidget(title_label_, 1);
 
         // Add a close button
-        close_button_ = new QPushButton("✕", this);
+        close_button_ = new QPushButton("X", this);
         close_button_->setFixedSize(20, 20);
         close_button_->setToolTip("Close bookmarks");
         connect(close_button_, &QPushButton::clicked, this, &BookmarkTitleBar::on_close_clicked);

@@ -9,7 +9,7 @@
 // A text input widget overlaid on the PDF view. It captures keystrokes and
 // shows the text with Qt's font while the user edits. MuPDF renders the
 // preview and the final annotation because Qt and MuPDF use different font
-// metrics, so Qt-rendered text would not match the PDF position or size.
+// metrics, so Qt rendered text would not match the PDF position or size.
 //
 // How it works:
 // 1. User clicks on the PDF in annotation mode; start_editing() positions the
@@ -102,7 +102,7 @@ void InPlaceAnnotationEditor::keyPressEvent(QKeyEvent* event)
         return;
     }
     if (event->key() == Qt::Key_Escape) {
-        emit escape_pressed(); // Signal to exit annotation mode BEFORE finishing (prevents re-entry)
+        emit escape_pressed(); // Signal to exit annotation mode BEFORE finishing (prevents reentry)
         finish_editing();
         return;
     }

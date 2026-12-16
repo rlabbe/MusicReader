@@ -44,29 +44,29 @@ inline bool operator==(const BookmarkHandle& lhs, const BookmarkHandle& rhs)
 // A class representing a PDF bookmark.
 class Bookmark {
 public:
-    // Constructor for a folder-style bookmark (no page number).
+    // Constructor for a folder style bookmark (no page number).
     //
     // Parameters:
-    // title - The UTF-8 encoded title of the bookmark.
+    // title is the UTF-8 encoded title of the bookmark.
     explicit Bookmark(std::string title);
 
     // Constructor for a bookmark with an associated page number.
     //
     // Parameters:
-    // title - The UTF-8 encoded title of the bookmark.
-    // page_num - The page number this bookmark points to. (0 means no page number)
+    // title is the UTF-8 encoded title of the bookmark.
+    // page_num is the page number this bookmark points to. 0 means no page number.
     Bookmark(std::string title, int page_num);
 
     // Adds a child bookmark and sets its parent reference.
     //
     // Parameters:
-    // bookmark - The child bookmark to add.
+    // bookmark is the child bookmark to add.
     void add_child(const Bookmark& bookmark);
 
     // Recursively removes a child bookmark by handle and returns it.
     //
     // Parameters:
-    // handle - The unique handle of the bookmark to remove.
+    // handle is the unique handle of the bookmark to remove.
     //
     // Returns:
     // True if the bookmark was removed, False if not found.
@@ -75,7 +75,7 @@ public:
     // Searches for a bookmark by handle.
     //
     // Parameters:
-    // handle - The unique handle of the bookmark to find.
+    // handle is the unique handle of the bookmark to find.
     //
     // Returns:
     // The found Bookmark if it exists, otherwise nullptr.
@@ -85,8 +85,8 @@ public:
     // Moves this bookmark to a new parent or to the top level.
     //
     // Parameters:
-    // parent_handle - The new parent handle, or an empty BookmarkHandle to move to the top level.
-    // top_level_bookmarks - The list of top-level bookmarks in the document.
+    // parent_handle is the new parent handle. An empty BookmarkHandle moves the bookmark to the top level.
+    // top_level_bookmarks is the list of top level bookmarks in the document.
     //
     // Returns:
     // True if reparenting was successful, False otherwise.
@@ -120,7 +120,7 @@ public:
 // Recursively converts an fz_outline structure into a Bookmark object.
 //
 // Parameters:
-// outline - A pointer to the fz_outline structure to convert.
+// outline is a pointer to the fz_outline structure to convert.
 //
 // Returns:
 // A vector of Bookmark objects representing the outline structure.

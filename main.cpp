@@ -70,10 +70,10 @@ void test_annotation_coordinates()
     std::cout << "NOTE: Incremental saves may fail on freshly created PDFs." << std::endl;
     std::cout << "If tests fail, try running again (PDF will already exist for incremental save)." << std::endl;
 
-    // Test 1: Top-left corner (should appear near top-left)
-    // PDF coordinate system: (0,0) = bottom-left, so top-left of US Letter (612x792) is (0, 792)
-    TextResult r1 = add_text_to_pdf(test_pdf, "TOP-LEFT", 1, 50.0f, 742.0f, 14.0f, "Consolas", 255, 0, 0);
-    std::cout << "Test 1 (top-left): x=50, y=742 (50pt from top) - Result: " << static_cast<int>(r1);
+    // Test 1: Top left corner (should appear near top left)
+    // PDF coordinate system: (0,0) = bottom left, so top left of US Letter (612x792) is (0, 792)
+    TextResult r1 = add_text_to_pdf(test_pdf, "TOP LEFT", 1, 50.0f, 742.0f, 14.0f, "Consolas", 255, 0, 0);
+    std::cout << "Test 1 (top left): x=50, y=742 (50pt from top) - Result: " << static_cast<int>(r1);
     if (r1 != TextResult::Success)
         std::cout << " (FAILED - check if incremental save issue)";
     std::cout << std::endl;
@@ -82,9 +82,9 @@ void test_annotation_coordinates()
     TextResult r2 = add_text_to_pdf(test_pdf, "MIDDLE", 1, 306.0f, 396.0f, 14.0f, "Consolas", 0, 255, 0);
     std::cout << "Test 2 (middle): x=306, y=396 (center) - Result: " << static_cast<int>(r2) << std::endl;
 
-    // Test 3: Bottom-left corner (should appear near bottom-left)
-    TextResult r3 = add_text_to_pdf(test_pdf, "BOTTOM-LEFT", 1, 50.0f, 50.0f, 14.0f, "Consolas", 0, 0, 255);
-    std::cout << "Test 3 (bottom-left): x=50, y=50 (50pt from bottom) - Result: " << static_cast<int>(r3) << std::endl;
+    // Test 3: Bottom left corner (should appear near bottom left)
+    TextResult r3 = add_text_to_pdf(test_pdf, "BOTTOM LEFT", 1, 50.0f, 50.0f, 14.0f, "Consolas", 0, 0, 255);
+    std::cout << "Test 3 (bottom left): x=50, y=50 (50pt from bottom) - Result: " << static_cast<int>(r3) << std::endl;
 
     // Test 4: Large font to verify size handling
     TextResult r4 = add_text_to_pdf(test_pdf, "BIG TEXT", 1, 200.0f, 600.0f, 24.0f, "Consolas", 255, 0, 255);
@@ -160,7 +160,7 @@ void test_bmp_to_pdf_annotation()
         pdf_obj* page_obj = pdf_add_page(ctx, pdf, mediabox, 0, nullptr, nullptr);
         pdf_insert_page(ctx, pdf, 0, page_obj);
 
-        // Add "HERE" annotation - scale position based on page size
+        // Add the HERE annotation and scale its position to the page size
         pdf_obj* annots = pdf_new_array(ctx, pdf, 1);
         pdf_dict_put(ctx, page_obj, PDF_NAME(Annots), annots);
 
@@ -235,7 +235,7 @@ void test_add_one_annotation()
             pdf_dict_put(ctx, page_obj, PDF_NAME(Annots), annots);
         }
 
-        // Annotation 1: TOP-LEFT corner (RED)
+        // Annotation 1: TOP LEFT corner (RED)
         // Position: 50pt from left, 50pt from top (y=792-50=742)
         {
             pdf_obj* annot = pdf_new_dict(ctx, pdf, 10);
@@ -250,16 +250,16 @@ void test_add_one_annotation()
             pdf_dict_put(ctx, annot, PDF_NAME(Rect), rect);
             pdf_drop_obj(ctx, rect);
 
-            pdf_dict_put_text_string(ctx, annot, PDF_NAME(Contents), "TOP-LEFT");
+            pdf_dict_put_text_string(ctx, annot, PDF_NAME(Contents), "TOP LEFT");
             pdf_dict_put_text_string(ctx, annot, PDF_NAME(DA), "/Helv 14 Tf 1 0 0 rg");
             pdf_dict_put_int(ctx, annot, PDF_NAME(Q), 0);
 
             pdf_array_push(ctx, annots, annot);
             pdf_drop_obj(ctx, annot);
-            std::cout << "Added TOP-LEFT (red) at (50, 742)" << std::endl;
+            std::cout << "Added TOP LEFT (red) at (50, 742)" << std::endl;
         }
 
-        // Annotation 2: TOP-RIGHT corner (GREEN)
+        // Annotation 2: TOP RIGHT corner (GREEN)
         // Position: 50pt from right, 50pt from top (x=612-150=462, y=742)
         {
             pdf_obj* annot = pdf_new_dict(ctx, pdf, 10);
@@ -274,16 +274,16 @@ void test_add_one_annotation()
             pdf_dict_put(ctx, annot, PDF_NAME(Rect), rect);
             pdf_drop_obj(ctx, rect);
 
-            pdf_dict_put_text_string(ctx, annot, PDF_NAME(Contents), "TOP-RIGHT");
+            pdf_dict_put_text_string(ctx, annot, PDF_NAME(Contents), "TOP RIGHT");
             pdf_dict_put_text_string(ctx, annot, PDF_NAME(DA), "/Helv 14 Tf 0 1 0 rg");
             pdf_dict_put_int(ctx, annot, PDF_NAME(Q), 0);
 
             pdf_array_push(ctx, annots, annot);
             pdf_drop_obj(ctx, annot);
-            std::cout << "Added TOP-RIGHT (green) at (462, 742)" << std::endl;
+            std::cout << "Added TOP RIGHT (green) at (462, 742)" << std::endl;
         }
 
-        // Annotation 3: BOTTOM-LEFT corner (BLUE)
+        // Annotation 3: BOTTOM LEFT corner (BLUE)
         // Position: 50pt from left, 50pt from bottom (y=50)
         {
             pdf_obj* annot = pdf_new_dict(ctx, pdf, 10);
@@ -298,16 +298,16 @@ void test_add_one_annotation()
             pdf_dict_put(ctx, annot, PDF_NAME(Rect), rect);
             pdf_drop_obj(ctx, rect);
 
-            pdf_dict_put_text_string(ctx, annot, PDF_NAME(Contents), "BOTTOM-LEFT");
+            pdf_dict_put_text_string(ctx, annot, PDF_NAME(Contents), "BOTTOM LEFT");
             pdf_dict_put_text_string(ctx, annot, PDF_NAME(DA), "/Helv 14 Tf 0 0 1 rg");
             pdf_dict_put_int(ctx, annot, PDF_NAME(Q), 0);
 
             pdf_array_push(ctx, annots, annot);
             pdf_drop_obj(ctx, annot);
-            std::cout << "Added BOTTOM-LEFT (blue) at (50, 32-50)" << std::endl;
+            std::cout << "Added BOTTOM LEFT (blue) at (50, 32-50)" << std::endl;
         }
 
-        // Annotation 4: BOTTOM-RIGHT corner (MAGENTA)
+        // Annotation 4: BOTTOM RIGHT corner (MAGENTA)
         // Position: 50pt from right, 50pt from bottom
         {
             pdf_obj* annot = pdf_new_dict(ctx, pdf, 10);
@@ -322,13 +322,13 @@ void test_add_one_annotation()
             pdf_dict_put(ctx, annot, PDF_NAME(Rect), rect);
             pdf_drop_obj(ctx, rect);
 
-            pdf_dict_put_text_string(ctx, annot, PDF_NAME(Contents), "BOTTOM-RIGHT");
+            pdf_dict_put_text_string(ctx, annot, PDF_NAME(Contents), "BOTTOM RIGHT");
             pdf_dict_put_text_string(ctx, annot, PDF_NAME(DA), "/Helv 14 Tf 1 0 1 rg");
             pdf_dict_put_int(ctx, annot, PDF_NAME(Q), 0);
 
             pdf_array_push(ctx, annots, annot);
             pdf_drop_obj(ctx, annot);
-            std::cout << "Added BOTTOM-RIGHT (magenta) at (442, 32-50)" << std::endl;
+            std::cout << "Added BOTTOM RIGHT (magenta) at (442, 32-50)" << std::endl;
         }
 
         // Annotation 5: CENTER (YELLOW)
@@ -372,10 +372,10 @@ void test_add_one_annotation()
 
     std::cout << "\n=== VERIFY test_corners.pdf ===" << std::endl;
     std::cout << "Should show labels at all 4 corners + center:" << std::endl;
-    std::cout << "  TOP-LEFT (red) - top left corner" << std::endl;
-    std::cout << "  TOP-RIGHT (green) - top right corner" << std::endl;
-    std::cout << "  BOTTOM-LEFT (blue) - bottom left corner" << std::endl;
-    std::cout << "  BOTTOM-RIGHT (magenta) - bottom right corner" << std::endl;
+    std::cout << "  TOP LEFT (red) - top left corner" << std::endl;
+    std::cout << "  TOP RIGHT (green) - top right corner" << std::endl;
+    std::cout << "  BOTTOM LEFT (blue) - bottom left corner" << std::endl;
+    std::cout << "  BOTTOM RIGHT (magenta) - bottom right corner" << std::endl;
     std::cout << "  CENTER (yellow) - center of page" << std::endl;
 }
 
@@ -619,7 +619,7 @@ void test_bravura_freetext()
     pdf_drop_document(ctx, pdf);
     fz_drop_context(ctx);
 
-    // Bravura SMuFL: U+E262 sharp, U+E260 flat, U+E261 natural - UTF-8 encoded.
+    // Bravura SMuFL: U+E262 sharp, U+E260 flat, U+E261 natural (UTF-8 encoded).
     std::string text = "\xEE\x89\xA2 \xEE\x89\xA0 \xEE\x89\xA1";
 
     auto bravura = lookup_font_file("Bravura");
@@ -678,7 +678,7 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[])
         QApplication app(argc, argv);
 
         // Route Qt's qInfo/qDebug/qWarning/qCritical (used by WakeDpiFixer and
-        // anything else in Qt or third-party libs) into our file logger so
+        // anything else in Qt or third party libs) into our file logger so
         // every message ends up in MusicReader.log.
         qInstallMessageHandler([](QtMsgType type, const QMessageLogContext&, const QString& msg) {
             std::string s = msg.toStdString();

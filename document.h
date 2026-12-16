@@ -70,7 +70,7 @@ public:
 
     bool add_annotation(const Annotation& annotation);
     // Place a single SMuFL music glyph (Bravura) as a FreeText annotation with
-    // a hand-built appearance stream. baseline_x/y are click coordinates: x in
+    // a hand built appearance stream. baseline_x/y are click coordinates: x in
     // PDF points, y as baseline in PDF Y-up coords.
     bool add_music_symbol_annotation(int page_num,
                                      float baseline_x,
@@ -81,9 +81,9 @@ public:
                                      int g,
                                      int b);
     // Change the font (family/size/color) of one existing annotation. Routes
-    // to update_annotation_in_pdf for text annotations and to a delete+re-add
+    // to update_annotation_in_pdf for text annotations and to a delete and add again
     // for music symbols (where size/color require regenerating the /AP form).
-    // The in-memory handle is preserved so callers don't lose the selection.
+    // The in memory handle is preserved so callers don't lose the selection.
     bool change_annotation_font(const AnnotationHandle& handle, const FontInfo& new_font);
     bool remove_annotation(const AnnotationHandle& handle);
     bool edit_text_annotation(const AnnotationHandle& handle, const std::string& new_text);
@@ -91,12 +91,12 @@ public:
     void move_annotation_in_memory(const AnnotationHandle& handle, float new_x, float new_y);
     bool save_moved_annotation(const AnnotationHandle& handle, float original_x, float original_y);
 
-    // In-memory annotation preview: renders page with a temporary annotation without saving to disk.
+    // In memory annotation preview: renders page with a temporary annotation without saving to disk.
     // Returns the rendered page as QImage with the preview annotation overlaid.
     QImage render_page_with_preview_annotation(int page_num, const Annotation& preview_annotation);
 
     // Render page with an existing annotation shown at a different position (for move preview)
-    // original_x/y are needed to find the annotation in the PDF file (before in-memory move)
+    // original_x/y are needed to find the annotation in the PDF file (before in memory move)
     QImage render_page_with_moved_annotation(int page_num,
                                              const AnnotationHandle& handle,
                                              float original_x,
@@ -132,7 +132,7 @@ private:
     Bookmark* find_bookmark(const BookmarkHandle& handle);
     Annotation* find_annotation(const AnnotationHandle& handle);
 
-    // Individual PDF annotation operations - each opens PDF, modifies one annotation, saves
+    // Each PDF annotation operation opens the PDF, modifies one annotation and saves it
     bool add_annotation_to_pdf(Annotation& ann); // Updates ann with final rect from PDF
     bool delete_annotation_from_pdf(const Annotation& ann);
     // preserve_appearance=true skips /AP regeneration so an existing appearance

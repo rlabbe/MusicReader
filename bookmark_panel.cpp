@@ -221,7 +221,7 @@ void BookmarkPanel::populate()
     if (!doc || doc->bookmarks().empty())
         return;
 
-    add_items(doc->bookmarks(), nullptr); // Start with top-level bookmarks
+    add_items(doc->bookmarks(), nullptr); // Start with top level bookmarks
 
     tree_widget_->expandAll();
     adjust_width();

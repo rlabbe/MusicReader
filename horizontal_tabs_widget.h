@@ -51,7 +51,7 @@ public:
 protected:
     void wheelEvent(QWheelEvent* event) override
     {
-        // Do nothing - ignore wheel events to prevent tab switching
+        // Do nothing. Ignore wheel events to prevent tab switching
         event->ignore();
     }
 
@@ -75,7 +75,7 @@ public:
 
     void wheelEvent(QWheelEvent* event) override
     {
-        // Do nothing - ignore wheel events
+        // Do nothing. Ignore wheel events
         event->ignore();
     }
 };

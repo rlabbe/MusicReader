@@ -75,7 +75,7 @@ MusicReader::MusicReader(QWidget* parent)
 
 MusicReader::~MusicReader()
 {
-    // Detached windows are top-level and not owned by the main window. Delete
+    // Detached windows are top level and not owned by the main window. Delete
     // them here so their viewers save the documents before the app exits.
     for (auto* window : detached_windows_)
         disconnect(window, nullptr, this, nullptr);
@@ -198,7 +198,7 @@ void MusicReader::on_reload_document()
 
     reload_viewer(viewer);
 
-    // Tab probably didn't change, but this ensures everything gets redrawn - page numbers, bookmarks, etc
+    // The tab probably didn't change, but this ensures everything gets redrawn (page numbers, bookmarks, etc)
     on_tab_current_changed();
 }
 
@@ -393,7 +393,7 @@ void MusicReader::restore_open_documents()
                           doc_info.page, doc_info.tab_order);
             auto doc = open_pdf_document(doc_info.filename, doc_info.page);
             if (!doc) {
-                logger::info("Failed to re-open document: {}", doc_info.filename.string());
+                logger::info("Failed to reopen document: {}", doc_info.filename.string());
                 continue;
             }
             documents.push_back(doc);
@@ -1391,7 +1391,7 @@ void MusicReader::refresh_all_documents()
     if (current)
         current->refresh();
 
-    // Mark other tabs dirty - they'll refresh when selected
+    // Mark other tabs dirty. They refresh when selected
     for (int i = 0; i < tab_widget_->count(); ++i) {
         PDFViewer* viewer = viewer_tab(i);
         if (viewer && viewer != current)
@@ -1726,7 +1726,7 @@ static QIcon make_glyph_icon(int codepoint, int pixel_size)
     p.setFont(font);
     p.setPen(QApplication::palette().color(QPalette::ButtonText));
 
-    // SMuFL Private-Use codepoints (U+E000–U+F8FF) all fit in a single QChar.
+    // SMuFL private use codepoints (U+E000 to U+F8FF) all fit in a single QChar.
     QString glyph(QChar(static_cast<char16_t>(codepoint)));
     p.drawText(pix.rect(), Qt::AlignCenter, glyph);
 
@@ -1745,7 +1745,7 @@ void MusicReader::create_music_palette()
     const int icon_px = toolbar_->iconSize().height();
     for (const auto& g : music_palette_glyphs) {
         QAction* action = new QAction(make_glyph_icon(g.codepoint, icon_px), "", this);
-        action->setToolTip(QString("%1\nRight-click for font settings").arg(g.tooltip));
+        action->setToolTip(QString("%1\nRight click for font settings").arg(g.tooltip));
         action->setCheckable(true);
         action->setData(g.codepoint);
         music_palette_group_->addAction(action);
@@ -1997,7 +1997,7 @@ void MusicReader::show_about_dialog()
     info->setText("PDF music reader application.<br><br>"
                   "This application is free and open source software.<br><br>"
                   "<b>License:</b> GNU Affero General Public License v3.0 (AGPL V3)<br><br>"
-                  "<b>Third-party libraries and data:</b>"
+                  "<b>Third party libraries and data:</b>"
                   "<ul>"
                   "<li>Qt Framework - &copy; The Qt Company Ltd. Licensed under LGPL v3<br>https://www.qt.io/<br></li>"
                   "<li>MuPDF - &copy; Artifex Software, Inc. Licensed under AGPL v3<br>https://mupdf.com/<br></li>"
@@ -2071,13 +2071,13 @@ void MusicReader::show_keyboard_shortcuts()
          {
          {"P", "Toggle performance mode"},
          {"M", "Toggle metronome start / stop"},
-         {",", "Metronome BPM − 1"},
+         {",", "Metronome BPM - 1"},
          {".", "Metronome BPM + 1"},
          }},
         {   "Page Break Edit Mode",
          {
-         {"X", "Toggle paper-crop submode (top / bottom)"},
-         {"Z", "Toggle paper-crop submode (left / right)"},
+         {"X", "Toggle paper crop submode (top / bottom)"},
+         {"Z", "Toggle paper crop submode (left / right)"},
          }},
     };
 
@@ -2103,7 +2103,7 @@ void MusicReader::show_keyboard_shortcuts()
     table->setShowGrid(false);
     table->setFocusPolicy(Qt::NoFocus);
 
-    // Section header colour — a slightly lighter shade of the window background
+    // Section headers use a slightly lighter shade of the window background.
     const QColor header_bg = palette().color(QPalette::Mid);
     const QColor header_fg = palette().color(QPalette::BrightText);
     QFont header_font;
@@ -2173,8 +2173,8 @@ std::optional<FontInfo> MusicReader::show_font_picker(QWidget* parent, const Fon
     font_combo->addItem("Helvetica");
     font_combo->addItem("Times");
     font_combo->addItem("Symbol");
-    // Bravura isn't user-pickable for new text but appears here when an
-    // existing music-symbol annotation is being edited.
+    // Bravura is not offered for new text but appears here when an
+    // existing music symbol annotation is being edited.
     if (current.family == "Bravura")
         font_combo->addItem("Bravura");
 
@@ -2296,20 +2296,20 @@ void MusicReader::open_dev_status_dialog()
     DevStatusDialog::show(config_, this);
 }
 
-// Lazy-create the metronome dialog on first call, then restore its last
+// Create the metronome dialog on first call, then restore its last
 // known geometry and bring it on screen.
 //
 // The dialog is constructed with no_focus=true: PolyMetronomeLib then sets
-// it up as a frameless, never-activating tool palette so MusicReader keeps
+// it up as a frameless, never activating tool palette so MusicReader keeps
 // keyboard focus while the user clicks sliders/dials/buttons inside it.
-// See PolyMetronomeDialog's constructor for the focus-prevention details.
+// See PolyMetronomeDialog's constructor for the focus prevention details.
 void MusicReader::show_metronome_dialog()
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
 
     if (!metronome_dialog_) {
-        // First-time construction: build the dialog and wire up everything
+        // First time construction: build the dialog and wire up everything
         // that must persist for the dialog's lifetime.
         metronome_dialog_ = new PolyMetronomeDialog(this, /*no_focus=*/true);
         metronome_dialog_->setAttribute(Qt::WA_DeleteOnClose, true);
@@ -2318,16 +2318,16 @@ void MusicReader::show_metronome_dialog()
         });
 
         // Watch for QEvent::Hide so we can persist the dialog's last
-        // on-screen geometry to the global config (see eventFilter()).
-        // This is independent of the focus-blocking event filter the
-        // dialog installs on itself in no_focus mode — that one only
+        // on screen geometry to the global config (see eventFilter()).
+        // This is independent of the focus blocking event filter the
+        // dialog installs on itself in no_focus mode. That filter only
         // watches FocusIn/WindowActivate and lives in the library.
         metronome_dialog_->installEventFilter(this);
     }
 
-    // Restore the last on-screen size and position from the global config.
+    // Restore the last on screen size and position from the global config.
     // Width/height are applied first so the dialog is the right size when
-    // we test whether the saved top-left corner is on a connected screen.
+    // we test whether the saved top left corner is on a connected screen.
     const auto& pos = config_.metronome_dialog_pos();
     QScreen* target_screen = nullptr;
     if (pos[0] >= 0 && pos[1] >= 0)
@@ -2338,7 +2338,7 @@ void MusicReader::show_metronome_dialog()
         target_screen = QGuiApplication::primaryScreen();
 
     if (target_screen) {
-        // Clamp restored width/height to the target screen so an over-sized
+        // Clamp restored width/height to the target screen so an oversized
         // saved rect from a previous (larger) resolution can't push the
         // dialog off the new desktop.
         QRect avail = target_screen->availableGeometry();
@@ -2348,7 +2348,7 @@ void MusicReader::show_metronome_dialog()
             metronome_dialog_->resize(w, h);
         }
         if (pos[0] >= 0 && pos[1] >= 0 && QGuiApplication::screenAt(QPoint(pos[0], pos[1]))) {
-            // Saved top-left still lands on a connected screen. Nudge inward
+            // Saved top left still lands on a connected screen. Nudge inward
             // if the (possibly clamped) size would now extend past the edge.
             QSize sz = metronome_dialog_->size();
             int x = std::min(pos[0], avail.right() - sz.width() + 1);
@@ -2357,15 +2357,15 @@ void MusicReader::show_metronome_dialog()
         } else {
             // No saved position, or the monitor it was on is gone. Centre on
             // whichever screen the main window lives on so the dialog can't
-            // end up stranded off-screen.
+            // end up stranded off screen.
             metronome_dialog_->move(avail.center() - metronome_dialog_->rect().center());
         }
     } else if (pos[2] > 0 && pos[3] > 0) {
-        // No screen info at all — apply the saved size as-is and let Qt place it.
+        // No screen info at all. Apply the saved size as is and let Qt place it.
         metronome_dialog_->resize(pos[2], pos[3]);
     }
 
-    // show() + raise() — deliberately no activateWindow() because that would
+    // show() and raise(), with no activateWindow(). That would
     // contradict the dialog's WA_ShowWithoutActivating attribute and pull
     // focus away from MusicReader. The dialog must never become the active
     // window; its WS_EX_NOACTIVATE style enforces that on Windows.
@@ -2418,7 +2418,7 @@ void MusicReader::initialize_fast_search()
         {
             std::lock_guard<std::mutex> lock(fast_search_mutex_);
 
-            // Create dialog - constructor will load and prepare file display while hidden
+            // Create the dialog. The constructor loads and prepares the file display while hidden
             fast_search_dialog_ = new FastFileSearchDialog(this, config_, size);
             fast_search_initialized_ = true;
         }
@@ -2596,7 +2596,7 @@ void MusicReader::setup_UI()
         connect(screen, &QScreen::logicalDotsPerInchChanged, this, &MusicReader::on_screen_dpi_changed);
     });
 
-    // Show tour prompt for first-time users
+    // Show tour prompt for first time users
     QTimer::singleShot(500, this, [this]() {
         check_first_run_tour();
     });
@@ -2855,7 +2855,7 @@ void MusicReader::show_context_menu(const QPoint& pos)
     if (!viewer)
         return;
     if (viewer->in_page_break_edit_mode())
-        return; // don't show menu in this mode, right-click is used for deleting
+        return; // don't show menu in this mode, right click is used for deleting
 
     QMenu context_menu(this);
 
@@ -2895,7 +2895,7 @@ void MusicReader::show_context_menu(const QPoint& pos)
 
 void MusicReader::create_global_shortcuts()
 {
-    // Single-key shortcuts should not fire when typing in text fields
+    // Single key shortcuts should not fire when typing in text fields
     auto is_text_input_focused = []() {
         QWidget* focus_widget = QApplication::focusWidget();
         return focus_widget && (qobject_cast<QLineEdit*>(focus_widget) || qobject_cast<QTextEdit*>(focus_widget));
@@ -3012,8 +3012,8 @@ void MusicReader::create_global_shortcuts()
     // Metronome shortcuts. M opens the dialog if it isn't up yet, otherwise
     // toggles play/stop. Comma/period nudge BPM down/up by 1, calling the
     // dialog's set_bpm() (the same path the +/- buttons use) so the current
-    // beat position in the measure is preserved — apply_state() can't be
-    // used here because it resets the sequence playback.
+    // beat position in the measure is preserved. Do not call apply_state() here
+    // because it resets the sequence playback.
     shortcut = new QShortcut(Qt::Key_M, this);
     shortcut->setContext(Qt::ApplicationShortcut);
     connect(shortcut, &QShortcut::activated, this, [this, is_text_input_focused]() {
@@ -3120,13 +3120,13 @@ void MusicReader::create_toolbar()
     toolbar_->addAction(performance_mode_action_);
 
     text_annotation_action_ = new QAction(QIcon(":/MusicReader/images/annotation.ico"), "", this);
-    text_annotation_action_->setToolTip("Text Annotation Mode (A)\nRight-click for font settings");
+    text_annotation_action_->setToolTip("Text Annotation Mode (A)\nRight click for font settings");
     text_annotation_action_->setCheckable(true);
     // text_annotation_action_->setEnabled(config_.debug_annotations());
     connect(text_annotation_action_, &QAction::triggered, this, &MusicReader::toggle_text_annotation_mode);
     toolbar_->addAction(text_annotation_action_);
 
-    // Add right-click context menu to annotation button for font settings
+    // Add right click context menu to annotation button for font settings
     if (QWidget* annotation_button = toolbar_->widgetForAction(text_annotation_action_)) {
         annotation_button->setContextMenuPolicy(Qt::CustomContextMenu);
         connect(annotation_button, &QWidget::customContextMenuRequested, this, [this](const QPoint&) {

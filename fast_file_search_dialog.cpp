@@ -14,7 +14,7 @@
 
 #pragma comment(lib, "shlwapi.lib")
 
-// Column index of the favorite-star column in file_table_.
+// Column index of the favorite star column in file_table_.
 static constexpr int favorite_column = 3;
 
 
@@ -119,7 +119,7 @@ FastFileSearchDialog::FastFileSearchDialog(QWidget* parent, const ConfigFile& co
     instance_ = this;
     std::filesystem::path path = config_.music_directory();
 
-    // Wait until the file-loading thread signals completion
+    // Wait until the file loading thread signals completion
     std::unique_lock<std::mutex> lk(files_mutex_);
     files_cv_.wait(lk, [] {
         return files_ready_;
@@ -366,7 +366,7 @@ void FastFileSearchDialog::display_files(const QStringList& file_paths, bool res
         return;
     }
 
-    // If exactly one favorite is shown, pre-select it so return opens it.
+    // If exactly one favorite is shown, preselect it so return opens it.
     int favorite_row = -1;
     int favorite_count = 0;
     for (int row = 0; row < file_table_->rowCount(); ++row) {
@@ -486,7 +486,7 @@ void FastFileSearchDialog::on_favorite_clicked(int row, int column)
     document_info::set_favorite(file, !document_info::is_favorite(file));
 
     // Rebuild so the toggled row moves into or out of the favorites group
-    // and the single-favorite auto-selection is reapplied.
+    // and the single favorite auto selection is reapplied.
     on_search();
 }
 

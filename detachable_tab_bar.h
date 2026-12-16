@@ -4,7 +4,7 @@
 #include <functional>
 
 // Tab bar that lets the user drag a tab out of the window. Tabs reorder while
-// the pointer is inside the bar. After the pointer leaves, a top-level label
+// the pointer is inside the bar. After the pointer leaves, a top level label
 // with the tab text follows it. On release, drag_finished receives the pressed
 // tab index and the release position; the caller moves the page and decides
 // which window receives it.

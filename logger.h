@@ -15,8 +15,8 @@ struct logger {
     // Initializes the logger with the given file path and size limit.
     //
     // Parameters:
-    // log_to_console - Whether to also log to the console.
-    // max_size_kb - The maximum log file size in kilobytes.
+    // log_to_console controls whether to also log to the console.
+    // max_size_kb is the maximum log file size in kilobytes.
     static void initialize(bool log_to_console, ConfigFile& config_file, size_t max_size_kb);
     static void shutdown();
 

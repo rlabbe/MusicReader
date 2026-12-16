@@ -44,7 +44,7 @@ QString pdf_font_to_qt_font(const std::string& pdf_font)
     else if (pdf_font == "ZapfDingbats")
         return "Wingdings";
     else
-        return QString::fromStdString(pdf_font); // Unknown, use as-is
+        return QString::fromStdString(pdf_font); // Unknown, use as is
 }
 
 
@@ -167,7 +167,7 @@ std::optional<std::string> lookup_font_file(const std::string& font_family)
 
     std::filesystem::path fonts_dir(fonts_path);
 
-    // System-wide install first, then per-user (no-admin) install.
+    // System wide install first, then per user (no admin) install.
     if (auto f = lookup_font_in_hive(HKEY_LOCAL_MACHINE, font_family, fonts_dir))
         return f;
     if (auto f = lookup_font_in_hive(HKEY_CURRENT_USER, font_family, fonts_dir))
@@ -234,7 +234,7 @@ float text_width(const std::string& pdf_font_name, float font_size, const std::s
         if (!font) {
             logger::error("mupdf_measure_text_width: failed to load font '{}'", base14_name);
         } else {
-            // Measure each character - fz_advance_glyph returns width in em units (1.0 = font_size)
+            // Measure each character. fz_advance_glyph returns width in em units (1.0 = font_size)
             const char* s = text.c_str();
             while (*s) {
                 int c = static_cast<unsigned char>(*s++);

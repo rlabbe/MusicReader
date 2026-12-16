@@ -295,7 +295,7 @@ bool Document::indent_bookmark(const BookmarkHandle& handle)
 
     assert(handle == bookmark->handle_);
 
-    // If the bookmark is already top-level, find its previous sibling
+    // If the bookmark is already top level, find its previous sibling
     if (!bookmark->parent_handle_) {
         auto it = std::find_if(bookmarks_.begin(), bookmarks_.end(), [&](const Bookmark& b) {
             return b.handle_ == handle;
@@ -304,7 +304,7 @@ bool Document::indent_bookmark(const BookmarkHandle& handle)
             return false; // Cannot indent first item (no previous sibling)
 
         auto new_parent = std::prev(it); // Move under previous sibling
-        bookmarks_.erase(it);            // Remove from top-level list before reparenting
+        bookmarks_.erase(it);            // Remove from top level list before reparenting
         return reparent_bookmark(bookmark_copy, new_parent->handle_, true);
     } else {
         // Find the current parent and locate the previous sibling within that parent
@@ -343,7 +343,7 @@ bool Document::unindent_bookmark(const BookmarkHandle& handle)
     Bookmark bookmark = *bookmark_ptr;
 
     if (!bookmark.parent_handle_)
-        return false; // Already top-level, can't unindent
+        return false; // Already top level, can't unindent
 
     undo_stack_.push_back(bookmarks_);
 
@@ -376,7 +376,7 @@ bool Document::unindent_bookmark(const BookmarkHandle& handle)
         else
             grandparent->children_.push_back(bookmark);
     } else {
-        // Parent was top-level, so insert at top level right after parent
+        // Parent was top level, so insert at top level right after parent
         auto parent_it = std::find_if(bookmarks_.begin(), bookmarks_.end(), [&](const Bookmark& b) {
             return b.handle_ == parent->handle_;
         });
@@ -666,7 +666,7 @@ bool Document::add_music_symbol_annotation(int page_num,
     float page_height = page_info_[page_num - 1].height_points;
 
     // baseline_y is in PDF Y-up coords (matches Annotation.y_ convention).
-    // Convert to screen coords for the on-page rect: rect top sits one ascent
+    // Convert to screen coords for the on page rect: rect top sits one ascent
     // above the baseline.
     float baseline_screen_y = page_height - baseline_y;
     float rect_top_screen = baseline_screen_y - m.ascent;
@@ -725,7 +725,7 @@ bool Document::change_annotation_font(const AnnotationHandle& handle, const Font
     }
 
     if (!is_music) {
-        // Text path — update_annotation_in_pdf already handles font changes
+        // update_annotation_in_pdf already handles font changes
         // via pdf_set_annot_default_appearance + pdf_update_annot.
         Annotation new_ann = *old_ann;
         new_ann.font_info_ = new_font;
@@ -739,8 +739,8 @@ bool Document::change_annotation_font(const AnnotationHandle& handle, const Font
         return ok;
     }
 
-    // Music symbol — the /AP form encodes font size/color, so we delete the
-    // old annotation and write a fresh one. Keep the in-memory handle.
+    // Delete the old music symbol annotation and add a new one. The /AP form
+    // encodes font size and color. Keep the in memory handle.
     if (codepoint == 0) {
         logger::error("change_annotation_font: music symbol has no codepoint, can't recreate");
         return false;
@@ -896,7 +896,7 @@ void Document::move_annotation_in_memory(const AnnotationHandle& handle, float n
         return;
 
     // rect_top_pdf_ is the source of truth for the saved rect (used by both the
-    // selection-box drawer and the bounding/hit-test geometry); shift it with
+    // selection box drawer and the bounding/hit test geometry); shift it with
     // the baseline so they stay in sync for music symbols and text alike.
     annotation->rect_top_pdf_ += (new_y - annotation->y_);
 
@@ -923,7 +923,7 @@ bool Document::save_moved_annotation(const AnnotationHandle& handle, float origi
         old_ann = *annotation;
         old_ann->x_ = original_x;
         old_ann->y_ = original_y;
-        // Reverse the in-memory shift so old_ann reflects the saved /Rect (used
+        // Reverse the in memory shift so old_ann reflects the saved /Rect (used
         // by update_annotation_in_pdf to find the matching annotation on disk).
         old_ann->rect_top_pdf_ -= (annotation->y_ - original_y);
     }
@@ -1047,7 +1047,7 @@ QImage Document::render_page_with_preview_annotation(int page_num, const Annotat
         fz_rect bbox = fz_make_rect(0, 0, used_width, ink_height);
         pdf_set_annot_appearance(ctx, annot, "N", nullptr, fz_identity, bbox, prev_res, prev_buf);
 
-        // Now render the page (including the in-memory annotation)
+        // Now render the page (including the in memory annotation)
         fz_matrix transform = fz_scale(dpi_ / 72.0f, dpi_ / 72.0f);
         fz_pixmap* pixmap = fz_new_pixmap_from_page(ctx, (fz_page*)page, transform, fz_device_rgb(ctx), 0);
 
@@ -1063,7 +1063,7 @@ QImage Document::render_page_with_preview_annotation(int page_num, const Annotat
             fz_drop_pixmap(ctx, pixmap);
         }
 
-        // Clean up - delete the temporary annotation before closing
+        // Delete the temporary annotation before closing.
         pdf_delete_annot(ctx, page, annot);
         pdf_drop_page(ctx, page);
     }
@@ -1148,7 +1148,7 @@ QImage Document::render_page_with_moved_annotation(int page_num,
         float font_size = ann->font_info_.size;
 
         // Compute the rect at the ORIGINAL position to find the annotation in the PDF.
-        // For music symbols, the saved rect-top isn't baseline + font_size; use the
+        // For music symbols, the saved rect top isn't baseline + font_size; use the
         // tracked rect_top_pdf_ adjusted back to the original baseline.
         float old_rect_y0;
         if (ann->is_music_symbol_) {
@@ -1189,7 +1189,7 @@ QImage Document::render_page_with_moved_annotation(int page_num,
             fz_rect new_rect = fz_make_rect(new_x, new_rect_y0, new_x + ann->width_, new_rect_y1);
 
             pdf_set_annot_rect(ctx, target, new_rect);
-            // Don't regenerate /AP. Music symbols and third-party text (e.g.
+            // Don't regenerate /AP. Music symbols and third party text (e.g.
             // Foxit) carry their own appearance stream; calling pdf_update_annot
             // would rebuild it via mupdf's Base-14 writer with our /DA, changing
             // the visible font/size/color. The existing /AP form's bbox is
@@ -1221,7 +1221,7 @@ QImage Document::render_page_with_moved_annotation(int page_num,
             pdf_drop_page(ctx, page);
     }
 
-    // Don't save - just close. The in-memory changes are discarded.
+    // Don't save. Just close. The in memory changes are discarded.
     close_fitz(ctx, doc);
     return result;
 }
@@ -1332,7 +1332,7 @@ std::vector<Annotation> Document::load_annotations_from_pdf(fz_context* ctx, fz_
                         }
 
                         // "F1" is the internal font name add_freetext_with_custom_font writes
-                        // into /DA for music-symbol annotations. Detecting it lets us recover
+                        // into /DA for music symbol annotations. Detecting it lets us recover
                         // the is_music_symbol_ flag after a save+reload.
                         bool is_music = (font_name == "F1");
 
@@ -1505,9 +1505,9 @@ bool Document::add_annotation_to_pdf(Annotation& ann)
                  color[1], color[2]);
         pdf_dict_put_string(ctx, pdf_annot_obj(ctx, annot), PDF_NAME(DA), da, strlen(da));
 
-        // Form origin at baseline - ink_ascent; text baseline at form y=ink_descent
+        // Form origin at baseline - ink_ascent. Text baseline at form y=ink_descent
         // so the baseline maps to rect_y0 + ink_descent = baseline_screen.
-        // Rect spans [baseline-ink_ascent, baseline+ink_descent] — tight to glyph.
+        // The rect covers the glyph from baseline-ink_ascent to baseline+ink_descent.
         ap_buf = fz_new_buffer(ctx, 256);
         fz_append_string(ctx, ap_buf, "q\n");
         fz_append_printf(ctx, ap_buf, "%.3f %.3f %.3f rg\n", color[0], color[1], color[2]);
@@ -1611,7 +1611,7 @@ bool Document::delete_annotation_from_pdf(const Annotation& ann)
 
                 // Match by position (within tolerance) and contents.
                 // For music symbols we skip text_match: SMuFL PUA codepoints
-                // don't always survive the PDF text-string round-trip cleanly,
+                // don't always survive the PDF text string round trip cleanly,
                 // and a single glyph at an exact rect is unique enough.
                 constexpr float tolerance = 1.0f;
                 bool x_match = std::abs(annot_rect.x0 - ann.x_) < tolerance;
@@ -1694,7 +1694,7 @@ bool Document::update_annotation_in_pdf(const Annotation& old_ann, const Annotat
                 constexpr float tolerance = 1.0f;
                 bool x_match = std::abs(annot_rect.x0 - old_ann.x_) < tolerance;
                 bool y_match = std::abs(annot_rect.y0 - old_rect_y0) < tolerance;
-                // SMuFL contents don't reliably round-trip through pdf text
+                // SMuFL contents don't reliably round trip through pdf text
                 // strings, so position alone identifies a music symbol.
                 bool text_match = old_ann.is_music_symbol_ ? true : (contents && old_ann.text_ == contents);
 
@@ -1721,7 +1721,7 @@ bool Document::update_annotation_in_pdf(const Annotation& old_ann, const Annotat
         pdf_set_annot_rect(ctx, target, new_rect);
 
         if (!new_ann.is_music_symbol_ && !preserve_appearance) {
-            // Text-annotation path — let mupdf rebuild the appearance from /DA
+            // Let mupdf rebuild the appearance from /DA
             // and /Contents using its Base-14 writer.
             pdf_set_annot_contents(ctx, target, new_ann.text_.c_str());
             std::string mupdf_font_name = pdf_font_to_mupdf_font(new_ann.font_info_.family);
@@ -1733,8 +1733,8 @@ bool Document::update_annotation_in_pdf(const Annotation& old_ann, const Annotat
             pdf_update_annot(ctx, target);
         }
         // For music symbols and preserve_appearance moves we leave /AP, /Contents,
-        // /DA untouched — the existing form XObject's bbox maps to the new /Rect,
-        // so the glyph (or third-party-rendered text) follows the move intact.
+        // /DA untouched. The existing form XObject's bbox maps to the new /Rect,
+        // so the glyph (or third party rendered text) follows the move intact.
 
         pdf_drop_page(ctx, page);
 

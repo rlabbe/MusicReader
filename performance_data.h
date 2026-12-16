@@ -5,10 +5,10 @@
 #include <map>
 #include <optional>
 
-// Per-page paper boundary crop. top/bottom are normalized positions
+// Per page paper boundary crop. top/bottom are normalized positions
 // (0.0-1.0 of full page height); left/right are normalized positions
-// (0.0-1.0 of full page width). When set, they override the auto-detected
-// border in zoom-to-content rendering. Each field is independent and may
+// (0.0-1.0 of full page width). When set, they override the auto detected
+// border in zoom to content rendering. Each field is independent and may
 // be unset.
 struct PaperCrop {
     std::optional<double> top;
@@ -19,16 +19,16 @@ struct PaperCrop {
     bool empty() const { return !top && !bottom && !left && !right; }
 };
 
-// Manages performance-related data for sheet music performance mode.
+// Manages data related to performance mode for sheet music performance mode.
 //
 // Stores page breaks that split physical PDF pages into multiple virtual pages
 // for performance use. Break positions are stored as normalized coordinates (0.0-1.0)
-// relative to page height, making them DPI-independent.
+// relative to page height, making them independent of DPI.
 //
 // Also stores optional per-page paper crops (top/bottom cutoff lines) used
-// to exclude titles and footers when zoom-to-content is on.
+// to exclude titles and footers when zoom to content is on.
 //
-// This is the in-memory model only. Persistence is handled by the
+// This is the in memory model only. Persistence is handled by the
 // document_info module, which stores this data as one section of the
 // document's .mrd file.
 class PerformanceData {
@@ -89,8 +89,9 @@ public:
     const std::map<int, std::vector<double>>& all_page_breaks() const { return page_breaks_; }
     const std::map<int, PaperCrop>& all_paper_crops() const { return paper_crops_; }
 
-    // Opaque metronome state JSON (compact single-line). Empty string means
-    // "use defaults". Storage only — interpretation lives in the metronome lib.
+    // Opaque metronome state JSON (compact single line). Empty string means
+    // "use defaults". This class only stores the value. The metronome library
+    // interprets it.
     const std::string& metronome_state() const { return metronome_state_; }
     void set_metronome_state(const std::string& json) { metronome_state_ = json; }
 

@@ -155,11 +155,11 @@ inline QRect border_to_qrect(const Border& border, int relief)
 }
 
 
-// Override the top and/or bottom of an auto-detected border with a user-defined
+// Override the top and/or bottom of an auto detected border with a user defined
 // paper crop. page_img_height_pixels MUST be the height in pixels of the
 // rendered QImage the border was computed from (same pixel space). Left/right
 // come through unchanged. If the crop sets only one side, the other side
-// retains its auto-detected value.
+// retains its auto detected value.
 inline Border apply_paper_crop(const Border& b, const PaperCrop& crop, int page_img_height_pixels)
 {
     Border result = b;

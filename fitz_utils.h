@@ -63,7 +63,7 @@ TextResult add_text_to_pdf(const std::filesystem::path& pdf_filename,
                            const std::string& text,
                            int page_num, // 1-based
                            float x,
-                           float y, // in PDF points, (0,0) = bottom-left
+                           float y, // in PDF points, (0,0) = bottom left
                            float font_size,
                            const std::string& font_name,
                            int r,
@@ -74,8 +74,8 @@ TextResult add_text_to_pdf(const std::filesystem::path& pdf_filename,
 std::string codepoint_to_utf8(int codepoint);
 
 // Measure a single glyph's advance width and total ink height in points,
-// loading the font from disk on demand. Used to size music-symbol annotations
-// before placement so the on-page rect matches what we draw.
+// loading the font from disk on demand. Used to size music symbol annotations
+// before placement so the on page rect matches what we draw.
 struct GlyphMetrics {
     float width;
     float height;
@@ -90,13 +90,13 @@ measure_glyph(const std::filesystem::path& font_file, const std::string& font_fa
 // unknown DA font names to Helvetica (see pdf-appearance.c full_font_name()).
 // We bypass that by building the appearance stream by hand as a Form XObject
 // whose /Resources carry the embedded font, then injecting it via
-// pdf_set_annot_appearance — mupdf marks the annot as resynthesised and won't
-// regenerate over our stream.
+// pdf_set_annot_appearance. MuPDF marks the annotation as resynthesised and
+// won't regenerate over our stream.
 TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf_filename,
                                          const std::string& text,
                                          int page_num, // 1-based
                                          float x,
-                                         float y, // PDF points, (0,0) = bottom-left, lower-left of rect
+                                         float y, // PDF points, (0,0) = bottom left, lower left of rect
                                          float width,
                                          float height,
                                          float font_size,

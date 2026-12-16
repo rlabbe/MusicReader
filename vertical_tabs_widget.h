@@ -87,7 +87,6 @@ public:
 
     void wheelEvent(QWheelEvent* event) override
     {
-        // Do nothing - ignore wheel events
         event->ignore();
     }
 };

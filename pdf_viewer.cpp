@@ -125,7 +125,7 @@ void PDFViewer::refresh()
     TRACE_FUNCTION;
     REQUIRES(document_);
 
-    // Finish any in-progress annotation editing when mode changes
+    // Finish any in progress annotation editing when mode changes
     if (annotation_editor_->isVisible())
         annotation_editor_->clearFocus();
 
@@ -267,7 +267,7 @@ void PDFViewer::keyPressEvent(QKeyEvent* event)
         return;
     }
 
-    // 'x' inside page break edit mode toggles the paper-crop submode (top/bottom).
+    // 'x' inside page break edit mode toggles the paper crop submode (top/bottom).
     if (page_break_edit_mode_ && key == Qt::Key_X) {
         set_page_break_sub_mode(page_break_sub_mode_ == PageBreakSubMode::EditPaperCrop
                                     ? PageBreakSubMode::EditBreaks
@@ -276,7 +276,7 @@ void PDFViewer::keyPressEvent(QKeyEvent* event)
         return;
     }
 
-    // 'z' inside page break edit mode toggles the paper-crop submode (left/right).
+    // 'z' inside page break edit mode toggles the paper crop submode (left/right).
     if (page_break_edit_mode_ && key == Qt::Key_Z) {
         set_page_break_sub_mode(page_break_sub_mode_ == PageBreakSubMode::EditPaperCropLR
                                     ? PageBreakSubMode::EditBreaks
@@ -522,11 +522,11 @@ void PDFViewer::update_scrollbar_visibility()
 // and the segment range into account. The returned rect is in the image's
 // pixel space.
 //
-// seg is the full-page normalized vertical range [0..1] that this image
-// actually covers. For a full page or normal (non-performance) mode this is
+// seg is the full page normalized vertical range [0..1] that this image
+// actually covers. For a full page or normal (nonperformance) mode this is
 // [0, 1]; for a split segment (e.g. "14b") it is the slice of the full page
-// that the image represents. Crop positions are stored in full-page
-// normalized coordinates, so they must be translated into the segment-local
+// that the image represents. Crop positions are stored in full page
+// normalized coordinates, so they must be translated into the segment local
 // coordinate space before being converted to pixels. A crop line that lies
 // outside the segment's range doesn't apply to this segment.
 static QRect compute_page_crop_rect(const PixmapPage& p,
@@ -549,7 +549,7 @@ static QRect compute_page_crop_rect(const PixmapPage& p,
 
     if (crop) {
         // Top/bottom crops must be remapped through the segment range because
-        // performance-mode segments subdivide the page vertically.
+        // performance mode segments subdivide the page vertically.
         const double seg_span = seg.bottom - seg.top;
         if (seg_span > 0.0) {
             if (crop->top) {
@@ -568,7 +568,7 @@ static QRect compute_page_crop_rect(const PixmapPage& p,
             }
         }
 
-        // Left/right crops map directly — segments don't subdivide horizontally.
+        // Left and right crops map directly. Segments don't subdivide horizontally.
         if (crop->left) {
             apply_left = true;
             crop_left_px = std::clamp(static_cast<int>(*crop->left * w), 0, w);
@@ -587,7 +587,7 @@ static QRect compute_page_crop_rect(const PixmapPage& p,
         bottom = apply_bottom ? crop_bottom_px : std::min(h, p.border.bottom + margin);
 
         // QPixmap::copy() treats an empty rect as "copy whole pixmap", so fall
-        // back to the segment bound on the non-cropped side when the content
+        // back to the segment bound on the uncropped side when the content
         // border and user crop don't overlap.
         if (top >= bottom) {
             if (!apply_top)
@@ -706,7 +706,7 @@ PDFViewer::PageRender PDFViewer::make_single_page_entry(int index, PageRequestTy
 
     PageRenderer::SegmentRange seg = renderer_.get_segment_range(index);
 
-    // Zoom-to-content keeps only the ink area, so the page has to be drawn
+    // Zoom to content keeps only the ink area, so the page has to be drawn
     // larger for that area to fill the window. The crop is only known once the
     // page exists, hence the second render.
     int wider = zoomed_render_width(entry.p1, seg, display_box_px());
@@ -767,7 +767,6 @@ void PDFViewer::get_page(int index)
     // Get physical page from the entry
     int physical_page = entry.p1.page_num;
 
-    // Avoid expensive pixmap.toImage() conversion - just assign directly
     page_.pixmap = entry.rendered;
     page_.page_num = physical_page;
     page_.double_page = is_double;
@@ -938,7 +937,7 @@ QPoint PDFViewer::pixmap_offset() const
     //
     // When the page is larger than the label, the intersection starts at the
     // label edge, and the source offset handed to the painter is the logical
-    // alignment offset used as a device-pixel offset. Draw on that path is 1:1
+    // alignment offset used as a device pixel offset. Draw on that path is 1:1
     // in device pixels, so the visible part begins at offset / dpr in logical
     // pixels, not at offset.
     const qreal dpr = displayed.devicePixelRatio();
@@ -1078,12 +1077,12 @@ void PDFViewer::update_image(const QString& message)
     if (preview_page_image_.has_value()) {
         QPixmap preview_pixmap = QPixmap::fromImage(preview_page_image_.value());
 
-        // In double-page mode, compose preview with the other page
+        // In double page mode, compose preview with the other page
         int current = current_page();
         if (in_double_page_view() && last_click_target_.page_num > 0 && current + 1 <= document_->page_count()) {
             bool preview_is_page2 = (last_click_target_.page_num == current + 1);
 
-            // Get the non-preview page
+            // Get the other page
             Page other_page = document_->get_page(preview_is_page2 ? current : current + 1, false, display_width_px());
             QPixmap other_pixmap = other_page.as_pixmap();
 
@@ -1106,7 +1105,7 @@ void PDFViewer::update_image(const QString& message)
 
         scaled_pixmap = preview_pixmap.scaled(label_->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
     } else if (selected_annotation_moved_ && selected_annotation_) {
-        // Render page with annotation at its new in-memory position
+        // Render page with annotation at its new in memory position
         const Annotation* ann = nullptr;
         for (const auto& a : document_->annotations()) {
             if (a.handle_ == selected_annotation_) {
@@ -1127,7 +1126,7 @@ void PDFViewer::update_image(const QString& message)
             if (!moved_image.isNull()) {
                 QPixmap moved_pixmap = QPixmap::fromImage(moved_image);
 
-                // In double-page mode, compose with the other page
+                // In double page mode, compose with the other page
                 if (in_double_page_view() && current + 1 <= document_->page_count()) {
                     bool moved_is_page2 = (ann->page_num_ == current + 1);
 
@@ -1149,10 +1148,10 @@ void PDFViewer::update_image(const QString& message)
                         moved_pixmap = compose_double_page(moved_pp, other_pp, full_seg, full_seg);
                 } else {
                     // Mirror the regular display pipeline (compute_display_rect):
-                    // slice to the performance-mode segment, then apply the same
-                    // auto-border + paper-crop cropping. Without this, the preview
-                    // would show the full auto-border crop while
-                    // calculate_annotation_bounding_box assumes the paper-crop
+                    // slice to the performance mode segment, then apply the same
+                    // auto border + paper crop cropping. Without this, the preview
+                    // would show the full auto border crop while
+                    // calculate_annotation_bounding_box assumes the paper crop
                     // crop, so the dotted outline drifts off the annotation and
                     // the page appears to "zoom out" on every arrow keystroke.
                     QImage page_image = moved_image;
@@ -1465,7 +1464,7 @@ void PDFViewer::set_pending_music_symbol(char32_t symbol)
     TRACE_FUNCTION_MSG("U+{:04X}", static_cast<int>(symbol));
 
     // Editor commits text via its focusOutEvent path, so dropping focus is
-    // the public way to flush an in-progress edit.
+    // the public way to flush an in progress edit.
     if (annotation_editor_ && annotation_editor_->isVisible())
         annotation_editor_->clearFocus();
 
@@ -1483,7 +1482,7 @@ void PDFViewer::set_page_break_edit_mode(bool enabled)
     SAFE_METHOD;
     TRACE_CALL;
     page_break_edit_mode_ = enabled;
-    // Always reset submode state; while editing we force full-page display so
+    // Always reset submode state; while editing we force full page display so
     // titles/footers are visible, then restore normal zoom on exit.
     page_break_sub_mode_ = PageBreakSubMode::EditBreaks;
     force_full_page_ = enabled;
@@ -1511,7 +1510,7 @@ void PDFViewer::set_page_break_sub_mode(PageBreakSubMode mode)
     setCursor(page_break_cursor());
 
     // Submode switches only change interaction and cursor; the rendered page
-    // is identical (edit mode always renders full-page) and both break and
+    // is identical (edit mode always renders full page) and both break and
     // crop overlays are drawn in both submodes. Just repaint overlays.
     update_image();
     emit page_break_sub_mode_changed(mode);
@@ -1646,7 +1645,7 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         return;
     } else if (event->button() == Qt::LeftButton && page_break_edit_mode_ &&
                page_break_sub_mode_ == PageBreakSubMode::EditBreaks) {
-        // Handle page break editing - left button to add/move
+        // Left button adds or moves a page break
         if (!is_inside_page(event->pos()))
             return;
 
@@ -1669,12 +1668,12 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
 
         drag_kind_ = DragKind::Break;
         if (clicked_break >= 0.0) {
-            // Clicked on existing break - start dragging it
+            // Clicked on an existing break. Start dragging it
             drag_is_existing_ = true;
             drag_position_ = clicked_break;
             drag_original_position_ = clicked_break;
         } else {
-            // Clicked in empty space - start creating new break
+            // Clicked in empty space. Start creating a new break
             drag_is_existing_ = false;
             drag_position_ = normalized_pos;
         }
@@ -1684,7 +1683,7 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         return;
     } else if (event->button() == Qt::RightButton && page_break_edit_mode_ &&
                page_break_sub_mode_ == PageBreakSubMode::EditBreaks) {
-        // Handle page break deletion - right button
+        // Right button deletes a page break
         if (!is_inside_page(event->pos()))
             return;
 
@@ -1709,7 +1708,7 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         return;
     } else if (event->button() == Qt::LeftButton && page_break_edit_mode_ &&
                page_break_sub_mode_ == PageBreakSubMode::EditPaperCrop) {
-        // Handle paper crop editing - left button to add/move
+        // Left button adds or moves a paper crop
         if (!is_inside_page(event->pos()))
             return;
 
@@ -1718,7 +1717,7 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         const int click_y = to_pixmap_point(event->pos()).y() - page_rect.y();
         double normalized_pos = display_y_to_normalized(click_y, display_height);
 
-        // Hit-test against existing crop lines first (5 pixel tolerance).
+        // Hit test against existing crop lines first (5 pixel tolerance).
         const PaperCrop* crop = document_->performance_data().get_paper_crop(current_page());
         DragKind hit = DragKind::None;
         double hit_pos = 0.0;
@@ -1745,7 +1744,7 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
             drag_position_ = hit_pos;
             drag_original_position_ = hit_pos;
         } else {
-            // No hit - decide by which half of the page was clicked.
+            // No hit. Decide by which half of the page was clicked.
             drag_kind_ = (normalized_pos < 0.5) ? DragKind::CropTop : DragKind::CropBottom;
             drag_is_existing_ = false;
             drag_position_ = normalized_pos;
@@ -1756,7 +1755,7 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         return;
     } else if (event->button() == Qt::RightButton && page_break_edit_mode_ &&
                page_break_sub_mode_ == PageBreakSubMode::EditPaperCrop) {
-        // Handle paper crop deletion - right button
+        // Right button deletes a paper crop
         if (!is_inside_page(event->pos()))
             return;
 
@@ -1868,7 +1867,7 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         event->accept();
         return;
     } else if (event->button() == Qt::RightButton && selected_annotation_) {
-        // Right-click on the selected annotation opens a per-annotation font
+        // Right click on the selected annotation opens a per annotation font
         // picker. Changes apply only to this annotation; global config is
         // untouched.
         AnnotationHandle clicked = find_annotation_at_point(event);
@@ -1901,7 +1900,7 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
             event->accept();
             return;
         } else {
-            // Clicked elsewhere - clear selection
+            // Clicked elsewhere so clear the selection
             clear_selection();
         }
     }
@@ -2091,7 +2090,7 @@ void PDFViewer::on_annotation_text_finished(const QString& text)
     }
 
     setFocus(); // Return focus so we can receive Escape key
-    // Stay in annotation mode - user can click again to add more annotations
+    // Stay in annotation mode. The user can click again to add more annotations
 }
 
 
@@ -2124,8 +2123,8 @@ void PDFViewer::on_annotation_text_changed(const QString& text)
     float width_points = text_width(font_info.family, font_info.size, measure_text);
     float height_points = text_height(font_info.family, font_info.size);
 
-    // Pass raw click coordinates as baseline - render_page_with_preview_annotation
-    // will handle positioning the rect so baseline lands at click point
+    // Pass the raw click coordinates as the baseline. render_page_with_preview_annotation
+    // positions the rect so the baseline lands at the click point
     Annotation preview_annotation(text.toStdString(), last_click_target_.page_num, last_click_target_.points_x,
                                   last_click_target_.points_y, // raw baseline in PDF coords
                                   width_points, height_points, font_info);
@@ -2161,10 +2160,10 @@ void PDFViewer::on_annotation_text_changed(const QString& text)
             }
         }
 
-        // Crop to match displayed page when in zoom mode (only for single-page view)
-        // In double-page view, compose_double_page() handles cropping
+        // Crop to match displayed page when in zoom mode (only for single page view)
+        // In double page view, compose_double_page() handles cropping
         if (config_->zoom_to_content() && in_single_page_view()) {
-            // Detect borders on the (possibly segment-cropped) image
+            // Detect borders on the (possibly segment cropped) image
             Border segment_border = find_content_edges(preview_image);
             preview_image = resize_by_border(preview_image, segment_border, config_->border_margin());
         }
@@ -2221,7 +2220,7 @@ PDFViewer::ClickTarget PDFViewer::get_click_target(QMouseEvent* event) const
     bool double_page = in_double_page_view();
     bool zoom_mode = config_ && config_->zoom_to_content();
 
-    // In double-page mode, determine which page was clicked and adjust coordinates
+    // In double page mode, determine which page was clicked and adjust coordinates
     int page1_display_width = pixmap_width;
     int page1_display_height = pixmap_height;
     int page_y_offset = 0; // Vertical offset for the target page within the combined display
@@ -2334,9 +2333,9 @@ PDFViewer::ClickTarget PDFViewer::get_click_target(QMouseEvent* event) const
             }
         }
 
-        // Paper crops override the auto-detected border in the rendered pixmap
+        // Paper crops override the auto detected border in the rendered pixmap
         // (see compute_page_crop_rect). Mirror that here so click coordinates
-        // map back to the same full-page region the user actually sees.
+        // map back to the same full page region the user actually sees.
         if (const PaperCrop* crop = document_->performance_data().get_paper_crop(target_page)) {
             if (crop->top && *crop->top > segment_top_normalized && *crop->top < segment_bottom_normalized)
                 effective_border.top = static_cast<int>(*crop->top * full_height);
@@ -2393,8 +2392,8 @@ QRect PDFViewer::calculate_annotation_bounding_box(const Annotation& annotation,
     int annot_page = annotation.page_num_;
     auto [pdf_width_points, pdf_height_points] = document_->get_page_dimensions_points(annot_page);
 
-    // Use the on-disk /Rect (x_, width_, rect_top_pdf_, height_) for both text
-    // and music-symbol annotations. Synthesising bounds from font metrics
+    // Use the on disk /Rect (x_, width_, rect_top_pdf_, height_) for both text
+    // and music symbol annotations. Synthesising bounds from font metrics
     // (font_ascent/descent/text_width) only matches when the /DA font name is
     // one we recognise; Foxit and other editors write names like "Helv" that
     // fall through to defaults and place the box well off the glyph.
@@ -2432,7 +2431,7 @@ QRect PDFViewer::calculate_annotation_bounding_box(const Annotation& annotation,
         }
     }
 
-    // Calculate offsets for double-page mode
+    // Calculate offsets for double page mode
     // This function returns coordinates in the displayed pixmap's pixels, which
     // are device pixels, so no logical conversion here.
     float page_display_width = static_cast<float>(displayed.width());
@@ -2499,10 +2498,10 @@ QRect PDFViewer::calculate_annotation_bounding_box(const Annotation& annotation,
             }
         }
 
-        // Paper crops override the auto-detected border in the rendered pixmap
+        // Paper crops override the auto detected border in the rendered pixmap
         // (see compute_page_crop_rect); mirror those overrides here. Note: this
-        // branch keeps the segment-local origin (no +seg_top_pixel below), so
-        // top/bottom are stored in segment-local pixels, not full-page pixels.
+        // branch keeps the segment local origin (no +seg_top_pixel below), so
+        // top/bottom are stored in segment local pixels, not full page pixels.
         if (const PaperCrop* crop = document_->performance_data().get_paper_crop(annot_page)) {
             const float seg_top_pixel = static_cast<float>(segment_top_normalized * full_height);
             if (crop->top && *crop->top > segment_top_normalized && *crop->top < segment_bottom_normalized)
@@ -2539,7 +2538,7 @@ QRect PDFViewer::calculate_annotation_bounding_box(const Annotation& annotation,
         display_w = ((cropped_right - cropped_left) / border_width) * page_display_width;
         display_h = ((cropped_bottom - cropped_top) / border_height) * page_display_height;
     } else {
-        // No zoom - use segment ratios directly
+        // No zoom. Use the segment ratios directly
         display_x = annot_left_ratio * page_display_width + x_offset;
         display_y = segment_annot_top_ratio * page_display_height + y_offset;
         display_w = (annot_right_ratio - annot_left_ratio) * page_display_width;
@@ -2570,7 +2569,7 @@ AnnotationHandle PDFViewer::find_annotation_at_point(QMouseEvent* event) const
         if (annotation.page_num_ != click.page_num)
             continue;
 
-        // Use the on-disk /Rect (same hit-test Foxit/Acrobat do). Pad music
+        // Use the on disk /Rect (same hit test Foxit/Acrobat do). Pad music
         // glyphs so the click target doesn't fall on the ink itself; text
         // annotations store a /Rect tight to the ink and need no padding.
         float pad = annotation.is_music_symbol_ ? music_selection_pad_pt : 0.0f;
@@ -2660,7 +2659,7 @@ void PDFViewer::move_selected_annotation(int dx_pixels, int dy_pixels)
     auto [pdf_width_points, pdf_height_points] = document_->get_page_dimensions_points(annotation->page_num_);
 
     // Calculate the effective display dimensions for this annotation's page
-    // Must account for double-page mode and zoom mode
+    // Must account for double page mode and zoom mode
     float page_display_width = static_cast<float>(displayed.width());
     float page_display_height = static_cast<float>(displayed.height());
 
@@ -2745,8 +2744,8 @@ void PDFViewer::move_selected_annotation(int dx_pixels, int dy_pixels)
 
     document_->move_annotation_in_memory(selected_annotation_, new_x, new_y);
     selected_annotation_moved_ = true;
-    // Render the selection box at the new position without re-rendering the
-    // page image (which would open MuPDF, load the page, and re-render — slow).
+    // Render the selection box at the new position without rendering the
+    // page image, which would open MuPDF and load the page again.
     // Temporarily clear moved_ so update_image() uses the cached page image.
     selected_annotation_moved_ = false;
     update_image();

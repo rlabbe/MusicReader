@@ -151,7 +151,7 @@ QImage::Format image_format(const PixmapData& data)
                 unsigned char g = samples[offset + 1];
                 unsigned char b = samples[offset + 2];
 
-                // Not grayscale - return RGB immediately
+                // Not grayscale. Return RGB immediately
                 if (r != g || g != b)
                     return QImage::Format_RGB888;
 
@@ -161,7 +161,7 @@ QImage::Format image_format(const PixmapData& data)
             }
         }
 
-        // If we get here, it's grayscale - check if mono
+        // If we get here, it's grayscale. Check if mono
         return is_mono ? QImage::Format_Mono : QImage::Format_Grayscale8;
     }
 
@@ -290,7 +290,7 @@ BookmarkResult add_bookmarks_to_pdf(const std::filesystem::path& pdf_filename, c
             if (first_bookmark) {
                 pdf_dict_put(ctx, outlines, PDF_NAME(First), first_bookmark);
 
-                // Find last top-level bookmark
+                // Find last top level bookmark
                 pdf_obj* last_bookmark = first_bookmark;
                 while (pdf_dict_get(ctx, last_bookmark, PDF_NAME(Next))) {
                     last_bookmark = pdf_dict_get(ctx, last_bookmark, PDF_NAME(Next));
@@ -464,7 +464,7 @@ TextResult add_text_to_pdf(const std::filesystem::path& pdf_filename,
                  g / 255.0f, b / 255.0f);
         pdf_dict_put_text_string(ctx, annot, PDF_NAME(DA), da_buf);
 
-        // Set quadding (text alignment) - 0 = left, 1 = center, 2 = right
+        // Set quadding (text alignment). 0 = left, 1 = center, 2 = right
         pdf_dict_put_int(ctx, annot, PDF_NAME(Q), 0);
 
         // Add border style to make background transparent
@@ -538,7 +538,7 @@ measure_glyph(const std::filesystem::path& font_file, const std::string& font_fa
         font = fz_new_font_from_file(ctx, font_family.c_str(), font_file.string().c_str(), 0, 1);
         int gid = fz_encode_character(ctx, font, codepoint);
         float advance = fz_advance_glyph(ctx, font, gid, 0);
-        // Per-glyph ink box, not the font-wide bbox. SMuFL fonts have a huge
+        // Per-glyph ink box, not the whole font bbox. SMuFL fonts have a huge
         // font_bbox covering the largest possible glyph (8va lines, brackets);
         // a single flat or sharp occupies a tiny fraction of that.
         fz_rect gb = fz_bound_glyph(ctx, font, gid, fz_identity);
@@ -608,13 +608,13 @@ TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf_filena
 
         fz_font_obj = fz_new_font_from_file(ctx, font_family.c_str(), font_file.string().c_str(), 0, 1);
 
-        // Form XObject's own resource dict — carries the embedded CID font so
+        // Form XObject's own resource dict carries the embedded CID font so
         // viewers that don't consult page /Resources for annotation APs still resolve it.
         res = pdf_new_dict(ctx, pdf, 1);
         pdf_obj* res_font = pdf_dict_put_dict(ctx, res, PDF_NAME(Font), 1);
         pdf_dict_puts_drop(ctx, res_font, form_font_name, pdf_add_cid_font(ctx, pdf, fz_font_obj));
 
-        // SMuFL fonts have a huge font-wide bbox. For tight rects (a single
+        // SMuFL fonts have a huge bbox for the whole font. For tight rects (a single
         // sharp shouldn't be sized like an 8va bracket), walk the actual text
         // and union the per-glyph ink bounds.
         float ascent = 0.0f, descent = 0.0f;
@@ -642,7 +642,7 @@ TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf_filena
         }
         float ink_height = ascent + descent;
 
-        // Build the appearance stream. Origin (0,0) is bottom-left of bbox;
+        // Build the appearance stream. Origin (0,0) is bottom left of bbox;
         // baseline sits one descent above the bottom so descenders fit.
         buf = fz_new_buffer(ctx, 256);
         fz_append_string(ctx, buf, "q\n");
@@ -657,7 +657,7 @@ TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf_filena
             int rune = 0;
             int n = fz_chartorune(&rune, p);
             int gid = fz_encode_character(ctx, fz_font_obj, rune);
-            // CID fonts use 2-byte glyph indices in show strings.
+            // CID fonts use 2 byte glyph indices in show strings.
             fz_append_printf(ctx, buf, "%04x", gid);
             p += n;
         }
@@ -665,7 +665,7 @@ TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf_filena
         fz_append_string(ctx, buf, "ET\n");
         fz_append_string(ctx, buf, "Q\n");
 
-        // Expand the on-page rect height to fit the font's ink box if the
+        // Expand the on page rect height to fit the font's ink box if the
         // caller's height is too small. Width is left to the caller.
         float final_height = std::max(height, ink_height);
 
@@ -675,7 +675,7 @@ TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf_filena
         pdf_set_annot_contents(ctx, annot, text.c_str());
         pdf_set_annot_border(ctx, annot, 0);
 
-        // Write /DA so any future re-edit by Acrobat/Foxit has a font hint.
+        // Write /DA so any future edit by Acrobat/Foxit has a font hint.
         // mupdf's own writer would map this back to Helvetica, but we override
         // its appearance below before that ever runs.
         char da[96];
@@ -683,7 +683,7 @@ TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf_filena
                  b / 255.0f);
         pdf_dict_put_string(ctx, pdf_annot_obj(ctx, annot), PDF_NAME(DA), da, strlen(da));
 
-        // Inject our hand-built form. mupdf calls pdf_set_annot_resynthesised
+        // Inject our hand built form. mupdf calls pdf_set_annot_resynthesised
         // internally so its appearance writer leaves us alone.
         // Bbox must match the rect dimensions so the form maps 1:1 (no scaling).
         fz_rect bbox = fz_make_rect(0, 0, width, final_height);
@@ -695,7 +695,7 @@ TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf_filena
     }
     fz_catch(ctx)
     {
-        logger::error("Failed to add custom-font annotation to '{}': {}", utf8_filename, fz_caught_message(ctx));
+        logger::error("Failed to add custom font annotation to '{}': {}", utf8_filename, fz_caught_message(ctx));
         if (annot)
             pdf_drop_annot(ctx, annot);
         if (page)

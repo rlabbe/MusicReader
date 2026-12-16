@@ -27,7 +27,7 @@ std::string qt_font_to_pdf_font(const QString& qt_font, bool bold, bool italic);
 // Returns the full path to the .ttf file, or nullopt if not found.
 std::optional<std::string> lookup_font_file(const std::string& font_family);
 
-// Standard Windows-style point-size sequence: 6,7,8,9,10,11,12,14,16,18,20,22,
+// Standard Windows style point size sequence: 6,7,8,9,10,11,12,14,16,18,20,22,
 // 24,26,28,36,48,72. Used by the annotation font picker and +/- key shortcuts.
 extern const float standard_font_sizes[];
 extern const int standard_font_sizes_count;

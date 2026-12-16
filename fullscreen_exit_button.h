@@ -52,7 +52,7 @@ public:
         slide_ = new QPropertyAnimation(this, "pos");
         slide_->setDuration(300);
 
-        // Auto-hide timer
+        // Auto hide timer
         auto_hide_timer_ = new QTimer(this);
         auto_hide_timer_->setInterval(2500);
         connect(auto_hide_timer_, &QTimer::timeout, this, &FullscreenExitButton::hide_with_animation);

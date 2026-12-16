@@ -93,7 +93,7 @@ public:
     void set_text_annotation_mode(bool enabled);
     // While in annotation mode, set a SMuFL codepoint that the next click
     // should place as a music symbol. no_music_symbol clears the pending symbol
-    // and reverts to normal text-entry behavior. If a text edit is in progress
+    // and reverts to normal text entry behavior. If a text edit is in progress
     // when this is called, it is committed first.
     void set_pending_music_symbol(char32_t symbol);
     char32_t pending_music_symbol() const { return pending_music_symbol_; }
@@ -164,12 +164,12 @@ private:
     void on_scrollbar_value_changed(int new_page);
 
     // Convert normalized position (0.0-1.0 relative to full page) to display Y coordinate
-    // Accounts for zoom-to-content cropping
+    // Accounts for zoom to content cropping
 
     int normalized_to_display_y(double normalized_pos, int display_height) const;
 
     // Convert display Y coordinate to normalized position (0.0-1.0 relative to full page)
-    // Accounts for zoom-to-content cropping
+    // Accounts for zoom to content cropping
     double display_y_to_normalized(int display_y, int display_height) const;
 
     int normalized_to_display_x(double normalized_pos, int display_width) const;
@@ -203,7 +203,7 @@ private:
     int display_width_px() const;
     // Label size in real pixels.
     QSize display_box_px() const;
-    // Width to render the page at so that, after zoom-to-content cropping, the
+    // Width to render the page at so that, after zoom to content cropping, the
     // visible area fills `box` instead of being scaled up. 0 when no wider
     // render is needed.
     int zoomed_render_width(const PixmapPage& page, PageRenderer::SegmentRange seg, QSize box) const;
@@ -231,7 +231,7 @@ private:
     char32_t pending_music_symbol_ = no_music_symbol;
     bool page_break_edit_mode_ = false;
     PageBreakSubMode page_break_sub_mode_ = PageBreakSubMode::EditBreaks;
-    // When true, single-page rendering ignores zoom_to_content so the full
+    // When true, single page rendering ignores zoom_to_content so the full
     // (uncropped) page is shown. Used while editing paper crops so titles and
     // footers are visible to click on.
     bool force_full_page_ = false;
@@ -243,7 +243,7 @@ private:
     ClickTarget last_click_target_;
     QPoint last_click_display_pos_;            // Display coordinates of last click for crosshair
     QString last_annotation_text_;             // Last annotation text for debug rendering
-    std::optional<QImage> preview_page_image_; // MuPDF-rendered page with preview annotation
+    std::optional<QImage> preview_page_image_; // MuPDF rendered page with preview annotation
     AnnotationHandle selected_annotation_;
     float selected_annotation_original_x_ = 0.0f;
     float selected_annotation_original_y_ = 0.0f;

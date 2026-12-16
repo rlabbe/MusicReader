@@ -10,9 +10,9 @@ class DirectoryWatcher;
 
 class SortableTableWidgetItem : public QTableWidgetItem {
 public:
-    // Numeric-sorted column (date, size).
+    // Column sorted by numeric value (date, size).
     SortableTableWidgetItem(qint64 sort_value, const QString& text, bool favorite);
-    // Text-sorted column (name, favorite star).
+    // Column sorted by text (name, favorite star).
     SortableTableWidgetItem(const QString& text, bool favorite);
 
     bool operator<(const QTableWidgetItem& other) const override;

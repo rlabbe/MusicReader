@@ -11,15 +11,15 @@
 // Centralizes coordinate transformations for annotations across three systems:
 //
 // 1. PDF Coordinates (MuPDF storage)
-//    - Origin at bottom-left of page, Y increases upward
+//    - Origin at bottom left of page, Y increases upward
 //    - Units: points (1/72 inch)
 //
 // 2. Screen Coordinates (MuPDF API for rect operations)
-//    - Origin at top-left of page, Y increases downward
+//    - Origin at top left of page, Y increases downward
 //    - Units: points (1/72 inch)
 //
 // 3. Display Coordinates (Qt widgets)
-//    - Origin at top-left of displayed image, Y increases downward
+//    - Origin at top left of displayed image, Y increases downward
 //    - Units: pixels (scaled by DPI)
 //
 // Note: pdf_set_annot_rect() expects screen coordinates, but the /Rect
@@ -30,7 +30,7 @@
 //
 // ============================================================================
 
-/// Context for a specific page - set once, use for all annotations on that page
+/// Context for a specific page. Set it once and use it for all annotations on that page.
 struct PageContext {
     float page_height_points = 0.0f;    // PDF page height in points
     float page_width_points = 0.0f;     // PDF page width in points
