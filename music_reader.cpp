@@ -2001,6 +2001,8 @@ void MusicReader::show_about_dialog()
                   "<ul>"
                   "<li>Qt Framework - &copy; The Qt Company Ltd. Licensed under LGPL v3<br>https://www.qt.io/<br></li>"
                   "<li>MuPDF - &copy; Artifex Software, Inc. Licensed under AGPL v3<br>https://mupdf.com/<br></li>"
+                  "<li>doctest - &copy; Viktor Kirilov. Licensed under the MIT license<br>"
+                  "https://github.com/doctest/doctest<br></li>"
                   "</ul>"
                   "Built with Qt " QT_VERSION_STR "<br><br>"
                   "Source code and license information available at github.com/rlabbe/MusicReader.");

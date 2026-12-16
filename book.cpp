@@ -609,3 +609,8 @@ bool build_book(const BookSpec& spec,
 
     return true;
 }
+
+
+#ifdef MUSICREADER_TESTS
+#include "tests/book_test.cpp"
+#endif

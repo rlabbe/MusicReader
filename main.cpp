@@ -14,6 +14,13 @@
 #include <mupdf/pdf.h>
 #pragma warning(pop)
 
+#ifdef MUSICREADER_TESTS
+#define DOCTEST_CONFIG_IMPLEMENT
+#pragma warning(push, 0)
+#include "tests/doctest.h"
+#pragma warning(pop)
+#endif
+
 
 BOOL WINAPI ctrl_handler(DWORD /*ctrl_type*/)
 {
@@ -612,7 +619,7 @@ void test_bravura_freetext()
     pdf_drop_document(ctx, pdf);
     fz_drop_context(ctx);
 
-    // Bravura SMuFL: U+E262 sharp, U+E260 flat, U+E261 natural — UTF-8 encoded.
+    // Bravura SMuFL: U+E262 sharp, U+E260 flat, U+E261 natural - UTF-8 encoded.
     std::string text = "\xEE\x89\xA2 \xEE\x89\xA0 \xEE\x89\xA1";
 
     auto bravura = lookup_font_file("Bravura");
@@ -631,10 +638,37 @@ void test_bravura_freetext()
 }
 
 
+#ifdef MUSICREADER_TESTS
+// Makes the test output visible when the exe is started from a terminal. A
+// Windows subsystem program has no console of its own.
+void attach_test_console()
+{
+    if (!AttachConsole(ATTACH_PARENT_PROCESS))
+        AllocConsole();
+
+    freopen("CONOUT$", "w", stdout);
+    freopen("CONOUT$", "w", stderr);
+}
+#endif
+
+
 int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[])
 {
     logger::install_crash_handler();
     SetConsoleCtrlHandler(ctrl_handler, TRUE);
+
+#ifdef MUSICREADER_TESTS
+    for (int i = 1; i < argc; ++i) {
+        if (std::string(argv[i]) == "--test") {
+            attach_test_console();
+            // the first line gets printed to the console's next prompt, 
+            // which is unreadable, so print out some blank lines first. 
+            std::cout << std::endl << std::endl;
+            doctest::Context context;
+            return context.run();
+        }
+    }
+#endif
 
     // test_create_blank_pdf();
     // test_bravura_freetext();

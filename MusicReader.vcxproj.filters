@@ -13,6 +13,9 @@
       <UniqueIdentifier>{639EADAA-A684-42e4-A9AD-28FC9BCB8F7C}</UniqueIdentifier>
       <Extensions>ts</Extensions>
     </Filter>
+    <Filter Include="tests">
+      <UniqueIdentifier>{B1C2D3E4-F5A6-47B8-9C0D-1E2F3A4B5C6D}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <QtRcc Include="musicreader.qrc">
@@ -50,6 +53,9 @@
     <ClCompile Include="pdf_viewer.cpp" />
     <ClCompile Include="performance_data.cpp" />
     <ClCompile Include="tour_dialog.cpp" />
+    <ClCompile Include="tests\book_test.cpp">
+      <Filter>tests</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <QtMoc Include="bookmark_panel.h" />
@@ -98,6 +104,9 @@
     <ClInclude Include="detached_window.h" />
     <ClInclude Include="wait_cursor.h" />
     <ClInclude Include="annotation_coords.h" />
+    <ClInclude Include="tests\doctest.h">
+      <Filter>tests</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include=".editorconfig" />
