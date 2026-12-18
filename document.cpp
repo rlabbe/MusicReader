@@ -17,7 +17,6 @@
 #pragma warning(push, 1)
 #include <mupdf/pdf.h>
 #pragma warning(pop)
-#include "document_helpers.h"
 #include "exception_logger.h"
 #include <fstream>
 #include <qmessagebox.h>

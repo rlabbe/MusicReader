@@ -290,7 +290,6 @@ extern\mupdf\include;$(PolyMetronomePath)</AdditionalIncludeDirectories>
     <QtMoc Include="directory_watcher.h" />
     <QtMoc Include="dev_status_dialog.h" />
     <QtMoc Include="export_musescore_dialog.h" />
-    <ClInclude Include="document_helpers.h" />
     <ClInclude Include="document_info.h" />
     <ClInclude Include="exception_logger.h" />
     <QtMoc Include="status_bar.h" />

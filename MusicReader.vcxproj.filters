@@ -83,7 +83,6 @@
     <ClInclude Include="bookmark.h" />
     <ClInclude Include="border.h" />
     <ClInclude Include="config_file.h" />
-    <ClInclude Include="document_helpers.h" />
     <ClInclude Include="document_info.h" />
     <ClInclude Include="exception_logger.h" />
     <ClInclude Include="fitz_utils.h" />
