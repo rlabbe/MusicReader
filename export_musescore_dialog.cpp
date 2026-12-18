@@ -5,15 +5,11 @@
 #include "config_file.h"
 #include "logger.h"
 #include "music_reader.h"
+#include "qt_utils.h"
 
 namespace {
 // Longest run of child output copied into the error dialog.
 constexpr int max_reported_output = 800;
-
-QString to_qstring(const std::filesystem::path& path)
-{
-    return QString::fromStdU16String(path.u16string());
-}
 
 // MuseScore exits with the converter error code from src/converter/convertercodes.h.
 QString converter_error_reason(int code)

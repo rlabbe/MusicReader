@@ -6,14 +6,8 @@
 #include "config_file.h"
 #include "logger.h"
 #include "music_reader.h"
+#include "qt_utils.h"
 #include "utils.h"
-
-namespace {
-QString to_qstring(const std::filesystem::path& path)
-{
-    return QString::fromStdU16String(path.u16string());
-}
-} // namespace
 
 CreateBookDialog::CreateBookDialog(MusicReader* parent)
     : QDialog(parent)

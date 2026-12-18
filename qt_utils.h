@@ -1,8 +1,16 @@
 #pragma once
 
 #include <QScreen>
+#include <QString>
 #include <QWidget>
+#include <filesystem>
 #include "logger.h"
+
+// Converts a filesystem path to a QString.
+inline QString to_qstring(const std::filesystem::path& path)
+{
+    return QString::fromStdU16String(path.u16string());
+}
 
 inline void ensure_window_is_visible(QWidget* win, bool move_only = false)
 {
