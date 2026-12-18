@@ -5,6 +5,7 @@
 #include <vector>
 #include <optional>
 #include <assert.h>
+#include "json.hpp"
 
 
 class BookmarkHandle {
@@ -128,8 +129,8 @@ struct fz_outline;
 std::vector<Bookmark> convert_outline_to_bookmarks(fz_outline* outline);
 
 
-std::string to_json(std::vector<Bookmark>& bookmarks) noexcept;
-std::vector<Bookmark> json_to_bookmark(const std::string& bookmarks);
+nlohmann::json to_json(const std::vector<Bookmark>& bookmarks);
+std::vector<Bookmark> json_to_bookmark(const nlohmann::json& bookmarks);
 
 
 inline bool bookmark_sort(const Bookmark& a, const Bookmark& b)

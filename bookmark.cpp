@@ -128,38 +128,29 @@ std::vector<Bookmark> convert_outline_to_bookmarks(fz_outline* outline)
 }
 
 
-std::string to_json(std::vector<Bookmark>& bookmarks) noexcept
+nlohmann::json to_json(const std::vector<Bookmark>& bookmarks)
 {
-    try {
-        nlohmann::json j;
+    std::function<nlohmann::json(const std::vector<Bookmark>&)> convert =
+        [&](const std::vector<Bookmark>& bmarks) {
+            nlohmann::json arr = nlohmann::json::array();
+            for (const auto& b : bmarks) {
+                nlohmann::json obj;
+                obj["title"] = b.title_;
+                if (b.page_num_.has_value())
+                    obj["page_num"] = b.page_num_.value();
+                obj["children"] = convert(b.children_);
+                arr.push_back(obj);
+            }
+            return arr;
+        };
 
-        std::function<nlohmann::json(const std::vector<Bookmark>&)> convert =
-            [&](const std::vector<Bookmark>& bmarks) {
-                nlohmann::json arr = nlohmann::json::array();
-                for (const auto& b : bmarks) {
-                    nlohmann::json obj;
-                    obj["title"] = b.title_;
-                    if (b.page_num_.has_value())
-                        obj["page_num"] = b.page_num_.value();
-                    obj["children"] = convert(b.children_);
-                    arr.push_back(obj);
-                }
-                return arr;
-            };
-
-        j = convert(bookmarks);
-        return j.dump(4); // Pretty print with 4 spaces
-    } catch (...) {
-        return "";
-    }
+    return convert(bookmarks);
 }
 
 
-std::vector<Bookmark> json_to_bookmark(const std::string& bookmarks)
+std::vector<Bookmark> json_to_bookmark(const nlohmann::json& bookmarks)
 {
     try {
-        auto j = nlohmann::json::parse(bookmarks);
-
         std::function<std::vector<Bookmark>(const nlohmann::json&)> convert = [&](const nlohmann::json& arr) {
             std::vector<Bookmark> bmarks;
             for (const auto& item : arr) {
@@ -176,7 +167,7 @@ std::vector<Bookmark> json_to_bookmark(const std::string& bookmarks)
             return bmarks;
         };
 
-        return convert(j);
+        return convert(bookmarks);
     } catch (...) {
         return {};
     }

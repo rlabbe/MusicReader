@@ -172,7 +172,7 @@ std::vector<Bookmark> document_info::read_bookmarks(const std::filesystem::path&
     auto section = j.find("bookmarks");
     if (section == j.end() || !section->is_array())
         return {};
-    return json_to_bookmark(section->dump());
+    return json_to_bookmark(*section);
 }
 
 
@@ -185,9 +185,8 @@ bool document_info::write_bookmarks(const std::filesystem::path& pdf_path, const
         return write_info_file(pdf_path, j);
     }
 
-    std::vector<Bookmark> copy = bookmarks; // to_json takes a non-const reference
     try {
-        j["bookmarks"] = nlohmann::json::parse(to_json(copy));
+        j["bookmarks"] = to_json(bookmarks);
     } catch (const std::exception& e) {
         logger::error("Failed to serialize bookmarks for {}: {}", path_for(pdf_path).string(), e.what());
         return false;
