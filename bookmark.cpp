@@ -133,21 +133,21 @@ std::string to_json(std::vector<Bookmark>& bookmarks) noexcept
     try {
         nlohmann::json j;
 
-        std::function<nlohmann::json(const std::vector<Bookmark>&, int)> convert =
-            [&](const std::vector<Bookmark>& bmarks, int level) {
+        std::function<nlohmann::json(const std::vector<Bookmark>&)> convert =
+            [&](const std::vector<Bookmark>& bmarks) {
                 nlohmann::json arr = nlohmann::json::array();
                 for (const auto& b : bmarks) {
                     nlohmann::json obj;
                     obj["title"] = b.title_;
                     if (b.page_num_.has_value())
                         obj["page_num"] = b.page_num_.value();
-                    obj["children"] = convert(b.children_, level + 1);
+                    obj["children"] = convert(b.children_);
                     arr.push_back(obj);
                 }
                 return arr;
             };
 
-        j = convert(bookmarks, 0);
+        j = convert(bookmarks);
         return j.dump(4); // Pretty print with 4 spaces
     } catch (...) {
         return "";
