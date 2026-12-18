@@ -2188,8 +2188,8 @@ std::optional<FontInfo> MusicReader::show_font_picker(QWidget* parent, const Fon
 
     QComboBox* size_combo = new QComboBox(&dialog);
     size_combo->setEditable(true);
-    for (int i = 0; i < standard_font_sizes_count; ++i)
-        size_combo->addItem(QString::number(static_cast<int>(standard_font_sizes[i])));
+    for (float size : standard_font_sizes)
+        size_combo->addItem(QString::number(static_cast<int>(size)));
     size_combo->setCurrentText(QString::number(static_cast<int>(current.size)));
     layout->addWidget(size_combo);
 

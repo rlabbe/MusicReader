@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <string>
 #include <tuple>
 #include <optional>
@@ -29,8 +30,8 @@ std::optional<std::string> lookup_font_file(const std::string& font_family);
 
 // Standard Windows style point size sequence: 6,7,8,9,10,11,12,14,16,18,20,22,
 // 24,26,28,36,48,72. Used by the annotation font picker and +/- key shortcuts.
-extern const float standard_font_sizes[];
-extern const int standard_font_sizes_count;
+inline constexpr std::array<float, 18> standard_font_sizes = {
+    6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72};
 
 // Returns the next standard size larger (or smaller) than `current`. If
 // `current` is outside the table, snaps to the nearest standard size in the
