@@ -85,7 +85,7 @@ void BookmarkPanel::init_ui()
 
     unindent_button_ = new QPushButton();
     unindent_button_->setIcon(QIcon(":/MusicReader/images/left.ico"));
-    unindent_button_->setToolTip("Unindent (Ctrl+Right)");
+    unindent_button_->setToolTip("Unindent (Ctrl+Left)");
     unindent_button_->setFocusPolicy(Qt::NoFocus);
     unindent_button_->setEnabled(true);
     connect(unindent_button_, &QPushButton::clicked, this, &BookmarkPanel::unindent_selected_bookmarks);
@@ -94,7 +94,7 @@ void BookmarkPanel::init_ui()
     // Indent button
     indent_button_ = new QPushButton();
     indent_button_->setIcon(QIcon(":/MusicReader/images/right.ico"));
-    indent_button_->setToolTip("Indent (CTRL+Left)");
+    indent_button_->setToolTip("Indent (Ctrl+Right)");
     indent_button_->setFocusPolicy(Qt::NoFocus);
     indent_button_->setEnabled(true);
     connect(indent_button_, &QPushButton::clicked, this, &BookmarkPanel::indent_selected_bookmarks);
@@ -126,14 +126,21 @@ void BookmarkPanel::setup_shortcuts()
 {
     SAFE_METHOD;
 
-    // Use WidgetWithChildren context so Delete only fires when bookmark panel/tree has focus
+    // Use WidgetWithChildren context so these only fire when the bookmark panel/tree has focus
     auto* del_shortcut = new QShortcut(QKeySequence("Del"), this, SLOT(delete_selected_bookmark()));
     del_shortcut->setContext(Qt::WidgetWithChildrenShortcut);
 
-    new QShortcut(QKeySequence("Ctrl+Z"), this, SLOT(undo()));
-    new QShortcut(QKeySequence("Ctrl+Y"), this, SLOT(redo()));
-    new QShortcut(QKeySequence("Ctrl+Left"), this, SLOT(unindent_selected_bookmarks()));
-    new QShortcut(QKeySequence("Ctrl+Right"), this, SLOT(indent_selected_bookmarks()));
+    auto* undo_shortcut = new QShortcut(QKeySequence("Ctrl+Z"), this, SLOT(undo()));
+    undo_shortcut->setContext(Qt::WidgetWithChildrenShortcut);
+
+    auto* redo_shortcut = new QShortcut(QKeySequence("Ctrl+Y"), this, SLOT(redo()));
+    redo_shortcut->setContext(Qt::WidgetWithChildrenShortcut);
+
+    auto* unindent_shortcut = new QShortcut(QKeySequence("Ctrl+Left"), this, SLOT(unindent_selected_bookmarks()));
+    unindent_shortcut->setContext(Qt::WidgetWithChildrenShortcut);
+
+    auto* indent_shortcut = new QShortcut(QKeySequence("Ctrl+Right"), this, SLOT(indent_selected_bookmarks()));
+    indent_shortcut->setContext(Qt::WidgetWithChildrenShortcut);
 }
 
 
@@ -170,8 +177,8 @@ void BookmarkPanel::show_context_menu(const QPoint& position)
     QAction* delete_action = nullptr;
 
     if (!selected_items.isEmpty()) {
-        indent_action = menu.addAction("Indent (Ctrl++)");
-        unindent_action = menu.addAction("Unindent (Ctrl+-)");
+        indent_action = menu.addAction("Indent (Ctrl+Right)");
+        unindent_action = menu.addAction("Unindent (Ctrl+Left)");
         delete_action = menu.addAction("Delete (DEL)");
     }
 
@@ -306,7 +313,11 @@ void BookmarkPanel::add_bookmark()
     if (!doc)
         return;
 
-    auto [page_num, valid] = main_window_->current_page("no current page in add_bookmark");
+    auto [page_num, valid] = main_window_->current_page();
+    if (!valid) {
+        logger::error("no current page in add_bookmark");
+        return;
+    }
     auto [handle, save_success] = doc->add_bookmark("Untitled", page_num);
     setVisible(true);
     populate();
@@ -589,7 +600,6 @@ void BookmarkPanel::select_page(int page_num)
     tree_widget_->clearSelection();
     tree_widget_->setCurrentItem(item);
     tree_widget_->scrollToItem(item);
-    tree_widget_->setFocus();
 }
 
 
@@ -616,6 +626,9 @@ std::pair<int, BookmarkHandle> BookmarkPanel::find_bookmark_for_page(int page_nu
                                                                      const std::vector<Bookmark>& bookmarks)
 {
     auto flattened = flatten_bookmarks(bookmarks);
+    std::stable_sort(flattened.begin(), flattened.end(), [](const auto& a, const auto& b) {
+        return a.first < b.first;
+    });
 
     // Find the last bookmark with page <= page_num
     auto it = std::upper_bound(flattened.begin(), flattened.end(), page_num, [](int page, const auto& bookmark) {
