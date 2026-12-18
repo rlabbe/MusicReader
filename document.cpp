@@ -1764,7 +1764,13 @@ bool Document::set_bookmarks_from_file()
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    std::vector<Bookmark> loaded = document_info::read_bookmarks(filename_);
+    std::vector<Bookmark> loaded;
+    try {
+        loaded = document_info::read_bookmarks(filename_);
+    } catch (const std::exception& e) {
+        logger::error("Failed to read bookmarks from info file for {}: {}", filename_.string(), e.what());
+        return false;
+    }
     if (loaded.empty()) {
         logger::warning("No bookmarks found in info file for {}", filename_.string());
         return false;

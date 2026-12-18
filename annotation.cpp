@@ -31,7 +31,6 @@ Annotation::Annotation(const std::string& text,
 int Annotation::generate_uuid()
 {
     static std::atomic<int> id = 0;
-    ++id;
-    return id;
+    return ++id;
 }
 

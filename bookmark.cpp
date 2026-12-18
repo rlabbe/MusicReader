@@ -1,4 +1,5 @@
 #include "bookmark.h"
+#include <atomic>
 #pragma warning(push, 0)
 #include <mupdf/fitz.h>
 #pragma warning(pop)
@@ -57,47 +58,10 @@ Bookmark* Bookmark::find(const BookmarkHandle& handle)
 }
 
 
-bool Bookmark::reparent(const BookmarkHandle& new_parent, std::vector<Bookmark>& top_level_bookmarks)
-{
-    if (new_parent)
-        throw std::invalid_argument("new_parent cannot be no_handle");
-
-    // first, are we a topmost bookmark?
-    if (parent_handle_) {
-        // Find the current parent using parent_handle
-        for (auto& parent : top_level_bookmarks) {
-            if (auto old_parent = parent.find(parent_handle_)) {
-                // Find the actual parent
-                if (!old_parent->remove_child(handle_)) {
-                    return false; // Failed to remove from old parent
-                }
-                break;
-            }
-        }
-    }
-
-    if (new_parent) {
-        for (auto& parent : top_level_bookmarks) {
-            if (parent.handle_ == new_parent) {
-                parent.add_child(*this);
-                parent_handle_ = parent.handle_;
-                return true;
-            }
-        }
-        return false;
-    } else {
-        parent_handle_.clear(); // No parent means top level bookmark
-        top_level_bookmarks.push_back(*this);
-        return true;
-    }
-}
-
-
 int Bookmark::generate_uuid()
 {
-    static int id = 0;
-    ++id;
-    return id;
+    static std::atomic<int> id = 0;
+    return ++id;
 }
 
 
@@ -115,10 +79,8 @@ std::vector<Bookmark> convert_outline_to_bookmarks(fz_outline* outline)
 
         if (outline->down) {
             auto children = convert_outline_to_bookmarks(outline->down);
-            for (auto& child : children) {
+            for (auto& child : children)
                 bookmark.add_child(child);
-                child.parent_handle_ = bookmark.handle_;
-            }
         }
 
         bookmarks.push_back(std::move(bookmark));
@@ -150,25 +112,24 @@ nlohmann::json to_json(const std::vector<Bookmark>& bookmarks)
 
 std::vector<Bookmark> json_to_bookmark(const nlohmann::json& bookmarks)
 {
-    try {
-        std::function<std::vector<Bookmark>(const nlohmann::json&)> convert = [&](const nlohmann::json& arr) {
-            std::vector<Bookmark> bmarks;
-            for (const auto& item : arr) {
-                std::string title = item.at("title").get<std::string>();
-                std::optional<int> page_num;
-                if (item.contains("page_num"))
-                    page_num = item.at("page_num").get<int>();
+    std::function<std::vector<Bookmark>(const nlohmann::json&)> convert = [&](const nlohmann::json& arr) {
+        std::vector<Bookmark> bmarks;
+        for (const auto& item : arr) {
+            std::string title = item.at("title").get<std::string>();
+            std::optional<int> page_num;
+            if (item.contains("page_num"))
+                page_num = item.at("page_num").get<int>();
 
-                Bookmark b = page_num.has_value() ? Bookmark(title, page_num.value()) : Bookmark(title);
-                if (item.contains("children"))
-                    b.children_ = convert(item.at("children"));
-                bmarks.push_back(b);
+            Bookmark b = page_num.has_value() ? Bookmark(title, page_num.value()) : Bookmark(title);
+            if (item.contains("children")) {
+                const auto children = convert(item.at("children"));
+                for (const auto& child : children)
+                    b.add_child(child);
             }
-            return bmarks;
-        };
+            bmarks.push_back(b);
+        }
+        return bmarks;
+    };
 
-        return convert(bookmarks);
-    } catch (...) {
-        return {};
-    }
+    return convert(bookmarks);
 }

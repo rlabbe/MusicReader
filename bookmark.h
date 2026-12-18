@@ -82,17 +82,6 @@ public:
     // The found Bookmark if it exists, otherwise nullptr.
     Bookmark* find(const BookmarkHandle& handle);
 
-
-    // Moves this bookmark to a new parent or to the top level.
-    //
-    // Parameters:
-    // parent_handle is the new parent handle. An empty BookmarkHandle moves the bookmark to the top level.
-    // top_level_bookmarks is the list of top level bookmarks in the document.
-    //
-    // Returns:
-    // True if reparenting was successful, False otherwise.
-    bool reparent(const BookmarkHandle& parent_handle, std::vector<Bookmark>& top_level_bookmarks);
-
 private:
     // Generates a unique handle for bookmarks.
     //
