@@ -1,5 +1,14 @@
 #pragma once
 
+// A page is one rendered page of the PDF: the image, its page number and the
+// border of its content. The document keeps pages as Page, which holds the
+// image as a QImage in the smaller grayscale or mono format. The UI displays
+// pages as PixmapPage, which holds a QPixmap. Both are PageT<Image>; the
+// shared fields and operations are written once in the template below.
+//
+// The other functions in this file crop pages to their border, apply paper
+// crops to the border and make blank pages for the 2 page mode.
+
 #include <QPixmap>
 #include <QImage>
 #include <QSize>
@@ -8,51 +17,22 @@
 #include "logger.h"
 #include "performance_data.h"
 
-QPixmap resize_by_border(const QPixmap& img, const Border& border, int relief);
-QImage resize_by_border(const QImage& img, const Border& border, int relief);
 
+// Converts between the two image types a page can store.
+template<typename Image>
+struct PageImage;
 
-// This is used to store a page as a QImage. The QImage can be of any format,
-// such as RGB, RGBA, etc. Most music is grayscale or mono, so this lets
-// us use a smaller image format. PixmapPage below is used by the UI to
-// display the page.
-struct Page {
-    QImage img;
-    int page_num {1};
-    Border border;
-    bool double_page {false}; // use if constructed from 2 pages for viewing
+template<>
+struct PageImage<QImage>
+{
+    static QImage from(const QImage& image) { return image; }
+    static QImage from(const QPixmap& pixmap) { return pixmap.toImage(); }
+};
 
-    Page() {}
-    explicit Page(int num)
-        : page_num(num)
-    {
-    }
-
-    Page(const QImage& image, int page_number, bool doubled)
-        : img(image)
-        , page_num(page_number)
-        , double_page(doubled)
-    {
-        border = find_content_edges(img);
-    }
-
-    Page(const QImage& image, const Border& precomputed_border, int page_number, bool doubled)
-        : img(image)
-        , page_num(page_number)
-        , border(precomputed_border)
-        , double_page(doubled)
-    {
-    }
-
-    bool is_empty() const { return img.isNull(); }
-    QSize shape() const { return img.isNull() ? QSize() : img.size(); }
-    QSize size() const { return shape(); }
-    int width() const { return shape().width(); }
-    int height() const { return shape().height(); }
-
-    QPixmap as_pixmap() const { return as_pixmap(img); }
-
-    static QPixmap as_pixmap(const QImage& image)
+template<>
+struct PageImage<QPixmap>
+{
+    static QPixmap from(const QImage& image)
     {
         TRACE_CALL;
         if (image.isNull())
@@ -62,90 +42,86 @@ struct Page {
         return pixmap;
     }
 
-
-    QImage resize_by_border(int relief = 0)
-    {
-        TRACE_CALL;
-        return ::resize_by_border(img, border, relief);
-    }
+    static QPixmap from(const QPixmap& pixmap) { return pixmap; }
 };
 
 
-struct PixmapPage {
-    QPixmap pixmap;
+template<typename Image>
+inline Image resize_by_border(const Image& img, const Border& border, int relief = 0)
+{
+    if (img.isNull())
+        return img;
+
+    int left = std::max(0, border.left - relief);
+    int top = std::max(0, border.top - relief);
+    int width = border.right - border.left + (2 * relief);
+    int height = border.bottom - border.top + (2 * relief);
+
+    return img.copy(left, top, width, height);
+}
+
+
+// A page is an image plus its page number and border.
+template<typename Image>
+struct PageT {
+    Image img;
     int page_num {1};
     Border border;
-    bool double_page {false};
+    bool double_page {false}; // use if constructed from 2 pages for viewing
 
-    PixmapPage() {}
-
-    PixmapPage(const Page& page)
-        : pixmap(Page::as_pixmap(page.img))
-        , page_num(page.page_num)
-        , border(page.border)
-        , double_page(page.double_page)
+    PageT() {}
+    explicit PageT(int num)
+        : page_num(num)
     {
     }
 
-    PixmapPage(const QImage& image, int page_number, bool doubled)
-        : pixmap(Page::as_pixmap(image))
+    template<typename Other>
+    PageT(const Other& image, int page_number, bool doubled)
+        : img(PageImage<Image>::from(image))
         , page_num(page_number)
         , double_page(doubled)
     {
         border = find_content_edges(image);
     }
 
-    PixmapPage(const QPixmap& pix, int page_number, bool doubled)
-        : pixmap(pix)
+    PageT(const Image& image, const Border& precomputed_border, int page_number, bool doubled)
+        : img(image)
         , page_num(page_number)
+        , border(precomputed_border)
         , double_page(doubled)
     {
-        border = find_content_edges(pix.toImage());
     }
 
-    bool is_empty() const { return pixmap.isNull(); }
-    QSize shape() const { return pixmap.isNull() ? QSize() : pixmap.size(); }
+    // Convert from a page that stores the other image type, keeping the border
+    // and page number.
+    template<typename Other>
+    PageT(const PageT<Other>& other)
+        : img(PageImage<Image>::from(other.img))
+        , page_num(other.page_num)
+        , border(other.border)
+        , double_page(other.double_page)
+    {
+    }
+
+    bool is_empty() const { return img.isNull(); }
+    QSize shape() const { return img.isNull() ? QSize() : img.size(); }
     QSize size() const { return shape(); }
     int width() const { return shape().width(); }
     int height() const { return shape().height(); }
 
-    QPixmap as_pixmap() const { return pixmap; }
+    QPixmap as_pixmap() const { return PageImage<QPixmap>::from(img); }
 
-    QPixmap resize_by_border(int relief = 0) const
+    Image resize_by_border(int relief = 0) const
     {
         TRACE_CALL;
-        return ::resize_by_border(pixmap, border, relief);
+        return ::resize_by_border(img, border, relief);
     }
 };
 
-
-inline QPixmap resize_by_border(const QPixmap& img, const Border& border, int relief = 0)
-{
-    if (img.isNull())
-        return img;
-
-    int left = std::max(0, border.left - relief);
-    int top = std::max(0, border.top - relief);
-    int width = border.right - border.left + (2 * relief);
-    int height = border.bottom - border.top + (2 * relief);
-
-    // Crop the image based on the border
-    return img.copy(left, top, width, height);
-}
-
-
-inline QImage resize_by_border(const QImage& img, const Border& border, int relief = 0)
-{
-    if (img.isNull())
-        return img;
-
-    int left = std::max(0, border.left - relief);
-    int top = std::max(0, border.top - relief);
-    int width = border.right - border.left + (2 * relief);
-    int height = border.bottom - border.top + (2 * relief);
-
-    return img.copy(left, top, width, height);
-}
+// Page keeps a QImage so the document can use the smallest image format.
+// PixmapPage keeps a QPixmap for the UI. Both are the same template.
+using Page = PageT<QImage>;
+using PixmapPage = PageT<QPixmap>;
 
 
 inline QRect border_to_qrect(const Border& border, int relief)
@@ -175,6 +151,24 @@ inline Border apply_paper_crop(const Border& b, const PaperCrop& crop, int page_
 }
 
 
+inline QImage make_blank_image(const QImage& source)
+{
+    QImage blank(source.size(), source.format());
+    blank.setDevicePixelRatio(source.devicePixelRatio());
+    blank.fill(Qt::white);
+    return blank;
+}
+
+
+inline QPixmap make_blank_image(const QPixmap& source)
+{
+    QPixmap blank(source.size());
+    blank.setDevicePixelRatio(source.devicePixelRatio());
+    blank.fill(Qt::white);
+    return blank;
+}
+
+
 // Create a blank image in the target page that is of the same
 // size and format as in the source.
 //
@@ -185,41 +179,16 @@ inline Border apply_paper_crop(const Border& b, const PaperCrop& crop, int page_
 // returns true if the source image is not null, false otherwise,
 // but stil works if source is null, it then just ensures the target
 // is also null.
-inline bool copy_blank_image(const Page& source, Page& target)
+template<typename Image>
+inline bool copy_blank_image(const PageT<Image>& source, PageT<Image>& target)
 {
     if (source.img.isNull()) {
         if (!target.img.isNull())
-            target.img = QImage();
+            target.img = Image();
         return false;
     }
 
-    QImage source_image = source.img;
-    QImage blank_image(source_image.size(), source.img.format());
-    blank_image.setDevicePixelRatio(source.img.devicePixelRatio());
-    blank_image.fill(Qt::white);
-
-    target.img = blank_image;
-    target.border = source.border;
-    target.page_num = source.page_num;
-    target.double_page = source.double_page;
-    return true;
-}
-
-
-// Overload for PixmapPage
-inline bool copy_blank_image(const PixmapPage& source, PixmapPage& target)
-{
-    if (source.pixmap.isNull()) {
-        if (!target.pixmap.isNull())
-            target.pixmap = QPixmap();
-        return false;
-    }
-
-    QPixmap blank_pixmap(source.pixmap.size());
-    blank_pixmap.setDevicePixelRatio(source.pixmap.devicePixelRatio());
-    blank_pixmap.fill(Qt::white);
-
-    target.pixmap = blank_pixmap;
+    target.img = make_blank_image(source.img);
     target.border = source.border;
     target.page_num = source.page_num;
     target.double_page = source.double_page;

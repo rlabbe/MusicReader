@@ -717,7 +717,7 @@ PDFViewer::PageRender PDFViewer::make_single_page_entry(int index, PageRequestTy
     }
 
     const QRect rect = compute_display_rect(entry.p1, seg);
-    entry.rendered = (rect == entry.p1.pixmap.rect()) ? entry.p1.as_pixmap() : entry.p1.pixmap.copy(rect);
+    entry.rendered = (rect == entry.p1.img.rect()) ? entry.p1.as_pixmap() : entry.p1.img.copy(rect);
     return entry;
 }
 
@@ -767,7 +767,7 @@ void PDFViewer::get_page(int index)
     // Get physical page from the entry
     int physical_page = entry.p1.page_num;
 
-    page_.pixmap = entry.rendered;
+    page_.img = entry.rendered;
     page_.page_num = physical_page;
     page_.double_page = is_double;
 
@@ -807,8 +807,8 @@ QPixmap PDFViewer::compose_double_page(const PixmapPage& p1,
     int p2_offset = (max_height - p2_crop.height()) / 2;
 
     QPainter painter(&combined_image);
-    painter.drawPixmap(0, p1_offset, p1.pixmap, p1_crop.x(), p1_crop.y(), p1_crop.width(), p1_crop.height());
-    painter.drawPixmap(p1_crop.width() + line_width, p2_offset, p2.pixmap, p2_crop.x(), p2_crop.y(), p2_crop.width(),
+    painter.drawPixmap(0, p1_offset, p1.img, p1_crop.x(), p1_crop.y(), p1_crop.width(), p1_crop.height());
+    painter.drawPixmap(p1_crop.width() + line_width, p2_offset, p2.img, p2_crop.x(), p2_crop.y(), p2_crop.width(),
                        p2_crop.height());
     painter.setPen(QPen(Qt::black, line_width));
     painter.drawLine(p1_crop.width() + line_width / 2, 0, p1_crop.width() + line_width / 2, max_height);
@@ -1051,7 +1051,7 @@ void PDFViewer::update_image(const QString& message)
     REQUIRES(label_);
     REQUIRES(config_);
 
-    if (page_.pixmap.isNull()) {
+    if (page_.img.isNull()) {
         label_->setText(message.isEmpty() ? "Loading..." : message);
         label_->setAlignment(Qt::AlignCenter);
         label_->setStyleSheet("background-color: white; color: black; font-size: 16pt;");
@@ -1066,7 +1066,7 @@ void PDFViewer::update_image(const QString& message)
     if (config_->allow_oversize())
         max_size = label_->size();
     else
-        max_size = page_.pixmap.size().boundedTo(label_->size());
+        max_size = page_.img.size().boundedTo(label_->size());
 
     // Use preview image if available (during annotation editing), otherwise use normal page
     QPixmap scaled_pixmap;
@@ -1176,20 +1176,20 @@ void PDFViewer::update_image(const QString& message)
                     }
                     PixmapPage moved_pp(page_image, ann->page_num_, false);
                     PageRenderer::SegmentRange seg = renderer_.get_segment_range(renderer_.current_index());
-                    moved_pixmap = moved_pp.pixmap.copy(compute_display_rect(moved_pp, seg));
+                    moved_pixmap = moved_pp.img.copy(compute_display_rect(moved_pp, seg));
                 }
 
                 scaled_pixmap = moved_pixmap.scaled(label_->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
             } else {
-                scaled_pixmap = page_.pixmap;
+                scaled_pixmap = page_.img;
                 page_shown_at_device_size = true;
             }
         } else {
-            scaled_pixmap = page_.pixmap;
+            scaled_pixmap = page_.img;
             page_shown_at_device_size = true;
         }
     } else {
-        scaled_pixmap = page_.pixmap;
+        scaled_pixmap = page_.img;
         page_shown_at_device_size = true;
     }
     // Draw crosshair at last click position (for debugging annotation placement)
