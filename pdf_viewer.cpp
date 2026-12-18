@@ -1088,11 +1088,9 @@ void PDFViewer::update_image(const QString& message)
 
             // Create PixmapPage for preview (use the target page's border info)
             Page preview_page_info = document_->get_page(last_click_target_.page_num, false, display_width_px());
-            PixmapPage preview_pp(preview_pixmap, last_click_target_.page_num, false);
-            preview_pp.border = preview_page_info.border;
+            PixmapPage preview_pp(preview_pixmap, preview_page_info.border, last_click_target_.page_num, false);
 
-            PixmapPage other_pp(other_pixmap, preview_is_page2 ? current : current + 1, false);
-            other_pp.border = other_page.border;
+            PixmapPage other_pp(other_pixmap, other_page.border, preview_is_page2 ? current : current + 1, false);
 
             // Compose in correct order. Annotation preview works with full
             // physical pages, so the segments are [0,1] for both.
@@ -1135,11 +1133,9 @@ void PDFViewer::update_image(const QString& message)
                     QPixmap other_pixmap = other_page.as_pixmap();
 
                     Page moved_page_info = document_->get_page(ann->page_num_, false, display_width_px());
-                    PixmapPage moved_pp(moved_pixmap, ann->page_num_, false);
-                    moved_pp.border = moved_page_info.border;
+                    PixmapPage moved_pp(moved_pixmap, moved_page_info.border, ann->page_num_, false);
 
-                    PixmapPage other_pp(other_pixmap, moved_is_page2 ? current : current + 1, false);
-                    other_pp.border = other_page.border;
+                    PixmapPage other_pp(other_pixmap, other_page.border, moved_is_page2 ? current : current + 1, false);
 
                     PageRenderer::SegmentRange full_seg;
                     if (moved_is_page2)
