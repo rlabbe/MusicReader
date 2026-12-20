@@ -246,6 +246,7 @@ extern\mupdf\include;$(PolyMetronomePath)</AdditionalIncludeDirectories>
     <ClCompile Include="export_musescore_dialog.cpp" />
     <ClCompile Include="fast_file_search_dialog.cpp" />
     <ClCompile Include="file_viewer.cpp" />
+    <ClCompile Include="file_utils.cpp" />
     <ClCompile Include="fitz_utils.cpp" />
     <ClCompile Include="in_place_annotation_editor.cpp" />
     <ClCompile Include="main.cpp" />
@@ -266,6 +267,9 @@ extern\mupdf\include;$(PolyMetronomePath)</AdditionalIncludeDirectories>
     <ClCompile Include="logger.cpp" />
     <ClCompile Include="detached_window.cpp" />
     <ClCompile Include="tests\book_test.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="tests\file_utils_test.cpp">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </ClCompile>
   </ItemGroup>
@@ -292,6 +296,7 @@ extern\mupdf\include;$(PolyMetronomePath)</AdditionalIncludeDirectories>
     <QtMoc Include="export_musescore_dialog.h" />
     <ClInclude Include="document_info.h" />
     <ClInclude Include="exception_logger.h" />
+    <ClInclude Include="file_utils.h" />
     <QtMoc Include="status_bar.h" />
     <QtMoc Include="fast_file_search_dialog.h" />
     <QtMoc Include="fullscreen_exit_button.h" />

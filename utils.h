@@ -35,6 +35,18 @@ inline std::string path_to_utf8(const std::filesystem::path& path)
 }
 
 
+// Lowercases the ASCII letters in text and leaves every other byte as it is, so
+// UTF-8 text is never damaged.
+inline std::string to_lower(std::string text)
+{
+    for (char& c : text) {
+        if (c >= 'A' && c <= 'Z')
+            c = static_cast<char>(c - 'A' + 'a');
+    }
+    return text;
+}
+
+
 // Formats a byte count with the largest unit that keeps the value below 1024.
 inline std::string format_byte_size(size_t bytes, int decimals = 0)
 {

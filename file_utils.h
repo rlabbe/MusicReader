@@ -1,0 +1,38 @@
+#pragma once
+
+#include <filesystem>
+#include <string>
+#include <string_view>
+#include <vector>
+
+
+// Deletes the files in paths when the object goes out of scope.
+struct TemporaryFiles {
+    std::vector<std::filesystem::path> paths;
+
+    ~TemporaryFiles()
+    {
+        std::error_code ignored;
+        for (std::filesystem::path& path : paths)
+            std::filesystem::remove(path, ignored);
+    }
+};
+
+
+// True when path has extension, ignoring ASCII case. extension may include the
+// leading dot.
+bool has_extension(const std::filesystem::path& path, std::string_view extension);
+
+
+// Removes leading and trailing spaces, tabs and carriage returns.
+std::string trim(const std::string& text);
+
+
+// Returns the file name made of parts, in directory: join(directory, stem,
+// "_2.pdf") is directory/stem_2.pdf.
+template<typename... Parts> std::filesystem::path join(const std::filesystem::path& directory, const Parts&... parts)
+{
+    std::filesystem::path name;
+    (name += ... += parts);
+    return directory / name;
+}

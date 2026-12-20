@@ -43,6 +43,7 @@
     <ClCompile Include="document_info.cpp" />
     <ClCompile Include="fast_file_search_dialog.cpp" />
     <ClCompile Include="file_viewer.cpp" />
+    <ClCompile Include="file_utils.cpp" />
     <ClCompile Include="fitz_utils.cpp" />
     <ClCompile Include="font_info.cpp" />
     <ClCompile Include="in_place_annotation_editor.cpp" />
@@ -54,6 +55,9 @@
     <ClCompile Include="performance_data.cpp" />
     <ClCompile Include="tour_dialog.cpp" />
     <ClCompile Include="tests\book_test.cpp">
+      <Filter>tests</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\file_utils_test.cpp">
       <Filter>tests</Filter>
     </ClCompile>
   </ItemGroup>
@@ -85,6 +89,7 @@
     <ClInclude Include="config_file.h" />
     <ClInclude Include="document_info.h" />
     <ClInclude Include="exception_logger.h" />
+    <ClInclude Include="file_utils.h" />
     <ClInclude Include="fitz_utils.h" />
     <ClInclude Include="font_info.h" />
     <ClInclude Include="json.hpp" />

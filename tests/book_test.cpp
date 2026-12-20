@@ -13,8 +13,7 @@
 namespace {
 
 // A private directory for one test, removed when the test ends.
-class temp_directory
-{
+class temp_directory {
 public:
     temp_directory()
     {
@@ -69,6 +68,31 @@ TEST_CASE("is_pdf accepts a regular file with the pdf extension")
     CHECK(is_pdf(directory.path() / "one.pdf"));
     CHECK(is_pdf(directory.path() / "two.PDF"));
     CHECK(is_pdf(directory.path() / "three.Pdf"));
+}
+
+
+TEST_CASE("parse_on_off sets the result for on and off")
+{
+    bool result = false;
+    CHECK(parse_on_off("on", result));
+    CHECK(result);
+
+    CHECK(parse_on_off("off", result));
+    CHECK_FALSE(result);
+}
+
+
+TEST_CASE("parse_on_off rejects anything else and leaves the result unchanged")
+{
+    for (std::string value : {"", "On", "OFF", "true", "1", " on", "on ", "onn"}) {
+        bool result = true;
+        CHECK_FALSE(parse_on_off(value, result));
+        CHECK(result);
+
+        result = false;
+        CHECK_FALSE(parse_on_off(value, result));
+        CHECK_FALSE(result);
+    }
 }
 
 
