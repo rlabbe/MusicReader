@@ -2,6 +2,7 @@
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QMessageBox>
 #include "book.h"
+#include "file_utils.h"
 #include "qt_utils.h"
 #include "logger.h"
 #include <iostream>
@@ -24,6 +25,8 @@
 #pragma warning(pop)
 #endif
 
+namespace fs = std::filesystem;
+
 
 BOOL WINAPI ctrl_handler(DWORD /*ctrl_type*/)
 {
@@ -36,11 +39,11 @@ void test_annotation_coordinates()
     // Test annotation writing to verify coordinate system
     // This writes text at known positions to help debug the coordinate/size mismatch
 
-    std::filesystem::path test_pdf = "D:/dev/MusicReader/test_annotations.pdf";
+    fs::path test_pdf = "D:/dev/MusicReader/test_annotations.pdf";
 
     // Create blank PDF if it doesn't exist
-    if (!std::filesystem::exists(test_pdf)) {
-        std::cout << "Creating blank test PDF: " << test_pdf.string() << std::endl;
+    if (!file_exists(test_pdf)) {
+        std::cout << "Creating blank test PDF: " << path_to_utf8(test_pdf) << std::endl;
 
         fz_context* ctx = fz_new_context(nullptr, nullptr, FZ_STORE_UNLIMITED);
         if (!ctx) {
@@ -61,7 +64,7 @@ void test_annotation_coordinates()
 
         // Save the PDF
         pdf_write_options opts = pdf_default_write_options;
-        pdf_save_document(ctx, pdf, test_pdf.string().c_str(), &opts);
+        pdf_save_document(ctx, pdf, path_to_utf8(test_pdf).c_str(), &opts);
 
         pdf_drop_document(ctx, pdf);
         fz_drop_context(ctx);
@@ -100,7 +103,7 @@ void test_annotation_coordinates()
 
 void test_create_blank_pdf()
 {
-    std::filesystem::path test_pdf = "D:/dev/MusicReader/test_from_bmp.pdf";
+    fs::path test_pdf = "D:/dev/MusicReader/test_from_bmp.pdf";
     std::cout << "=== STEP 1: CREATE BLANK PDF ===" << std::endl;
 
     fz_context* ctx = fz_new_context(nullptr, nullptr, FZ_STORE_UNLIMITED);
@@ -125,8 +128,8 @@ void test_create_blank_pdf()
         // Save the PDF
         pdf_write_options opts = pdf_default_write_options;
         opts.do_incremental = 0;
-        pdf_save_document(ctx, pdf, test_pdf.string().c_str(), &opts);
-        std::cout << "Saved blank PDF to: " << test_pdf.string() << std::endl;
+        pdf_save_document(ctx, pdf, path_to_utf8(test_pdf).c_str(), &opts);
+        std::cout << "Saved blank PDF to: " << path_to_utf8(test_pdf) << std::endl;
 
         pdf_drop_document(ctx, pdf);
     }
@@ -142,7 +145,7 @@ void test_create_blank_pdf()
 
 void test_bmp_to_pdf_annotation()
 {
-    std::filesystem::path pdf_path = "D:/dev/MusicReader/test_from_bmp.pdf";
+    fs::path pdf_path = "D:/dev/MusicReader/test_from_bmp.pdf";
 
     std::cout << "=== CREATING BLANK PDF ===" << std::endl;
 
@@ -194,10 +197,10 @@ void test_bmp_to_pdf_annotation()
 
         pdf_write_options opts = pdf_default_write_options;
         opts.do_incremental = 0;
-        pdf_save_document(ctx, pdf, pdf_path.string().c_str(), &opts);
+        pdf_save_document(ctx, pdf, path_to_utf8(pdf_path).c_str(), &opts);
         pdf_drop_document(ctx, pdf);
 
-        std::cout << "Saved blank PDF to " << pdf_path.string() << std::endl;
+        std::cout << "Saved blank PDF to " << path_to_utf8(pdf_path) << std::endl;
     }
     fz_catch(ctx)
     {
@@ -211,7 +214,7 @@ void test_bmp_to_pdf_annotation()
 
 void test_add_one_annotation()
 {
-    std::filesystem::path test_pdf = "D:/dev/MusicReader/test_corners.pdf";
+    fs::path test_pdf = "D:/dev/MusicReader/test_corners.pdf";
     std::cout << "=== STEP 2: CREATE PDF WITH CORNER ANNOTATIONS ===" << std::endl;
 
     fz_context* ctx = fz_new_context(nullptr, nullptr, FZ_STORE_UNLIMITED);
@@ -361,8 +364,8 @@ void test_add_one_annotation()
         // Save the PDF
         pdf_write_options opts = pdf_default_write_options;
         opts.do_incremental = 0;
-        pdf_save_document(ctx, pdf, test_pdf.string().c_str(), &opts);
-        std::cout << "Saved PDF to: " << test_pdf.string() << std::endl;
+        pdf_save_document(ctx, pdf, path_to_utf8(test_pdf).c_str(), &opts);
+        std::cout << "Saved PDF to: " << path_to_utf8(test_pdf) << std::endl;
 
         pdf_drop_document(ctx, pdf);
     }
@@ -384,7 +387,7 @@ void test_add_one_annotation()
 
 void create_test_pdf_method1_simple_text()
 {
-    std::filesystem::path test_pdf = "D:/dev/MusicReader/test_method1_simple.pdf";
+    fs::path test_pdf = "D:/dev/MusicReader/test_method1_simple.pdf";
     fz_context* ctx = fz_new_context(nullptr, nullptr, FZ_STORE_UNLIMITED);
     if (!ctx)
         return;
@@ -434,9 +437,9 @@ void create_test_pdf_method1_simple_text()
 
         pdf_write_options opts = pdf_default_write_options;
         opts.do_incremental = 0;
-        pdf_save_document(ctx, pdf, test_pdf.string().c_str(), &opts);
+        pdf_save_document(ctx, pdf, path_to_utf8(test_pdf).c_str(), &opts);
         pdf_drop_document(ctx, pdf);
-        std::cout << "Created: " << test_pdf.string() << std::endl;
+        std::cout << "Created: " << path_to_utf8(test_pdf) << std::endl;
     }
     fz_catch(ctx)
     {
@@ -447,7 +450,7 @@ void create_test_pdf_method1_simple_text()
 
 void create_test_pdf_method2_textbox()
 {
-    std::filesystem::path test_pdf = "D:/dev/MusicReader/test_method2_box.pdf";
+    fs::path test_pdf = "D:/dev/MusicReader/test_method2_box.pdf";
     fz_context* ctx = fz_new_context(nullptr, nullptr, FZ_STORE_UNLIMITED);
     if (!ctx)
         return;
@@ -500,9 +503,9 @@ void create_test_pdf_method2_textbox()
 
         pdf_write_options opts = pdf_default_write_options;
         opts.do_incremental = 0;
-        pdf_save_document(ctx, pdf, test_pdf.string().c_str(), &opts);
+        pdf_save_document(ctx, pdf, path_to_utf8(test_pdf).c_str(), &opts);
         pdf_drop_document(ctx, pdf);
-        std::cout << "Created: " << test_pdf.string() << std::endl;
+        std::cout << "Created: " << path_to_utf8(test_pdf) << std::endl;
     }
     fz_catch(ctx)
     {
@@ -513,7 +516,7 @@ void create_test_pdf_method2_textbox()
 
 void create_test_pdf_method3_xobject()
 {
-    std::filesystem::path test_pdf = "D:/dev/MusicReader/test_method3_xobject.pdf";
+    fs::path test_pdf = "D:/dev/MusicReader/test_method3_xobject.pdf";
     fz_context* ctx = fz_new_context(nullptr, nullptr, FZ_STORE_UNLIMITED);
     if (!ctx)
         return;
@@ -592,9 +595,9 @@ void create_test_pdf_method3_xobject()
 
         pdf_write_options opts = pdf_default_write_options;
         opts.do_incremental = 0;
-        pdf_save_document(ctx, pdf, test_pdf.string().c_str(), &opts);
+        pdf_save_document(ctx, pdf, path_to_utf8(test_pdf).c_str(), &opts);
         pdf_drop_document(ctx, pdf);
-        std::cout << "Created: " << test_pdf.string() << std::endl;
+        std::cout << "Created: " << path_to_utf8(test_pdf) << std::endl;
     }
     fz_catch(ctx)
     {
@@ -605,7 +608,7 @@ void create_test_pdf_method3_xobject()
 
 void test_bravura_freetext()
 {
-    std::filesystem::path test_pdf = "D:/dev/MusicReader/test_bravura_annot.pdf";
+    fs::path test_pdf = "D:/dev/MusicReader/test_bravura_annot.pdf";
 
     fz_context* ctx = fz_new_context(nullptr, nullptr, FZ_STORE_UNLIMITED);
     if (!ctx)
@@ -618,7 +621,7 @@ void test_bravura_freetext()
 
     pdf_write_options opts = pdf_default_write_options;
     opts.do_incremental = 0;
-    pdf_save_document(ctx, pdf, test_pdf.string().c_str(), &opts);
+    pdf_save_document(ctx, pdf, path_to_utf8(test_pdf).c_str(), &opts);
     pdf_drop_document(ctx, pdf);
     fz_drop_context(ctx);
 
@@ -635,7 +638,7 @@ void test_bravura_freetext()
                                                       "Bravura", *bravura, 0, 0, 0);
 
     if (result == TextResult::Success)
-        std::cout << "Created: " << test_pdf.string() << " with Bravura FreeText annotation" << std::endl;
+        std::cout << "Created: " << path_to_utf8(test_pdf) << " with Bravura FreeText annotation" << std::endl;
     else
         std::cerr << "Failed to add Bravura annotation, error code: " << static_cast<int>(result) << std::endl;
 }
@@ -664,8 +667,8 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[])
     for (int i = 1; i < argc; ++i) {
         if (std::string(argv[i]) == "--test") {
             attach_test_console();
-            // the first line gets printed to the console's next prompt, 
-            // which is unreadable, so print out some blank lines first. 
+            // the first line gets printed to the console's next prompt,
+            // which is unreadable, so print out some blank lines first.
             std::cout << std::endl << std::endl;
             doctest::Context context;
             return context.run();
@@ -705,8 +708,8 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[])
 
         // Before the window opens any document, because an open file cannot be
         // deleted.
-        std::filesystem::path book_path;
-        std::vector<std::filesystem::path> leftover_files;
+        fs::path book_path;
+        std::vector<fs::path> leftover_files;
         QMessageBox::StandardButton answer = QMessageBox::No;
         if (find_unfinished_build(book_path, leftover_files)) {
             QString text = "The last build of " + to_qstring(book_path) + " did not finish.";
@@ -714,7 +717,7 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[])
                 QMessageBox::warning(nullptr, "Create Book", text + "\n\nIt left no files behind.");
             } else {
                 text += "\n\nIt left these files behind:\n";
-                for (const std::filesystem::path& file : leftover_files)
+                for (const fs::path& file : leftover_files)
                     text += to_qstring(file) + "\n";
                 text += "\nDelete them?";
                 answer = QMessageBox::warning(nullptr, "Create Book", text, QMessageBox::Yes | QMessageBox::No,

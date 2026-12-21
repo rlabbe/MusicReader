@@ -8,6 +8,8 @@
 #include "file_utils.h"
 #include "utils.h"
 
+namespace fs = std::filesystem;
+
 namespace {
 
 // The settings of a .mrb file.
@@ -94,16 +96,16 @@ bool parse_on_off(const std::string& value, bool& result)
 
 
 // True when the path names a regular file with the .pdf extension.
-bool is_pdf(const std::filesystem::path& path)
+bool is_pdf(const fs::path& path)
 {
     std::error_code error;
-    return std::filesystem::is_regular_file(path, error) && has_extension(path, ".pdf");
+    return fs::is_regular_file(path, error) && has_extension(path, ".pdf");
 }
 
 
 // True when the path has the extension of a file a book can hold: a score or a
 // PDF. Every check of what a document may be goes through this.
-bool is_document(const std::filesystem::path& path)
+bool is_document(const fs::path& path)
 {
     return is_score(path) || has_extension(path, ".pdf");
 }
@@ -115,10 +117,7 @@ bool is_document(const std::filesystem::path& path)
 // matches a score or PDF with that stem, which is how "one" finds one.mscz,
 // one.musicxml or one.pdf. Two scores with the same stem are ambiguous and
 // reported as an error.
-bool resolve_document_path(const std::filesystem::path& directory,
-                           const std::string& name,
-                           std::filesystem::path& result,
-                           std::string& error)
+bool resolve_document_path(const fs::path& directory, const std::string& name, fs::path& result, std::string& error)
 {
     auto file_name = path_from_utf8(name);
     if (file_name != file_name.filename()) {
@@ -126,7 +125,7 @@ bool resolve_document_path(const std::filesystem::path& directory,
         return false;
     }
 
-    std::filesystem::path candidate = directory / file_name;
+    fs::path candidate = directory / file_name;
 
     // A file that cannot be checked is treated as a missing one, so these
     // results are not examined.
@@ -135,7 +134,7 @@ bool resolve_document_path(const std::filesystem::path& directory,
     // Only a score or PDF extension counts, so a dot inside a bare name, as in
     // "Op. 17", does not make it look like a name with an extension.
     if (is_document(candidate)) {
-        if (!std::filesystem::is_regular_file(candidate, ignored)) {
+        if (!fs::is_regular_file(candidate, ignored)) {
             error = std::format("file not found: {}", path_to_utf8(candidate));
             return false;
         }
@@ -144,22 +143,22 @@ bool resolve_document_path(const std::filesystem::path& directory,
         return true;
     }
 
-    auto search_directory = directory.empty() ? std::filesystem::path(".") : directory;
+    auto search_directory = directory.empty() ? fs::path(".") : directory;
 
     // A PDF with the same name is the result of an earlier conversion, so it
     // never makes the name ambiguous. Only two sources with the same name do.
-    std::vector<std::filesystem::path> sources;
-    std::vector<std::filesystem::path> pdfs;
+    std::vector<fs::path> sources;
+    std::vector<fs::path> pdfs;
 
     std::error_code iterate_error;
-    for (const auto& entry : std::filesystem::directory_iterator(search_directory, iterate_error)) {
+    for (const auto& entry : fs::directory_iterator(search_directory, iterate_error)) {
         if (!entry.is_regular_file(ignored) || !is_document(entry.path()))
             continue;
 
         // The .mrb spelling with this entry's extension. equivalent() asks the
         // volume whether that name is this entry, so its case rules decide.
-        std::filesystem::path spelled = search_directory / (file_name.native() + entry.path().extension().native());
-        if (!std::filesystem::equivalent(spelled, entry.path(), ignored))
+        fs::path spelled = search_directory / (file_name.native() + entry.path().extension().native());
+        if (!fs::equivalent(spelled, entry.path(), ignored))
             continue;
 
         if (is_score(entry.path()))
@@ -201,7 +200,7 @@ bool resolve_document_path(const std::filesystem::path& directory,
 } // namespace
 
 
-bool read_mrb(const std::filesystem::path& mrb_path, MRBSpecification& mrb, std::string& error)
+bool read_mrb(const fs::path& mrb_path, MRBSpecification& mrb, std::string& error)
 {
     error = "";
     mrb = MRBSpecification {};
@@ -213,7 +212,7 @@ bool read_mrb(const std::filesystem::path& mrb_path, MRBSpecification& mrb, std:
         return false;
     }
 
-    std::filesystem::path directory = mrb_path.parent_path();
+    fs::path directory = mrb_path.parent_path();
     std::string book_filename;
 
     std::string line;

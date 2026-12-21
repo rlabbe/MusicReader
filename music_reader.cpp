@@ -36,6 +36,8 @@
 #include "poly_metronome_dialog.h"
 #include "poly_metronome.h"
 
+namespace fs = std::filesystem;
+
 constexpr int hide_mouse_timeout_ms = 5000;
 
 namespace {
@@ -129,13 +131,13 @@ std::pair<int, bool> MusicReader::current_page(const std::string& log_msg) const
     return {1, false};
 }
 
-std::string MusicReader::current_document_name() const
+fs::path MusicReader::current_document_name() const
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
 
     auto doc = current_document();
-    return doc ? doc->filename() : "";
+    return doc ? doc->filename() : fs::path();
 }
 
 std::shared_ptr<Document> MusicReader::document_at(int index) const
@@ -196,7 +198,7 @@ void MusicReader::on_reload_document()
     on_tab_current_changed();
 }
 
-void MusicReader::reload_or_open_pdf_in_tab(const std::filesystem::path& filename)
+void MusicReader::reload_or_open_pdf_in_tab(const fs::path& filename)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -214,7 +216,7 @@ void MusicReader::reload_or_open_pdf_in_tab(const std::filesystem::path& filenam
     on_tab_current_changed();
 }
 
-void MusicReader::reload_open_pdf(const std::filesystem::path& filename)
+void MusicReader::reload_open_pdf(const fs::path& filename)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -264,8 +266,7 @@ void MusicReader::reload_viewer(PDFViewer* viewer, UnsavedChanges unsaved_change
     }
 }
 
-PDFViewer*
-MusicReader::open_pdf_in_tab(const std::filesystem::path& filename, int page, PDFViewer* viewer, bool is_temporary)
+PDFViewer* MusicReader::open_pdf_in_tab(const fs::path& filename, int page, PDFViewer* viewer, bool is_temporary)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -283,7 +284,7 @@ MusicReader::open_pdf_in_tab(const std::filesystem::path& filename, int page, PD
 
     doc->set_is_temporary(is_temporary);
 
-    logger::info("Opened " + doc->filename());
+    logger::info("Opened " + path_to_utf8(doc->filename()));
 
     if (!viewer) {
         QWidget* tab = new QWidget();
@@ -295,8 +296,8 @@ MusicReader::open_pdf_in_tab(const std::filesystem::path& filename, int page, PD
         layout->addWidget(viewer);
         tab->setLayout(layout);
 
-        int index = tab_widget_->addTab(tab, QString::fromStdU16String(filename.stem().u16string()));
-        tab_widget_->setTabToolTip(index, QString::fromStdU16String(filename.u16string()));
+        int index = tab_widget_->addTab(tab, to_qstring(filename.stem()));
+        tab_widget_->setTabToolTip(index, to_qstring(filename));
         tab_widget_->setCurrentWidget(tab);
 
         focus_on_tab(tab_widget_->currentIndex());
@@ -316,14 +317,14 @@ MusicReader::open_pdf_in_tab(const std::filesystem::path& filename, int page, PD
     return viewer;
 }
 
-std::shared_ptr<Document> MusicReader::open_pdf_document(const std::filesystem::path& filename, int page_num)
+std::shared_ptr<Document> MusicReader::open_pdf_document(const fs::path& filename, int page_num)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
     try {
 
-        if (!std::filesystem::exists(filename)) {
-            logger::debug(filename.u8string() + u8" doesn't exist");
+        if (!file_exists(filename)) {
+            logger::debug(path_to_utf8(filename) + " doesn't exist");
             return {};
         }
 
@@ -346,7 +347,7 @@ bool MusicReader::in_single_page_mode() const
     return config_.page_view_count() == 1;
 }
 
-PDFViewer* MusicReader::open_viewer(const std::filesystem::path& name) const
+PDFViewer* MusicReader::open_viewer(const fs::path& name) const
 {
     SAFE_METHOD;
 
@@ -407,11 +408,11 @@ void MusicReader::restore_open_documents()
         std::vector<std::shared_ptr<Document>> documents;
 
         for (auto doc_info : sorted_docs) {
-            logger::debug("restoring document {} at page {} with tab_order {}", doc_info.filename.string(),
+            logger::debug("restoring document {} at page {} with tab_order {}", path_to_utf8(doc_info.filename),
                           doc_info.page, doc_info.tab_order);
             auto doc = open_pdf_document(doc_info.filename, doc_info.page);
             if (!doc) {
-                logger::info("Failed to reopen document: {}", doc_info.filename.string());
+                logger::info("Failed to reopen document: {}", path_to_utf8(doc_info.filename));
                 continue;
             }
             documents.push_back(doc);
@@ -426,8 +427,8 @@ void MusicReader::restore_open_documents()
             layout->addWidget(viewer);
             tab->setLayout(layout);
 
-            int index = tab_widget_->addTab(tab, QString::fromStdWString(doc_info.filename.stem().wstring()));
-            tab_widget_->setTabToolTip(index, QString::fromStdWString(doc_info.filename.wstring()));
+            int index = tab_widget_->addTab(tab, to_qstring(doc_info.filename.stem()));
+            tab_widget_->setTabToolTip(index, to_qstring(doc_info.filename));
         }
 
         num_docs = (int)documents.size();
@@ -545,7 +546,7 @@ void MusicReader::dropEvent(QDropEvent* event)
             if (url.isLocalFile()) {
                 QString file_path = url.toLocalFile();
                 if (file_path.toLower().endsWith(".pdf")) {
-                    open_pdf_in_tab(file_path.toStdU16String());
+                    open_pdf_in_tab(path_from_qstring(file_path));
                 }
             }
         }
@@ -849,19 +850,19 @@ void MusicReader::update_recent_files_list()
     open_recent_menu_->addSeparator();
 
     for (const auto& path : std::views::reverse(config_.recent_documents())) {
-        QString display_text = QString::fromStdWString(path.wstring());
+        auto display_text = to_qstring(path);
         QAction* action = new QAction(display_text, this);
         action->setToolTip(display_text);
         action->setCheckable(true);
-        action->setData(QVariant::fromValue(QString::fromStdWString(path.wstring())));
+        action->setData(QVariant::fromValue(display_text));
         open_recent_menu_->addAction(action);
     }
 
     connect(open_selected, &QAction::triggered, this, [this]() {
-        std::vector<std::filesystem::path> to_open;
+        std::vector<fs::path> to_open;
         for (QAction* a : open_recent_menu_->actions()) {
             if (a->isCheckable() && a->isChecked())
-                to_open.emplace_back(a->data().toString().toStdWString());
+                to_open.push_back(path_from_qstring(a->data().toString()));
         }
         for (const auto& p : to_open)
             open_pdf_in_tab(p);
@@ -877,13 +878,10 @@ void MusicReader::on_browse_folder()
     if (!doc)
         return;
 
-    auto file_path = QString::fromStdString(doc->filename());
-    QFileInfo file_info(file_path);
-    if (!file_info.exists())
+    if (!file_exists(doc->filename()))
         return;
 
-    QString folder_path = QDir::toNativeSeparators(file_info.absolutePath());
-    QProcess::startDetached("explorer", {folder_path});
+    QProcess::startDetached("explorer", {to_qstring(doc->filename().parent_path())});
 }
 
 void MusicReader::show_log_file()
@@ -910,8 +908,7 @@ void MusicReader::on_external_edit_document()
     if (!doc)
         return;
 
-    auto filename = doc->filename();
-    QDesktopServices::openUrl(QUrl::fromLocalFile(QString::fromStdString(filename)));
+    QDesktopServices::openUrl(QUrl::fromLocalFile(to_qstring(doc->filename())));
 }
 
 void MusicReader::add_bookmark()
@@ -1024,7 +1021,7 @@ void MusicReader::on_tab_current_changed()
 {
     SAFE_METHOD;
     auto viewer = current_viewer();
-    TRACE_FUNCTION_MSG("{}", viewer ? viewer->document()->filename() : "no tabs");
+    TRACE_FUNCTION_MSG("{}", viewer ? path_to_utf8(viewer->document()->filename()) : "no tabs");
 
     // Clear annotation selection when switching tabs
     if (viewer)
@@ -2396,27 +2393,27 @@ void MusicReader::open_file_dialog_default_path()
     open_file_dialog("");
 }
 
-void MusicReader::open_file_dialog(const std::filesystem::path& pathname)
+void MusicReader::open_file_dialog(const fs::path& pathname)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    std::filesystem::path default_directory;
+    fs::path default_directory;
 
     if (!pathname.empty()) {
         default_directory = pathname;
     } else {
         auto doc = current_document();
         if (doc)
-            default_directory = std::filesystem::path(doc->filename()).parent_path();
+            default_directory = doc->filename().parent_path();
     }
 
-    QStringList filenames = QFileDialog::getOpenFileNames(
-        this, "Open PDF", QString::fromStdU16String(default_directory.u16string()), "PDF Files (*.pdf)");
+    QStringList filenames =
+        QFileDialog::getOpenFileNames(this, "Open PDF", to_qstring(default_directory), "PDF Files (*.pdf)");
 
     if (!filenames.isEmpty()) {
         for (const QString& name : filenames)
-            open_pdf_in_tab(name.toStdU16String());
+            open_pdf_in_tab(path_from_qstring(name));
     }
 }
 
@@ -2425,7 +2422,7 @@ void MusicReader::initialize_fast_search()
     SAFE_METHOD;
     TRACE_CALL;
 
-    const std::filesystem::path name = config_.music_directory();
+    const fs::path name = config_.music_directory();
 
     QTimer::singleShot(100, this, [this, name]() {
         FastFileSearchDialog::initialize_data(name);
@@ -2899,10 +2896,10 @@ void MusicReader::show_context_menu(const QPoint& pos)
 
     // Offer to favorite the document only when it is not already a favorite.
     auto doc = viewer->document();
-    if (!document_info::is_favorite(doc->path())) {
+    if (!document_info::is_favorite(doc->filename())) {
         QAction* favorite_action = new QAction("Add to Favorites", this);
         connect(favorite_action, &QAction::triggered, this, [doc]() {
-            document_info::set_favorite(doc->path(), true);
+            document_info::set_favorite(doc->filename(), true);
         });
         context_menu.addSeparator();
         context_menu.addAction(favorite_action);

@@ -18,6 +18,8 @@
 #include <cstdlib>
 #include <exception>
 
+namespace fs = std::filesystem;
+
 
 // put here to avoid including spdlog.h in the header file
 static std::shared_ptr<spdlog::logger> logger_;
@@ -150,13 +152,13 @@ void log_stack_trace()
 // found without reproducing it under a debugger.
 std::string write_crash_dump(EXCEPTION_POINTERS* info)
 {
-    const std::filesystem::path directory = std::filesystem::path(logger::log_file_path()).parent_path();
+    const fs::path directory = fs::path(logger::log_file_path()).parent_path();
 
     SYSTEMTIME now {};
     GetLocalTime(&now);
     const std::string name = std::format("MusicReader-crash-{:04}{:02}{:02}-{:02}{:02}{:02}.dmp", now.wYear, now.wMonth,
                                          now.wDay, now.wHour, now.wMinute, now.wSecond);
-    const std::filesystem::path path = directory.empty() ? std::filesystem::path(name) : directory / name;
+    const fs::path path = directory.empty() ? fs::path(name) : directory / name;
 
     HANDLE file =
         CreateFileW(path.wstring().c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -175,10 +177,10 @@ std::string write_crash_dump(EXCEPTION_POINTERS* info)
 
     if (!written) {
         std::error_code ignored;
-        std::filesystem::remove(path, ignored);
+        fs::remove(path, ignored);
         return {};
     }
-    return path.string();
+    return path_to_utf8(path);
 }
 
 
@@ -314,7 +316,7 @@ void logger::initialize(bool log_to_console, ConfigFile& cf, size_t max_size_kb)
 
     if (!cf.append_to_log()) {
         try {
-            std::filesystem::remove(log_file_path_);
+            fs::remove(log_file_path_);
         } catch (const std::exception&) {
             ; // ignore, this just means the file doesn't exist
         }

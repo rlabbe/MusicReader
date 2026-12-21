@@ -1,6 +1,10 @@
 #include "tour_dialog.h"
+#include "file_utils.h"
 #include "logger.h"
+#include "qt_utils.h"
 #include <fstream>
+
+namespace fs = std::filesystem;
 
 TourDialog::TourDialog(QWidget* parent)
     : QDialog(parent)
@@ -46,16 +50,16 @@ TourDialog::TourDialog(QWidget* parent)
 
 void TourDialog::load_tour_data()
 {
-    std::filesystem::path tour_file = "./documentation/tour.dat";
+    fs::path tour_file = "./documentation/tour.dat";
 
-    if (!std::filesystem::exists(tour_file)) {
-        logger::error("Tour data file not found: {}", tour_file.string());
+    if (!file_exists(tour_file)) {
+        logger::error("Tour data file not found: {}", path_to_utf8(tour_file));
         return;
     }
 
-    std::ifstream file(tour_file.string());
+    std::ifstream file(tour_file);
     if (!file.is_open()) {
-        logger::error("Failed to open tour data file: {}", tour_file.string());
+        logger::error("Failed to open tour data file: {}", path_to_utf8(tour_file));
         return;
     }
 
@@ -64,10 +68,10 @@ void TourDialog::load_tour_data()
         if (filename.empty() || filename[0] == '#')
             continue;
 
-        std::filesystem::path image_path = std::filesystem::path("./documentation") / filename;
+        auto image_path = fs::path("./documentation") / path_from_utf8(filename);
 
-        if (!std::filesystem::exists(image_path)) {
-            logger::warning("Tour image not found: {}", image_path.string());
+        if (!file_exists(image_path)) {
+            logger::warning("Tour image not found: {}", path_to_utf8(image_path));
             continue;
         }
 
@@ -84,8 +88,8 @@ void TourDialog::load_tour_data()
 void TourDialog::update_display()
 {
     if (current_slide_ >= 0 && current_slide_ < static_cast<int>(slide_names_.size())) {
-        std::filesystem::path image_path = std::filesystem::path("./documentation") / slide_names_[current_slide_];
-        QPixmap pixmap(QString::fromStdString(image_path.string()));
+        auto image_path = fs::path("./documentation") / path_from_utf8(slide_names_[current_slide_]);
+        QPixmap pixmap(to_qstring(image_path));
         if (!pixmap.isNull())
             image_label_->setPixmap(pixmap.scaled(image_label_->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
 

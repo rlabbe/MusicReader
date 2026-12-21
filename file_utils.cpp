@@ -1,8 +1,10 @@
 #include "file_utils.h"
 #include "utils.h"
 
+namespace fs = std::filesystem;
 
-bool has_extension(const std::filesystem::path& path, std::string_view extension)
+
+bool has_extension(const fs::path& path, std::string_view extension)
 {
     if (extension.starts_with('.'))
         extension.remove_prefix(1);
@@ -16,7 +18,7 @@ bool has_extension(const std::filesystem::path& path, std::string_view extension
 }
 
 
-bool is_score(const std::filesystem::path& path)
+bool is_score(const fs::path& path)
 {
     for (std::string_view extension : score_extensions) {
         if (has_extension(path, extension))
@@ -26,29 +28,42 @@ bool is_score(const std::filesystem::path& path)
 }
 
 
-bool file_exists(const std::filesystem::path& path) noexcept
+bool file_exists(const fs::path& path) noexcept
 {
     std::error_code error;
-    return std::filesystem::exists(path, error);
+    return fs::exists(path, error);
 }
 
 
-std::filesystem::path canonical_path(const std::filesystem::path& path)
+fs::path canonical_path(const fs::path& path)
 {
     if (path.empty())
         return path;
 
+    // weakly_canonical leaves a relative path relative when none of its
+    // elements exist, so the path is made absolute first.
+    std::error_code error;
+    auto absolute_path = fs::absolute(path, error);
+    if (error)
+        return path;
+
     // weakly_canonical accepts a path whose file does not exist; the part that
     // exists is resolved against the file system.
-    std::error_code error;
-    auto weakly_canonical_path = std::filesystem::weakly_canonical(path, error);
+    auto weakly_canonical_path = fs::weakly_canonical(absolute_path, error);
     return error ? path : weakly_canonical_path;
 }
 
 
-std::filesystem::path canonical_path(const std::string& utf8_path)
+fs::path path_from_utf8(const std::string& text)
 {
-    return canonical_path(path_from_utf8(utf8_path));
+    return fs::path(std::u8string(text.begin(), text.end()));
+}
+
+
+std::string path_to_utf8(const fs::path& path)
+{
+    auto text = path.u8string();
+    return std::string(text.begin(), text.end());
 }
 
 

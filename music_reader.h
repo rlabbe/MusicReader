@@ -77,7 +77,7 @@ public:
 private:
     std::shared_ptr<Document> document_at(int index) const;
     PDFViewer* current_tab() const;
-    std::string current_document_name() const;
+    std::filesystem::path current_document_name() const;
     PDFViewer* viewer_tab(int index) const;
     PDFViewer* current_viewer(const std::string& log_err = "") const;
 

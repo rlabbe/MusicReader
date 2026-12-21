@@ -1,5 +1,7 @@
 #include "font_info.h"
+#include "file_utils.h"
 #include "logger.h"
+#include "qt_utils.h"
 #include <Windows.h>
 #include <ShlObj.h>
 #include <filesystem>
@@ -25,6 +27,8 @@ float next_standard_font_size(float current, bool larger)
 #pragma warning(push, 0)
 #include <mupdf/fitz.h>
 #pragma warning(pop)
+
+namespace fs = std::filesystem;
 
 
 QString pdf_font_to_qt_font(const std::string& pdf_font)
@@ -99,15 +103,15 @@ std::string qt_font_to_pdf_font(const QString& qt_font, bool bold, bool italic)
 // Search a single Fonts registry hive (HKLM = system, HKCU = per-user).
 // HKCU entries typically store an absolute path; HKLM stores a bare filename
 // to be resolved against the system Fonts directory.
-static std::optional<std::string>
-lookup_font_in_hive(HKEY hive, const std::string& font_family, const std::filesystem::path& system_fonts_dir)
+static std::optional<fs::path>
+lookup_font_in_hive(HKEY hive, const std::string& font_family, const fs::path& system_fonts_dir)
 {
     HKEY hkey;
     LONG result = RegOpenKeyExW(hive, L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts", 0, KEY_READ, &hkey);
     if (result != ERROR_SUCCESS)
         return std::nullopt;
 
-    std::optional<std::string> found_file;
+    std::optional<fs::path> found_file;
     DWORD index = 0;
     wchar_t value_name[512];
     BYTE value_data[1024];
@@ -133,12 +137,12 @@ lookup_font_in_hive(HKEY hive, const std::string& font_family, const std::filesy
         QString reg_font_file = QString::fromWCharArray(reinterpret_cast<wchar_t*>(value_data));
 
         if (reg_font_name.contains(search_family, Qt::CaseInsensitive)) {
-            std::filesystem::path candidate(reg_font_file.toStdWString());
+            auto candidate = path_from_qstring(reg_font_file);
             if (!candidate.is_absolute())
                 candidate = system_fonts_dir / candidate;
 
-            if (std::filesystem::exists(candidate)) {
-                found_file = candidate.string();
+            if (file_exists(candidate)) {
+                found_file = candidate;
                 break;
             }
         }
@@ -151,7 +155,7 @@ lookup_font_in_hive(HKEY hive, const std::string& font_family, const std::filesy
 }
 
 
-std::optional<std::string> lookup_font_file(const std::string& font_family)
+std::optional<fs::path> lookup_font_file(const std::string& font_family)
 {
     TRACE_FUNCTION_MSG("Looking up font: {}", font_family);
 
@@ -161,7 +165,7 @@ std::optional<std::string> lookup_font_file(const std::string& font_family)
         return std::nullopt;
     }
 
-    std::filesystem::path fonts_dir(fonts_path);
+    fs::path fonts_dir(fonts_path);
 
     // System wide install first, then per user (no admin) install.
     if (auto f = lookup_font_in_hive(HKEY_LOCAL_MACHINE, font_family, fonts_dir))

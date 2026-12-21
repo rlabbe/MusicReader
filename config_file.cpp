@@ -9,6 +9,8 @@
 #include "exception_logger.h"
 #include "utils.h"
 
+namespace fs = std::filesystem;
+
 
 using json = nlohmann::json;
 
@@ -88,7 +90,7 @@ void ConfigFile::read(bool reset_on_error)
     // std::cout << "Reading config file: " << filename_.string() << std::endl;
     std::ifstream infile(filename_);
     if (!infile.is_open()) {
-        logger::error("Config file not found: " + filename_.string());
+        logger::error("Config file not found: " + path_to_utf8(filename_));
         goto CLEANUP;
     }
 
@@ -172,7 +174,7 @@ void ConfigFile::read(bool reset_on_error)
         musescore_export_open_after_ = j["musescore_export_open_after"].get<bool>();
 
     if (j.contains("musescore_path") && j["musescore_path"].is_string())
-        musescore_path_ = canonical_path(j["musescore_path"].get<std::string>());
+        musescore_path_ = canonical_path(path_from_utf8(j["musescore_path"].get<std::string>()));
 
     if (j.contains("book_save_exports") && j["book_save_exports"].is_boolean())
         book_save_exports_ = j["book_save_exports"].get<bool>();
@@ -197,7 +199,7 @@ void ConfigFile::read(bool reset_on_error)
                 doc["page_count"].is_number_integer()) {
 
                 OpenDocument od;
-                od.filename = canonical_path(doc["filename"].get<std::string>());
+                od.filename = canonical_path(path_from_utf8(doc["filename"].get<std::string>()));
                 od.page = doc["page"].get<int>();
                 od.page_count = doc["page_count"].get<int>();
 
@@ -270,7 +272,7 @@ void ConfigFile::read(bool reset_on_error)
         recent_documents_.clear();
         for (const auto& path : j["recent_documents"]) {
             if (path.is_string()) {
-                auto recent = canonical_path(path.get<std::string>());
+                auto recent = canonical_path(path_from_utf8(path.get<std::string>()));
                 if (file_exists(recent))
                     recent_documents_.push_back(std::move(recent));
             } else {
@@ -447,7 +449,7 @@ void ConfigFile::read(bool reset_on_error)
 
 
     if (j.contains("music_directory") && j["music_directory"].is_string())
-        music_directory_ = canonical_path(j["music_directory"].get<std::string>());
+        music_directory_ = canonical_path(path_from_utf8(j["music_directory"].get<std::string>()));
     else
         logger::error("Invalid or missing 'music_directory'");
 
@@ -580,14 +582,14 @@ void ConfigFile::save() const
 
 
 // Document management methods
-void ConfigFile::add_recent_document(const std::filesystem::path& path)
+void ConfigFile::add_recent_document(const fs::path& path)
 {
     auto filename = canonical_path(path);
 
     // Remove path if already listed, and any entry whose file was deleted since
     // the config was read.
     recent_documents_.erase(std::remove_if(recent_documents_.begin(), recent_documents_.end(),
-                                           [&filename](const std::filesystem::path& recent) {
+                                           [&filename](const fs::path& recent) {
                                                return !file_exists(recent) || recent == filename;
                                            }),
                             recent_documents_.end());
@@ -601,7 +603,7 @@ void ConfigFile::add_recent_document(const std::filesystem::path& path)
     save();
 }
 
-void ConfigFile::update_document_access(const std::filesystem::path& filepath)
+void ConfigFile::update_document_access(const fs::path& filepath)
 {
     auto filename = canonical_path(filepath);
     auto it = std::find_if(open_documents_.begin(), open_documents_.end(), [&filename](const OpenDocument& doc) {
@@ -659,7 +661,7 @@ void ConfigFile::set_open_documents(const std::vector<OpenDocument>& value)
 }
 
 
-void ConfigFile::add_new_document(const std::filesystem::path& filepath, int page, int page_count)
+void ConfigFile::add_new_document(const fs::path& filepath, int page, int page_count)
 {
     // Increment all existing documents' access_order
     for (auto& doc : open_documents_)

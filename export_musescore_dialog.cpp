@@ -8,6 +8,8 @@
 #include "music_reader.h"
 #include "qt_utils.h"
 
+namespace fs = std::filesystem;
+
 namespace {
 // Longest run of child output copied into the error dialog.
 constexpr int max_reported_output = 800;
@@ -39,12 +41,12 @@ ExportMuseScoreDialog::ExportMuseScoreDialog(MusicReader* parent)
 
     // The path is checked here rather than at startup, so a program on a drive
     // that is offline right now is not mistaken for an uninstalled one.
-    std::filesystem::path program = main_window_->config().musescore_path();
+    fs::path program = main_window_->config().musescore_path();
     if (program.empty()) {
         disable_for_missing_program("No MuseScore program is set. Set its path in File, Settings.",
                                     "No MuseScore program is set.\n\nSet its path in File, Settings, then try again.");
-    } else if (!std::filesystem::exists(program)) {
-        logger::warning("MuseScore program not found: " + program.string());
+    } else if (!file_exists(program)) {
+        logger::warning("MuseScore program not found: " + path_to_utf8(program));
         disable_for_missing_program("MuseScore program not found. Set its path in File, Settings.",
                                     "The MuseScore program was not found:\n\n" + to_qstring(program) +
                                         "\n\nSet its path in File, Settings, then try again.");
@@ -141,9 +143,9 @@ void ExportMuseScoreDialog::on_browse()
 {
     TRACE_FUNCTION;
 
-    std::filesystem::path start_directory = main_window_->config().music_directory();
+    fs::path start_directory = main_window_->config().music_directory();
     if (start_directory.empty())
-        start_directory = std::filesystem::path(QDir::homePath().toStdU16String());
+        start_directory = path_from_qstring(QDir::homePath());
 
     QStringList patterns;
     for (std::string_view extension : score_extensions)
@@ -154,7 +156,7 @@ void ExportMuseScoreDialog::on_browse()
         QFileDialog::getOpenFileName(this, "Select a MuseScore File", to_qstring(start_directory), filter);
 
     if (!filename.isEmpty()) {
-        path_edit_->setText(filename);
+        path_edit_->setText(to_qstring(path_from_qstring(filename)));
         export_button_->setFocus();
     }
 }
@@ -163,8 +165,8 @@ void ExportMuseScoreDialog::on_export()
 {
     TRACE_FUNCTION;
 
-    std::filesystem::path input(path_edit_->text().toStdU16String());
-    if (!std::filesystem::exists(input)) {
+    auto input = path_from_qstring(path_edit_->text());
+    if (!file_exists(input)) {
         report_failure("File not found:\n" + path_edit_->text());
         return;
     }
@@ -173,10 +175,10 @@ void ExportMuseScoreDialog::on_export()
         return;
     }
 
-    std::filesystem::path output = input;
+    auto output = input;
     output.replace_extension(".pdf");
 
-    if (!overwrite_checkbox_->isChecked() && std::filesystem::exists(output)) {
+    if (!overwrite_checkbox_->isChecked() && file_exists(output)) {
         QString question = "Overwrite this file?\n\n" + to_qstring(output);
         if (!main_window_->display_query(question.toStdString()))
             return;
@@ -185,12 +187,12 @@ void ExportMuseScoreDialog::on_export()
     start_conversion(input, output);
 }
 
-void ExportMuseScoreDialog::start_conversion(const std::filesystem::path& input, const std::filesystem::path& output)
+void ExportMuseScoreDialog::start_conversion(const fs::path& input, const fs::path& output)
 {
     TRACE_FUNCTION;
 
-    std::filesystem::path executable = main_window_->config().musescore_path();
-    if (executable.empty() || !std::filesystem::exists(executable)) {
+    auto executable = main_window_->config().musescore_path();
+    if (executable.empty() || !file_exists(executable)) {
         report_failure("MuseScore program not found. Set its path in File, Settings.");
         return;
     }
@@ -237,7 +239,7 @@ void ExportMuseScoreDialog::on_process_finished(int exit_code, QProcess::ExitSta
         return;
     }
 
-    if (!std::filesystem::exists(pending_output_)) {
+    if (!file_exists(pending_output_)) {
         report_failure("MuseScore reported success but wrote no file:\n" + to_qstring(pending_output_));
         return;
     }

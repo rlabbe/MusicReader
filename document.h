@@ -32,8 +32,7 @@ public:
     void set_is_temporary(bool is_temporary) { is_temporary_ = is_temporary; }
     bool is_temporary() const { return is_temporary_; }
 
-    std::string filename() const { return filename_.string(); }
-    std::filesystem::path path() const { return filename_; }
+    const std::filesystem::path& filename() const { return filename_; }
 
     int page_count() const { return static_cast<int>(page_info_.size()); }
 

@@ -255,6 +255,7 @@ extern\mupdf\include;$(PolyMetronomePath)</AdditionalIncludeDirectories>
     <ClCompile Include="page_renderer.cpp" />
     <ClCompile Include="pdf_viewer.cpp" />
     <ClCompile Include="performance_data.cpp" />
+    <ClCompile Include="qt_utils.cpp" />
     <ClCompile Include="tour_dialog.cpp" />
     <QtRcc Include="musicreader.qrc" />
     <QtUic Include="musicreader.ui" />
@@ -267,10 +268,19 @@ extern\mupdf\include;$(PolyMetronomePath)</AdditionalIncludeDirectories>
     <ClCompile Include="font_info.cpp" />
     <ClCompile Include="logger.cpp" />
     <ClCompile Include="detached_window.cpp" />
+    <ClCompile Include="tests\document_info_test.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
     <ClCompile Include="tests\file_utils_test.cpp">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </ClCompile>
+    <ClCompile Include="tests\fitz_utils_test.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
     <ClCompile Include="tests\mrb_file_test.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="tests\qt_utils_test.cpp">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </ClCompile>
   </ItemGroup>
@@ -329,6 +339,8 @@ extern\mupdf\include;$(PolyMetronomePath)</AdditionalIncludeDirectories>
     <ClInclude Include="tests\doctest.h">
       <ExcludedFromBuild>true</ExcludedFromBuild>
     </ClInclude>
+    <ClInclude Include="tests\temp_directory.h" />
+    <ClInclude Include="tests\unicode_names.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include=".editorconfig" />

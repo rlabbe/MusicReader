@@ -11,6 +11,7 @@
 #include <QFileDialog>
 #include <QMessageBox>
 #include "config_file.h"
+#include "qt_utils.h"
 
 
 ConfigDialog::ConfigDialog(ConfigFile& config, QWidget* parent)
@@ -236,7 +237,7 @@ void ConfigDialog::load_settings()
     check_horiz_tabs_->setChecked(!config_.horiz_tabs());
     check_allow_delete_->setChecked(config_.allow_file_delete());
     check_append_log_->setChecked(config_.append_to_log());
-    edit_musescore_path_->setText(QString::fromStdU16String(config_.musescore_path().u16string()));
+    edit_musescore_path_->setText(to_qstring(config_.musescore_path()));
 }
 
 
@@ -291,7 +292,7 @@ void ConfigDialog::save_settings()
     config_.set_horiz_tabs(!check_horiz_tabs_->isChecked());
     config_.set_allow_file_delete(check_allow_delete_->isChecked());
     config_.set_append_to_log(check_append_log_->isChecked());
-    config_.set_musescore_path(std::filesystem::path(edit_musescore_path_->text().toStdU16String()));
+    config_.set_musescore_path(path_from_qstring(edit_musescore_path_->text()));
 
     accept();
 }

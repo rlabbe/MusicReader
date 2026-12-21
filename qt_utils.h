@@ -1,51 +1,22 @@
 #pragma once
 
-#include <QScreen>
 #include <QString>
 #include <QWidget>
 #include <filesystem>
-#include "logger.h"
+#include <string>
 
-// Converts a filesystem path to a QString with '/' separators, as Qt writes them.
-inline QString to_qstring(const std::filesystem::path& path)
-{
-    return QString::fromStdU16String(path.generic_u16string());
-}
+// Converts a path to a QString with the platform's own separators.
+QString to_qstring(const std::filesystem::path& path);
 
-inline void ensure_window_is_visible(QWidget* win, bool move_only = false)
-{
-    try {
-        if (!move_only) {
-            win->setVisible(true);
-        }
+// Converts a file name from Qt, which writes '/' on every platform, to a path
+// with the platform's own separators.
+std::filesystem::path path_from_qstring(const QString& text);
 
-        QScreen* screen = QGuiApplication::screenAt(win->geometry().center());
-        if (!screen) {
-            screen = QGuiApplication::primaryScreen();
-        }
+// Ensures win is visible and its top-left corner is on a screen.
+void ensure_window_is_visible(QWidget* win, bool move_only = false);
 
-        QRect screen_geometry = screen->geometry();
-        QRect window_geometry = win->geometry();
-
-        if (!screen_geometry.contains(window_geometry.topLeft())) {
-            win->move(screen_geometry.topLeft() + QPoint(50, 50));
-        }
-    } catch (...) {
-        logger::error("ensure_window_is_visible: unexpected error");
-    }
-}
-
-static inline std::string to_string(Qt::ApplicationState state)
-{
-
-    switch (state) {
-        case Qt::ApplicationSuspended: return "Suspended";
-        case Qt::ApplicationHidden: return "Hidden";
-        case Qt::ApplicationInactive: return "Inactive";
-        case Qt::ApplicationActive: return "Active";
-        default: return "Unknown";
-    }
-}
+// Returns the application state as a readable name.
+std::string to_string(Qt::ApplicationState state);
 
 
 // RAII class to save and restore the state of a variable

@@ -14,6 +14,8 @@
 
 #pragma comment(lib, "shlwapi.lib")
 
+namespace fs = std::filesystem;
+
 // Column index of the favorite star column in file_table_.
 static constexpr int favorite_column = 3;
 
@@ -117,7 +119,7 @@ FastFileSearchDialog::FastFileSearchDialog(QWidget* parent, const ConfigFile& co
     , config_(config)
 {
     instance_ = this;
-    std::filesystem::path path = config_.music_directory();
+    fs::path path = config_.music_directory();
 
     // Wait until the file loading thread signals completion
     std::unique_lock<std::mutex> lk(files_mutex_);
@@ -233,7 +235,7 @@ void FastFileSearchDialog::init_ui(const QRect& size)
 }
 
 
-void FastFileSearchDialog::initialize_data(const std::filesystem::path& directory)
+void FastFileSearchDialog::initialize_data(const fs::path& directory)
 {
     // this must be called before the class is created. It sets up the directory
     // watcher to monitor the directory for changes, and reads the files in the
@@ -248,7 +250,7 @@ void FastFileSearchDialog::initialize_data(const std::filesystem::path& director
     connect(watcher_, &DirectoryWatcher::file_changed, &FastFileSearchDialog::class_file_changed);
 
     if (!directory.empty())
-        watcher_->start(QString::fromStdU16String(path_.u16string()));
+        watcher_->start(to_qstring(path_));
 
     std::thread([] {
         auto files = find_files(FastFileSearchDialog::path_, FastFileSearchDialog::file_ending_);
@@ -316,7 +318,7 @@ void FastFileSearchDialog::display_files(const QStringList& file_paths, bool res
     file_table_->setSortingEnabled(false);
     file_table_->setRowCount(0);
 
-    const QString base_dir = QString::fromStdU16String(path_.u16string());
+    auto base_dir = to_qstring(path_);
 
     for (int i = 0; i < file_paths.size(); ++i) {
         QFileInfo file_info(file_paths[i]);
@@ -324,7 +326,7 @@ void FastFileSearchDialog::display_files(const QStringList& file_paths, bool res
         QString date_text = QLocale().toString(file_info.lastModified(), QLocale::ShortFormat);
         QString size_text = QString::fromStdString(format_byte_size(file_info.size()));
 
-        bool favorite = document_info::is_favorite(std::filesystem::path(file_paths[i].toStdU16String()));
+        bool favorite = document_info::is_favorite(path_from_qstring(file_paths[i]));
 
         // Name sorts by text, date/size by their numeric value. Every item
         // also carries the favorite flag so favorites sort to the top.
@@ -412,19 +414,16 @@ void FastFileSearchDialog::update_files()
 
 void FastFileSearchDialog::on_select_directory()
 {
-    QString new_search_path = QFileDialog::getExistingDirectory(this, "Select Sheet Music Directory",
-                                                                QString::fromStdU16String(path_.u16string()));
-    if (!new_search_path.isEmpty()) {
-        directory_changed(std::filesystem::path(new_search_path.toStdU16String()), this);
-    }
+    auto new_search_path = QFileDialog::getExistingDirectory(this, "Select Sheet Music Directory", to_qstring(path_));
+    if (!new_search_path.isEmpty())
+        directory_changed(path_from_qstring(new_search_path), this);
 }
 
 
 void FastFileSearchDialog::on_open_file_dialog()
 {
     selected_items_.clear();
-    selected_items_ = QFileDialog::getOpenFileNames(this, "Open Files", QString::fromStdU16String(path_.u16string()),
-                                                    "PDF Files (*.pdf)");
+    selected_items_ = QFileDialog::getOpenFileNames(this, "Open Files", to_qstring(path_), "PDF Files (*.pdf)");
     accept();
 }
 
@@ -454,7 +453,7 @@ void FastFileSearchDialog::browse_to_directory()
 {
     QList<QTableWidgetItem*> selected_items = file_table_->selectedItems();
     if (!selected_items.isEmpty()) {
-        QString file_path = QString::fromStdU16String(path_.u16string()) + "/" + selected_items[0]->text();
+        auto file_path = to_qstring(path_ / path_from_qstring(selected_items[0]->text()));
         QString directory_path = QFileInfo(file_path).absolutePath();
         on_open_file_dialog();
     }
@@ -468,7 +467,7 @@ void FastFileSearchDialog::on_item_double_click(QTableWidgetItem* item)
     if (!name_item)
         return;
     selected_items_.clear();
-    selected_items_.append(QString::fromStdU16String(path_.u16string()) + "/" + name_item->text());
+    selected_items_.append(to_qstring(path_ / path_from_qstring(name_item->text())));
     accept();
 }
 
@@ -482,7 +481,7 @@ void FastFileSearchDialog::on_favorite_clicked(int row, int column)
     if (!name_item)
         return;
 
-    std::filesystem::path file = path_ / std::filesystem::path(name_item->text().toStdU16String());
+    auto file = path_ / path_from_qstring(name_item->text());
     document_info::set_favorite(file, !document_info::is_favorite(file));
 
     // Rebuild so the toggled row moves into or out of the favorites group
@@ -497,15 +496,15 @@ void FastFileSearchDialog::show_help()
 }
 
 
-std::pair<std::vector<std::filesystem::path>, std::filesystem::path> FastFileSearchDialog::selected_files() const
+std::pair<std::vector<fs::path>, fs::path> FastFileSearchDialog::selected_files() const
 {
-    std::vector<std::filesystem::path> selected_paths;
-    std::filesystem::path base_path = path_;
+    std::vector<fs::path> selected_paths;
+    fs::path base_path = path_;
 
     for (const QModelIndex& index : file_table_->selectionModel()->selectedRows()) {
         auto* item = file_table_->item(index.row(), 0); // Get file name from first column
         if (item) {
-            std::filesystem::path full_path = base_path / std::filesystem::path(item->text().toStdU16String());
+            auto full_path = base_path / path_from_qstring(item->text());
             selected_paths.push_back(full_path.lexically_normal()); // Normalize the path
         }
     }
@@ -533,7 +532,7 @@ void FastFileSearchDialog::delete_selected_files()
     recently_deleted_.clear();
 
     for (const auto& file_path : selected_paths) {
-        QString qfile_path = QString::fromStdU16String(file_path.u16string());
+        auto qfile_path = to_qstring(file_path);
         if (QFile::moveToTrash(qfile_path))
             recently_deleted_.push_back(file_path);
         else
@@ -747,13 +746,13 @@ bool FastFileSearchDialog::eventFilter(QObject* object, QEvent* event)
 }
 
 
-QStringList FastFileSearchDialog::find_files(const std::filesystem::path& path, QString& file_ending)
+QStringList FastFileSearchDialog::find_files(const fs::path& path, QString& file_ending)
 {
     if (path.empty())
         return {};
 
     QStringList file_paths;
-    QDirIterator it(QString::fromStdU16String(path.u16string()), QDir::Files, QDirIterator::Subdirectories);
+    QDirIterator it(to_qstring(path), QDir::Files, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         QString file_path = it.next();
         if (file_ending.isEmpty() ||
@@ -763,7 +762,7 @@ QStringList FastFileSearchDialog::find_files(const std::filesystem::path& path, 
     return file_paths;
 }
 
-void FastFileSearchDialog::directory_changed(const std::filesystem::path& new_search_path, FastFileSearchDialog* self)
+void FastFileSearchDialog::directory_changed(const fs::path& new_search_path, FastFileSearchDialog* self)
 {
     if (new_search_path.empty())
         return;
@@ -771,7 +770,7 @@ void FastFileSearchDialog::directory_changed(const std::filesystem::path& new_se
     path_ = new_search_path;
 
     if (watcher_)
-        watcher_->start(QString::fromStdU16String(path_.u16string()));
+        watcher_->start(to_qstring(path_));
 
     if (self)
         self->update_files();
@@ -781,7 +780,7 @@ void FastFileSearchDialog::directory_changed(const std::filesystem::path& new_se
 void FastFileSearchDialog::set_title()
 {
     if (!path_.empty())
-        setWindowTitle(QString("Fast File Search: %1").arg(QString::fromStdU16String(path_.u16string())));
+        setWindowTitle(QString("Fast File Search: %1").arg(to_qstring(path_)));
     else
         setWindowTitle("Fast File Search");
 }

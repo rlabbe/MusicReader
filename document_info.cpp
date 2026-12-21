@@ -1,8 +1,11 @@
 #include "document_info.h"
+#include "file_utils.h"
 #include "json.hpp"
 #include "logger.h"
 #include "utils.h"
 #include <fstream>
+
+namespace fs = std::filesystem;
 
 
 namespace {
@@ -13,10 +16,10 @@ constexpr int info_file_version = 1;
 // Reads and parses the .mrd file for a PDF. Returns an empty object when the
 // file is absent or cannot be parsed, so callers treat "no file" and "no
 // data" identically.
-nlohmann::json read_info_file(const std::filesystem::path& pdf_path)
+nlohmann::json read_info_file(const fs::path& pdf_path)
 {
     auto path = document_info::path_for(pdf_path);
-    if (!std::filesystem::exists(path))
+    if (!file_exists(path))
         return nlohmann::json::object();
 
     std::ifstream file(path);
@@ -39,7 +42,7 @@ nlohmann::json read_info_file(const std::filesystem::path& pdf_path)
 
 // Writes the .mrd file. Skips writing when there is no data section and no
 // file already exists, so empty info files are never created.
-bool write_info_file(const std::filesystem::path& pdf_path, nlohmann::json& j)
+bool write_info_file(const fs::path& pdf_path, nlohmann::json& j)
 {
     auto path = document_info::path_for(pdf_path);
 
@@ -49,7 +52,7 @@ bool write_info_file(const std::filesystem::path& pdf_path, nlohmann::json& j)
         if (it != j.end() && !it->empty())
             has_data = true;
     }
-    if (!has_data && !std::filesystem::exists(path))
+    if (!has_data && !file_exists(path))
         return true;
 
     j["version"] = info_file_version;
@@ -66,7 +69,7 @@ bool write_info_file(const std::filesystem::path& pdf_path, nlohmann::json& j)
 } // namespace
 
 
-std::filesystem::path document_info::path_for(const std::filesystem::path& pdf_path)
+fs::path document_info::path_for(const fs::path& pdf_path)
 {
     auto path = pdf_path;
     path.replace_extension(".mrd");
@@ -74,7 +77,7 @@ std::filesystem::path document_info::path_for(const std::filesystem::path& pdf_p
 }
 
 
-PerformanceData document_info::read_performance(const std::filesystem::path& pdf_path)
+PerformanceData document_info::read_performance(const fs::path& pdf_path)
 {
     PerformanceData performance;
 
@@ -117,7 +120,7 @@ PerformanceData document_info::read_performance(const std::filesystem::path& pdf
 }
 
 
-bool document_info::write_performance(const std::filesystem::path& pdf_path, const PerformanceData& performance)
+bool document_info::write_performance(const fs::path& pdf_path, const PerformanceData& performance)
 {
     nlohmann::json j = read_info_file(pdf_path);
 
@@ -167,7 +170,7 @@ bool document_info::write_performance(const std::filesystem::path& pdf_path, con
 }
 
 
-std::vector<Bookmark> document_info::read_bookmarks(const std::filesystem::path& pdf_path)
+std::vector<Bookmark> document_info::read_bookmarks(const fs::path& pdf_path)
 {
     nlohmann::json j = read_info_file(pdf_path);
     auto section = j.find("bookmarks");
@@ -177,7 +180,7 @@ std::vector<Bookmark> document_info::read_bookmarks(const std::filesystem::path&
 }
 
 
-bool document_info::write_bookmarks(const std::filesystem::path& pdf_path, const std::vector<Bookmark>& bookmarks)
+bool document_info::write_bookmarks(const fs::path& pdf_path, const std::vector<Bookmark>& bookmarks)
 {
     nlohmann::json j = read_info_file(pdf_path);
 
@@ -196,7 +199,7 @@ bool document_info::write_bookmarks(const std::filesystem::path& pdf_path, const
 }
 
 
-bool document_info::has_bookmarks(const std::filesystem::path& pdf_path)
+bool document_info::has_bookmarks(const fs::path& pdf_path)
 {
     nlohmann::json j = read_info_file(pdf_path);
     auto section = j.find("bookmarks");
@@ -204,7 +207,7 @@ bool document_info::has_bookmarks(const std::filesystem::path& pdf_path)
 }
 
 
-bool document_info::is_favorite(const std::filesystem::path& pdf_path)
+bool document_info::is_favorite(const fs::path& pdf_path)
 {
     nlohmann::json j = read_info_file(pdf_path);
     auto it = j.find("favorite");
@@ -212,7 +215,7 @@ bool document_info::is_favorite(const std::filesystem::path& pdf_path)
 }
 
 
-bool document_info::set_favorite(const std::filesystem::path& pdf_path, bool favorite)
+bool document_info::set_favorite(const fs::path& pdf_path, bool favorite)
 {
     nlohmann::json j = read_info_file(pdf_path);
     if (favorite)
@@ -221,3 +224,8 @@ bool document_info::set_favorite(const std::filesystem::path& pdf_path, bool fav
         j.erase("favorite");
     return write_info_file(pdf_path, j);
 }
+
+
+#ifdef MUSICREADER_TESTS
+#include "tests/document_info_test.cpp"
+#endif

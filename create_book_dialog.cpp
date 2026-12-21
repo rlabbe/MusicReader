@@ -5,10 +5,13 @@
 
 #include "book.h"
 #include "config_file.h"
+#include "file_utils.h"
 #include "logger.h"
 #include "music_reader.h"
 #include "qt_utils.h"
 #include "utils.h"
+
+namespace fs = std::filesystem;
 
 CreateBookDialog::CreateBookDialog(MusicReader* parent)
     : QDialog(parent)
@@ -102,20 +105,21 @@ void CreateBookDialog::on_browse()
 
     // Remember where we browsed last time so the user does not
     // have to traverse the file system again.
-    static std::filesystem::path last_directory;
+    static fs::path last_directory;
 
-    std::filesystem::path start_directory = last_directory;
+    fs::path start_directory = last_directory;
     if (start_directory.empty())
         start_directory = main_window_->config().music_directory();
     if (start_directory.empty())
-        start_directory = std::filesystem::path(QDir::homePath().toStdU16String());
+        start_directory = path_from_qstring(QDir::homePath());
 
     QString filename =
         QFileDialog::getOpenFileName(this, "Select a Book File", to_qstring(start_directory), "Book Files (*.mrb)");
 
     if (!filename.isEmpty()) {
-        mrb_edit_->setText(filename);
-        last_directory = std::filesystem::path(filename.toStdU16String()).parent_path();
+        auto mrb_path = path_from_qstring(filename);
+        mrb_edit_->setText(to_qstring(mrb_path));
+        last_directory = mrb_path.parent_path();
         create_button_->setFocus();
     }
 }
@@ -124,8 +128,8 @@ void CreateBookDialog::on_create()
 {
     TRACE_FUNCTION;
 
-    std::filesystem::path mrb_path(mrb_edit_->text().toStdU16String());
-    if (!std::filesystem::exists(mrb_path)) {
+    auto mrb_path = path_from_qstring(mrb_edit_->text());
+    if (!file_exists(mrb_path)) {
         report_failure("File not found:\n" + mrb_edit_->text());
         return;
     }
@@ -140,15 +144,15 @@ void CreateBookDialog::on_create()
     // A book made only of PDFs needs no MuseScore. The path is checked here
     // rather than at startup, so a program on a drive that is offline right now
     // is not mistaken for an uninstalled one.
-    std::filesystem::path musescore = main_window_->config().musescore_path();
+    auto musescore = main_window_->config().musescore_path();
     bool converts = std::ranges::any_of(mrb.entries, &BookEntry::convert_to_pdf);
-    if (converts && (musescore.empty() || !std::filesystem::exists(musescore))) {
+    if (converts && (musescore.empty() || !file_exists(musescore))) {
         report_failure("MuseScore program not found. Set its path in File, Settings.");
         return;
     }
 
     bool overwrite = overwrite_checkbox_->isChecked();
-    BookConfirmFn confirm = [this, overwrite](const std::vector<std::filesystem::path>& existing_files) {
+    BookConfirmFn confirm = [this, overwrite](const std::vector<fs::path>& existing_files) {
         if (overwrite)
             return true;
 
@@ -195,7 +199,7 @@ void CreateBookDialog::on_create()
 
     set_busy(true);
     status_label_->setText("Building...");
-    std::vector<std::filesystem::path> saved_exports;
+    std::vector<fs::path> saved_exports;
     bool save_exports = save_exports_checkbox_->isChecked();
     bool built = build_book(mrb, musescore, save_exports, confirm, report, saved_exports, error);
     set_busy(false);
@@ -213,7 +217,7 @@ void CreateBookDialog::on_create()
     logger::info("Created book {}", path_to_utf8(mrb.book_path));
 
     // Open tabs of the replaced files are reloaded to show the new files.
-    for (const std::filesystem::path& path : saved_exports)
+    for (const fs::path& path : saved_exports)
         main_window_->reload_open_pdf(path);
     main_window_->reload_open_pdf(mrb.book_path);
 

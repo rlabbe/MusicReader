@@ -40,7 +40,15 @@ bool file_exists(const std::filesystem::path& path) noexcept;
 // spellings of one file compare equal with ==. Returns path unchanged when it
 // cannot be resolved.
 std::filesystem::path canonical_path(const std::filesystem::path& path);
-std::filesystem::path canonical_path(const std::string& path);
+
+
+// Converts UTF-8 text, such as a name read from a JSON or .mrb file, to a path.
+std::filesystem::path path_from_utf8(const std::string& text);
+
+
+// Converts a path to UTF-8 text with the platform's own separators. Use it for
+// every path that is logged, saved to a file or passed to mupdf.
+std::string path_to_utf8(const std::filesystem::path& path);
 
 
 // Removes leading and trailing spaces, tabs and carriage returns.

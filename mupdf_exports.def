@@ -26,6 +26,7 @@ EXPORTS
     fz_drop_context
     fz_drop_document
     fz_drop_font
+    fz_drop_outline
     fz_drop_page
     fz_drop_pixmap
     fz_encode_character
@@ -99,6 +100,7 @@ EXPORTS
     pdf_set_annot_quadding
     pdf_set_annot_rect
     pdf_specifics
+    pdf_to_name
     pdf_to_text_string
     pdf_trailer
     pdf_update_annot

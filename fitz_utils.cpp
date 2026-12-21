@@ -2,6 +2,7 @@
 #include <mutex>
 #include <format>
 #include <algorithm>
+#include "file_utils.h"
 #include "utils.h"
 
 #pragma warning(push, 1)
@@ -10,6 +11,8 @@
 
 #include "logger.h"
 #pragma warning(disable : 4611) // disable warning about _setjump not working with c++ destructors
+
+namespace fs = std::filesystem;
 
 // Global MuPDF locking setup
 static std::mutex mupdf_mutexes[FZ_LOCK_MAX];
@@ -79,7 +82,7 @@ void close_fitz(fz_context* ctx, fz_document* doc)
 }
 
 
-std::pair<fz_context*, fz_document*> open_fitz(const std::filesystem::path& filename)
+std::pair<fz_context*, fz_document*> open_fitz(const fs::path& filename)
 {
     fz_locks_context locks = get_locks_context();
     fz_context* ctx = fz_new_context(nullptr, &locks, FZ_STORE_DEFAULT);
@@ -98,14 +101,10 @@ std::pair<fz_context*, fz_document*> open_fitz(const std::filesystem::path& file
         return {nullptr, nullptr};
     }
     fz_document* doc = nullptr;
+    auto utf8_filename = path_to_utf8(filename);
     fz_try(ctx)
     {
-#ifdef _WIN32
-        std::string utf8_filename = wide_to_utf8(filename.wstring());
         doc = fz_open_document(ctx, utf8_filename.c_str());
-#else
-        doc = fz_open_document(ctx, filename.c_str());
-#endif
     }
     fz_catch(ctx)
     {
@@ -170,7 +169,7 @@ QImage::Format image_format(const PixmapData& data)
 }
 
 
-BookmarkResult add_bookmarks_to_pdf(const std::filesystem::path& pdf_filename, const std::vector<Bookmark>& bookmarks)
+BookmarkResult add_bookmarks_to_pdf(const fs::path& pdf_filename, const std::vector<Bookmark>& bookmarks)
 {
     fz_context* ctx = nullptr;
     fz_document* fz_doc = nullptr;
@@ -182,10 +181,9 @@ BookmarkResult add_bookmarks_to_pdf(const std::filesystem::path& pdf_filename, c
 
     fz_register_document_handlers(ctx);
 
+    auto utf8_filename = path_to_utf8(pdf_filename);
     fz_try(ctx)
     {
-        std::string utf8_filename = wide_to_utf8(pdf_filename.wstring());
-
         fz_doc = fz_open_document(ctx, utf8_filename.c_str());
         if (!fz_doc) {
             fz_drop_context(ctx);
@@ -319,7 +317,7 @@ BookmarkResult add_bookmarks_to_pdf(const std::filesystem::path& pdf_filename, c
     return BookmarkResult::Success;
 }
 
-TextResult add_text_to_pdf(const std::filesystem::path& pdf_filename,
+TextResult add_text_to_pdf(const fs::path& pdf_filename,
                            const std::string& text,
                            int page_num,
                            float x,
@@ -344,7 +342,7 @@ TextResult add_text_to_pdf(const std::filesystem::path& pdf_filename,
     fz_register_document_handlers(ctx);
 
     // Open document
-    std::string utf8_filename = wide_to_utf8(pdf_filename.wstring());
+    auto utf8_filename = path_to_utf8(pdf_filename);
     fz_try(ctx)
     {
         fz_doc = fz_open_document(ctx, utf8_filename.c_str());
@@ -523,8 +521,7 @@ std::string codepoint_to_utf8(int cp)
 }
 
 
-GlyphMetrics
-measure_glyph(const std::filesystem::path& font_file, const std::string& font_family, int codepoint, float font_size)
+GlyphMetrics measure_glyph(const fs::path& font_file, const std::string& font_family, int codepoint, float font_size)
 {
     GlyphMetrics m {0.0f, 0.0f, 0.0f, 0.0f};
 
@@ -533,9 +530,10 @@ measure_glyph(const std::filesystem::path& font_file, const std::string& font_fa
         return m;
 
     fz_font* font = nullptr;
+    auto utf8_font_file = path_to_utf8(font_file);
     fz_try(ctx)
     {
-        font = fz_new_font_from_file(ctx, font_family.c_str(), font_file.string().c_str(), 0, 1);
+        font = fz_new_font_from_file(ctx, font_family.c_str(), utf8_font_file.c_str(), 0, 1);
         int gid = fz_encode_character(ctx, font, codepoint);
         float advance = fz_advance_glyph(ctx, font, gid, 0);
         // Per-glyph ink box, not the whole font bbox. SMuFL fonts have a huge
@@ -559,7 +557,7 @@ measure_glyph(const std::filesystem::path& font_file, const std::string& font_fa
 }
 
 
-TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf_filename,
+TextResult add_freetext_with_custom_font(const fs::path& pdf_filename,
                                          const std::string& text,
                                          int page_num,
                                          float x,
@@ -568,7 +566,7 @@ TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf_filena
                                          float height,
                                          float font_size,
                                          const std::string& font_family,
-                                         const std::filesystem::path& font_file,
+                                         const fs::path& font_file,
                                          int r,
                                          int g,
                                          int b)
@@ -587,7 +585,8 @@ TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf_filena
     pdf_obj* res = nullptr;
     fz_buffer* buf = nullptr;
 
-    std::string utf8_filename = wide_to_utf8(pdf_filename.wstring());
+    auto utf8_filename = path_to_utf8(pdf_filename);
+    auto utf8_font_file = path_to_utf8(font_file);
 
     // Internal name for the font inside the Form XObject's resource dict.
     // Scope is only the appearance stream, so a fixed short name is fine.
@@ -606,7 +605,7 @@ TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf_filena
 
         page = pdf_load_page(ctx, pdf, page_num - 1);
 
-        fz_font_obj = fz_new_font_from_file(ctx, font_family.c_str(), font_file.string().c_str(), 0, 1);
+        fz_font_obj = fz_new_font_from_file(ctx, font_family.c_str(), utf8_font_file.c_str(), 0, 1);
 
         // Form XObject's own resource dict carries the embedded CID font so
         // viewers that don't consult page /Resources for annotation APs still resolve it.
@@ -757,3 +756,8 @@ QImage render_page(fz_context* ctx, fz_document* doc, int page_num, int dpi, std
     fz_drop_pixmap(ctx, data.data);
     return img;
 }
+
+
+#ifdef MUSICREADER_TESTS
+#include "tests/fitz_utils_test.cpp"
+#endif

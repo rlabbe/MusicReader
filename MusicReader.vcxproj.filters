@@ -54,11 +54,21 @@
     <ClCompile Include="page_renderer.cpp" />
     <ClCompile Include="pdf_viewer.cpp" />
     <ClCompile Include="performance_data.cpp" />
+    <ClCompile Include="qt_utils.cpp" />
     <ClCompile Include="tour_dialog.cpp" />
+    <ClCompile Include="tests\document_info_test.cpp">
+      <Filter>tests</Filter>
+    </ClCompile>
     <ClCompile Include="tests\file_utils_test.cpp">
       <Filter>tests</Filter>
     </ClCompile>
+    <ClCompile Include="tests\fitz_utils_test.cpp">
+      <Filter>tests</Filter>
+    </ClCompile>
     <ClCompile Include="tests\mrb_file_test.cpp">
+      <Filter>tests</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\qt_utils_test.cpp">
       <Filter>tests</Filter>
     </ClCompile>
   </ItemGroup>
@@ -111,6 +121,12 @@
     <ClInclude Include="wait_cursor.h" />
     <ClInclude Include="annotation_coords.h" />
     <ClInclude Include="tests\doctest.h">
+      <Filter>tests</Filter>
+    </ClInclude>
+    <ClInclude Include="tests\temp_directory.h">
+      <Filter>tests</Filter>
+    </ClInclude>
+    <ClInclude Include="tests\unicode_names.h">
       <Filter>tests</Filter>
     </ClInclude>
   </ItemGroup>
