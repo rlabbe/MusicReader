@@ -8,6 +8,9 @@
 #include <algorithm>
 #include <QString>
 
+using namespace std;
+namespace fs = std::filesystem;
+
 
 float next_standard_font_size(float current, bool larger)
 {
@@ -15,11 +18,11 @@ float next_standard_font_size(float current, bool larger)
     auto end = standard_font_sizes.end();
     if (larger) {
         // First entry strictly greater than current.
-        auto it = std::upper_bound(begin, end, current);
+        auto it = upper_bound(begin, end, current);
         return (it == end) ? *(end - 1) : *it;
     } else {
         // Largest entry strictly less than current.
-        auto it = std::lower_bound(begin, end, current);
+        auto it = lower_bound(begin, end, current);
         return (it == begin) ? *begin : *(it - 1);
     }
 }
@@ -28,10 +31,8 @@ float next_standard_font_size(float current, bool larger)
 #include <mupdf/fitz.h>
 #pragma warning(pop)
 
-namespace fs = std::filesystem;
 
-
-QString pdf_font_to_qt_font(const std::string& pdf_font)
+QString pdf_font_to_qt_font(const string& pdf_font)
 {
     if (pdf_font.starts_with("Courier") || pdf_font.starts_with("Cour"))
         return "Courier New";
@@ -48,7 +49,7 @@ QString pdf_font_to_qt_font(const std::string& pdf_font)
 }
 
 
-std::string pdf_font_to_mupdf_font(const std::string& pdf_font)
+string pdf_font_to_mupdf_font(const string& pdf_font)
 {
     if (pdf_font.starts_with("Courier"))
         return "Cour";
@@ -65,7 +66,7 @@ std::string pdf_font_to_mupdf_font(const std::string& pdf_font)
 }
 
 
-std::string qt_font_to_pdf_font(const QString& qt_font, bool bold, bool italic)
+string qt_font_to_pdf_font(const QString& qt_font, bool bold, bool italic)
 {
     if (qt_font == "Courier New") {
         if (bold && italic)
@@ -103,15 +104,14 @@ std::string qt_font_to_pdf_font(const QString& qt_font, bool bold, bool italic)
 // Search a single Fonts registry hive (HKLM = system, HKCU = per-user).
 // HKCU entries typically store an absolute path; HKLM stores a bare filename
 // to be resolved against the system Fonts directory.
-static std::optional<fs::path>
-lookup_font_in_hive(HKEY hive, const std::string& font_family, const fs::path& system_fonts_dir)
+static optional<fs::path> lookup_font_in_hive(HKEY hive, const string& font_family, const fs::path& system_fonts_dir)
 {
     HKEY hkey;
     LONG result = RegOpenKeyExW(hive, L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts", 0, KEY_READ, &hkey);
     if (result != ERROR_SUCCESS)
-        return std::nullopt;
+        return nullopt;
 
-    std::optional<fs::path> found_file;
+    optional<fs::path> found_file;
     DWORD index = 0;
     wchar_t value_name[512];
     BYTE value_data[1024];
@@ -155,14 +155,14 @@ lookup_font_in_hive(HKEY hive, const std::string& font_family, const fs::path& s
 }
 
 
-std::optional<fs::path> lookup_font_file(const std::string& font_family)
+optional<fs::path> lookup_font_file(const string& font_family)
 {
     TRACE_FUNCTION_MSG("Looking up font: {}", font_family);
 
     wchar_t fonts_path[MAX_PATH];
     if (FAILED(SHGetFolderPathW(nullptr, CSIDL_FONTS, nullptr, 0, fonts_path))) {
         logger::error("Failed to get Windows Fonts directory");
-        return std::nullopt;
+        return nullopt;
     }
 
     fs::path fonts_dir(fonts_path);
@@ -174,10 +174,10 @@ std::optional<fs::path> lookup_font_file(const std::string& font_family)
         return f;
 
     logger::warning("Font '{}' not found in Windows Registry", font_family);
-    return std::nullopt;
+    return nullopt;
 }
 
-std::string normalize_to_base14_font(const std::string& pdf_font_name)
+string normalize_to_base14_font(const string& pdf_font_name)
 {
     // Handle short MuPDF font names and map to proper Base-14 names
     if (pdf_font_name == "Helv" || pdf_font_name.starts_with("Helvetica"))
@@ -216,9 +216,9 @@ std::string normalize_to_base14_font(const std::string& pdf_font_name)
     return "Helvetica";
 }
 
-float text_width(const std::string& pdf_font_name, float font_size, const std::string& text)
+float text_width(const string& pdf_font_name, float font_size, const string& text)
 {
-    std::string base14_name = normalize_to_base14_font(pdf_font_name);
+    string base14_name = normalize_to_base14_font(pdf_font_name);
     fz_context* ctx = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
     if (!ctx) {
         logger::error("mupdf_measure_text_width: failed to create context");
@@ -259,9 +259,9 @@ float text_width(const std::string& pdf_font_name, float font_size, const std::s
     return width;
 }
 
-float text_height(const std::string& pdf_font_name, float font_size)
+float text_height(const string& pdf_font_name, float font_size)
 {
-    std::string base14_name = normalize_to_base14_font(pdf_font_name);
+    string base14_name = normalize_to_base14_font(pdf_font_name);
     fz_context* ctx = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
     if (!ctx) {
         logger::error("mupdf_measure_text_height: failed to create context");
@@ -298,9 +298,9 @@ float text_height(const std::string& pdf_font_name, float font_size)
     return height;
 }
 
-float font_ascent(const std::string& pdf_font_name, float font_size)
+float font_ascent(const string& pdf_font_name, float font_size)
 {
-    std::string base14_name = normalize_to_base14_font(pdf_font_name);
+    string base14_name = normalize_to_base14_font(pdf_font_name);
     fz_context* ctx = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
     if (!ctx) {
         logger::error("mupdf_font_ascent: failed to create context");
@@ -333,9 +333,9 @@ float font_ascent(const std::string& pdf_font_name, float font_size)
     return ascent;
 }
 
-float font_descent(const std::string& pdf_font_name, float font_size)
+float font_descent(const string& pdf_font_name, float font_size)
 {
-    std::string base14_name = normalize_to_base14_font(pdf_font_name);
+    string base14_name = normalize_to_base14_font(pdf_font_name);
     fz_context* ctx = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
     if (!ctx) {
         logger::error("mupdf_font_descent: failed to create context");

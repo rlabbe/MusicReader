@@ -13,6 +13,7 @@
 #include "temp_directory.h"
 #include "unicode_names.h"
 
+using namespace std;
 namespace fs = std::filesystem;
 
 
@@ -82,7 +83,7 @@ TEST_CASE("to_qstring and path_from_qstring keep names in every script")
     for (const auto& [script, name] : unicode_names) {
         INFO(script);
         auto expected = QString::fromUtf8(utf8_bytes(name));
-        auto path = fs::path(std::u8string(name));
+        auto path = fs::path(u8string(name));
 
         CHECK(to_qstring(path) == expected);
         CHECK(path_from_qstring(expected).u8string() == name);
@@ -99,9 +100,9 @@ TEST_CASE("Qt finds the file to_qstring names, in every script")
 
     for (const auto& [script, name] : unicode_names) {
         INFO(script);
-        auto sub = directory.path() / fs::path(std::u8string(name) + u8" dir");
+        auto sub = directory.path() / fs::path(u8string(name) + u8" dir");
         REQUIRE(fs::create_directory(sub));
-        auto file = sub / fs::path(std::u8string(name) + u8".pdf");
+        auto file = sub / fs::path(u8string(name) + u8".pdf");
         write_file(file);
 
         auto info = QFileInfo(to_qstring(file));
@@ -120,9 +121,9 @@ TEST_CASE("path_from_qstring names the file Qt lists, in every script")
 
     for (const auto& [script, name] : unicode_names) {
         INFO(script);
-        auto sub = directory.path() / fs::path(std::u8string(name) + u8" dir");
+        auto sub = directory.path() / fs::path(u8string(name) + u8" dir");
         REQUIRE(fs::create_directory(sub));
-        auto file = sub / fs::path(std::u8string(name) + u8".pdf");
+        auto file = sub / fs::path(u8string(name) + u8".pdf");
         write_file(file);
 
         auto listing = QDir(to_qstring(sub)).entryInfoList(QDir::Files);
@@ -132,6 +133,6 @@ TEST_CASE("path_from_qstring names the file Qt lists, in every script")
         auto path = path_from_qstring(listing[0].absoluteFilePath());
         CHECK(file_exists(path));
         CHECK(canonical_path(path) == canonical_path(file));
-        CHECK(path.filename().u8string() == std::u8string(name) + u8".pdf");
+        CHECK(path.filename().u8string() == u8string(name) + u8".pdf");
     }
 }

@@ -6,34 +6,36 @@
 
 #pragma comment(lib, "winhttp.lib")
 
+using namespace std;
+
 using json = nlohmann::json;
 
 // Static helper functions
-static std::wstring string_to_wstring(const std::string& str)
+static wstring string_to_wstring(const string& str)
 {
     if (str.empty())
         return L"";
     int size = MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, nullptr, 0);
     if (size <= 0)
         return L"";
-    std::wstring wstr(size - 1, 0);
+    wstring wstr(size - 1, 0);
     MultiByteToWideChar(CP_UTF8, 0, str.c_str(), -1, &wstr[0], size);
     return wstr;
 }
 
 
-static std::string wstring_to_string(const std::wstring& wstr)
+static string wstring_to_string(const wstring& wstr)
 {
     int size = WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, nullptr, 0, nullptr, nullptr);
-    std::string str(size, 0);
+    string str(size, 0);
     WideCharToMultiByte(CP_UTF8, 0, wstr.c_str(), -1, &str[0], size, nullptr, nullptr);
     return str;
 }
 
 
-static std::string url_encode(const std::string& str)
+static string url_encode(const string& str)
 {
-    std::string encoded;
+    string encoded;
     for (unsigned char c : str) {
         if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
             encoded += c;
@@ -49,16 +51,16 @@ static std::string url_encode(const std::string& str)
 }
 
 
-static json make_request(HINTERNET hConnect, const std::map<std::string, std::string>& params)
+static json make_request(HINTERNET hConnect, const map<string, string>& params)
 {
-    std::string query_string;
+    string query_string;
     for (const auto& [key, value] : params) {
         if (!query_string.empty())
             query_string += "&";
         query_string += key + "=" + url_encode(value);
     }
 
-    std::wstring path = L"/api.php?" + string_to_wstring(query_string);
+    wstring path = L"/api.php?" + string_to_wstring(query_string);
 
     logger::debug("Path: {}", wstring_to_string(path));
 
@@ -68,7 +70,7 @@ static json make_request(HINTERNET hConnect, const std::map<std::string, std::st
     if (!hRequest) {
         DWORD error = GetLastError();
         logger::error("Failed to open request, error: {}", error);
-        throw std::runtime_error("Failed to open request, error: " + std::to_string(error));
+        throw runtime_error("Failed to open request, error: " + to_string(error));
     }
 
     // Enable automatic redirect following
@@ -85,7 +87,7 @@ static json make_request(HINTERNET hConnect, const std::map<std::string, std::st
         DWORD error = GetLastError();
         WinHttpCloseHandle(hRequest);
         logger::error("Failed to send request, error: {}", error);
-        throw std::runtime_error("Failed to send request, error: " + std::to_string(error));
+        throw runtime_error("Failed to send request, error: " + to_string(error));
     }
 
     result = WinHttpReceiveResponse(hRequest, nullptr);
@@ -93,7 +95,7 @@ static json make_request(HINTERNET hConnect, const std::map<std::string, std::st
         DWORD error = GetLastError();
         WinHttpCloseHandle(hRequest);
         logger::error("Failed to receive response, error: {}", error);
-        throw std::runtime_error("Failed to receive response, error: " + std::to_string(error));
+        throw runtime_error("Failed to receive response, error: " + to_string(error));
     }
 
     // Check HTTP status
@@ -104,7 +106,7 @@ static json make_request(HINTERNET hConnect, const std::map<std::string, std::st
 
     logger::debug("HTTP Status: {}", status_code);
 
-    std::string response_data;
+    string response_data;
     DWORD bytes_available = 0;
     DWORD bytes_read = 0;
     char buffer[8192];
@@ -115,7 +117,7 @@ static json make_request(HINTERNET hConnect, const std::map<std::string, std::st
         }
 
         if (bytes_available > 0) {
-            DWORD to_read = (std::min)(bytes_available, (DWORD)sizeof(buffer));
+            DWORD to_read = (min)(bytes_available, (DWORD)sizeof(buffer));
             if (WinHttpReadData(hRequest, buffer, to_read, &bytes_read))
                 response_data.append(buffer, bytes_read);
         }
@@ -129,7 +131,7 @@ static json make_request(HINTERNET hConnect, const std::map<std::string, std::st
 
     if (response_data.empty()) {
         logger::error("Empty response from server");
-        throw std::runtime_error("Empty response from server");
+        throw runtime_error("Empty response from server");
     }
 
     return json::parse(response_data);
@@ -142,14 +144,14 @@ IMSLPClient::IMSLPClient()
 
     if (!hSession) {
         logger::error("Failed to open WinHTTP session");
-        throw std::runtime_error("Failed to open WinHTTP session");
+        throw runtime_error("Failed to open WinHTTP session");
     }
 
     hConnect = WinHttpConnect(hSession, L"imslp.org", INTERNET_DEFAULT_HTTPS_PORT, 0);
     if (!hConnect) {
         WinHttpCloseHandle(hSession);
         logger::error("Failed to connect to IMSLP");
-        throw std::runtime_error("Failed to connect to IMSLP");
+        throw runtime_error("Failed to connect to IMSLP");
     }
 
     logger::debug("IMSLP client initialized successfully");
@@ -163,20 +165,20 @@ IMSLPClient::~IMSLPClient()
         WinHttpCloseHandle(hSession);
 }
 
-std::vector<std::string> IMSLPClient::search_works(const std::string& search_term, int namespace_id)
+vector<string> IMSLPClient::search_works(const string& search_term, int namespace_id)
 {
     logger::debug("Searching for: {}", search_term);
 
-    std::map<std::string, std::string> params = {
-        {     "action",                      "query"},
-        {     "format",                       "json"},
-        {       "list",                     "search"},
-        {   "srsearch",                  search_term},
-        {"srnamespace", std::to_string(namespace_id)}
+    map<string, string> params = {
+        {     "action",                 "query"},
+        {     "format",                  "json"},
+        {       "list",                "search"},
+        {   "srsearch",             search_term},
+        {"srnamespace", to_string(namespace_id)}
     };
 
     json response = make_request(hConnect, params);
-    std::vector<std::string> results;
+    vector<string> results;
 
     if (response.contains("query") && response["query"].contains("search")) {
         for (const auto& item : response["query"]["search"])
@@ -187,10 +189,9 @@ std::vector<std::string> IMSLPClient::search_works(const std::string& search_ter
     return results;
 }
 
-std::vector<FileInfo> IMSLPClient::get_page_files(const std::string& page_title,
-                                                  const std::vector<std::string>& extensions)
+vector<FileInfo> IMSLPClient::get_page_files(const string& page_title, const vector<string>& extensions)
 {
-    std::map<std::string, std::string> params = {
+    map<string, string> params = {
         {"action",    "query"},
         {"format",     "json"},
         {"titles", page_title},
@@ -198,7 +199,7 @@ std::vector<FileInfo> IMSLPClient::get_page_files(const std::string& page_title,
     };
 
     json response = make_request(hConnect, params);
-    std::vector<FileInfo> files;
+    vector<FileInfo> files;
 
     if (!response.contains("query") || !response["query"].contains("pages"))
         return files;
@@ -208,7 +209,7 @@ std::vector<FileInfo> IMSLPClient::get_page_files(const std::string& page_title,
             continue;
 
         for (const auto& image : page_data["images"]) {
-            std::string title = image["title"];
+            string title = image["title"];
 
             bool has_extension = false;
             for (const auto& ext : extensions) {
@@ -229,15 +230,15 @@ std::vector<FileInfo> IMSLPClient::get_page_files(const std::string& page_title,
     return files;
 }
 
-FileInfo IMSLPClient::get_file_info(const std::string& file_title, int thumb_width)
+FileInfo IMSLPClient::get_file_info(const string& file_title, int thumb_width)
 {
-    std::map<std::string, std::string> params = {
-        {    "action",                     "query"},
-        {    "format",                      "json"},
-        {    "titles",                  file_title},
-        {      "prop",                 "imageinfo"},
-        {    "iiprop",   "url|size|mime|thumbmime"},
-        {"iiurlwidth", std::to_string(thumb_width)}
+    map<string, string> params = {
+        {    "action",                   "query"},
+        {    "format",                    "json"},
+        {    "titles",                file_title},
+        {      "prop",               "imageinfo"},
+        {    "iiprop", "url|size|mime|thumbmime"},
+        {"iiurlwidth",    to_string(thumb_width)}
     };
 
     json response = make_request(hConnect, params);
@@ -262,11 +263,11 @@ FileInfo IMSLPClient::get_file_info(const std::string& file_title, int thumb_wid
 }
 
 
-std::vector<FileInfo> IMSLPClient::get_work_pdfs(const std::string& search_term)
+vector<FileInfo> IMSLPClient::get_work_pdfs(const string& search_term)
 {
     logger::debug("Getting PDFs for search term: {}", search_term);
     auto works = search_works(search_term);
-    std::vector<FileInfo> all_pdfs;
+    vector<FileInfo> all_pdfs;
     for (const auto& work_title : works) {
         auto pdfs = get_page_files(work_title);
         all_pdfs.insert(all_pdfs.end(), pdfs.begin(), pdfs.end());
@@ -276,37 +277,37 @@ std::vector<FileInfo> IMSLPClient::get_work_pdfs(const std::string& search_term)
 }
 
 
-std::vector<uint8_t> IMSLPClient::get_thumbnail_data(const std::string& thumb_url)
+vector<uint8_t> IMSLPClient::get_thumbnail_data(const string& thumb_url)
 {
     logger::debug("Downloading thumbnail: {}", thumb_url);
 
     // Parse URL to extract host and path
-    std::string url = thumb_url;
+    string url = thumb_url;
     if (url.starts_with("//"))
         url = "https:" + url; // Add protocol for protocol-relative URLs
 
     // Simple URL parsing - extract host and path
     size_t protocol_pos = url.find("://");
-    if (protocol_pos == std::string::npos) {
+    if (protocol_pos == string::npos) {
         logger::error("Invalid URL format: {}", thumb_url);
         return {};
     }
 
     size_t host_start = protocol_pos + 3;
     size_t path_start = url.find('/', host_start);
-    if (path_start == std::string::npos) {
+    if (path_start == string::npos) {
         logger::error("No path found in URL: {}", thumb_url);
         return {};
     }
 
-    std::string host = url.substr(host_start, path_start - host_start);
-    std::string path = url.substr(path_start);
+    string host = url.substr(host_start, path_start - host_start);
+    string path = url.substr(path_start);
 
     logger::debug("Host: {}, Path: {}", host, path);
 
     // Connect to host
-    std::wstring whost = string_to_wstring(host);
-    std::wstring wpath = string_to_wstring(path);
+    wstring whost = string_to_wstring(host);
+    wstring wpath = string_to_wstring(path);
 
     HINTERNET hImageConnect = WinHttpConnect(hSession, whost.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0);
     if (!hImageConnect) {
@@ -364,7 +365,7 @@ std::vector<uint8_t> IMSLPClient::get_thumbnail_data(const std::string& thumb_ur
     }
 
     // Read image data
-    std::vector<uint8_t> image_data;
+    vector<uint8_t> image_data;
     DWORD bytes_available = 0;
     DWORD bytes_read = 0;
     char buffer[8192];
@@ -375,7 +376,7 @@ std::vector<uint8_t> IMSLPClient::get_thumbnail_data(const std::string& thumb_ur
         }
 
         if (bytes_available > 0) {
-            DWORD to_read = (std::min)(bytes_available, (DWORD)sizeof(buffer));
+            DWORD to_read = (min)(bytes_available, (DWORD)sizeof(buffer));
             if (WinHttpReadData(hRequest, buffer, to_read, &bytes_read)) {
                 image_data.insert(image_data.end(), buffer, buffer + bytes_read);
             }

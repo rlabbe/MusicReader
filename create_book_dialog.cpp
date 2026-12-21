@@ -11,6 +11,7 @@
 #include "qt_utils.h"
 #include "utils.h"
 
+using namespace std;
 namespace fs = std::filesystem;
 
 CreateBookDialog::CreateBookDialog(MusicReader* parent)
@@ -135,7 +136,7 @@ void CreateBookDialog::on_create()
     }
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     if (!read_mrb(mrb_path, mrb, error)) {
         report_failure(QString::fromStdString(error));
         return;
@@ -145,24 +146,24 @@ void CreateBookDialog::on_create()
     // rather than at startup, so a program on a drive that is offline right now
     // is not mistaken for an uninstalled one.
     auto musescore = main_window_->config().musescore_path();
-    bool converts = std::ranges::any_of(mrb.entries, &BookEntry::convert_to_pdf);
+    bool converts = ranges::any_of(mrb.entries, &BookEntry::convert_to_pdf);
     if (converts && (musescore.empty() || !file_exists(musescore))) {
         report_failure("MuseScore program not found. Set its path in File, Settings.");
         return;
     }
 
     bool overwrite = overwrite_checkbox_->isChecked();
-    BookConfirmFn confirm = [this, overwrite](const std::vector<fs::path>& existing_files) {
+    BookConfirmFn confirm = [this, overwrite](const vector<fs::path>& existing_files) {
         if (overwrite)
             return true;
 
         size_t maximum_shown = 12;
 
-        std::string text = "These files already exist and will be replaced:\n\n";
+        string text = "These files already exist and will be replaced:\n\n";
         size_t shown = 0;
         for (const auto& path : existing_files) {
             if (shown == maximum_shown) {
-                text += "... and " + std::to_string(existing_files.size() - shown) + " more\n";
+                text += "... and " + to_string(existing_files.size() - shown) + " more\n";
                 break;
             }
             text += path_to_utf8(path) + "\n";
@@ -179,11 +180,11 @@ void CreateBookDialog::on_create()
 
     // Created on the first progress report, so it cannot appear over the
     // overwrite confirmation.
-    std::unique_ptr<QProgressDialog> progress;
+    unique_ptr<QProgressDialog> progress;
 
-    BookProgressFn report = [this, &progress](int current, int total, const std::string& status) {
+    BookProgressFn report = [this, &progress](int current, int total, const string& status) {
         if (!progress) {
-            progress = std::make_unique<QProgressDialog>("Building the book...", QString(), 0, total, this);
+            progress = make_unique<QProgressDialog>("Building the book...", QString(), 0, total, this);
             progress->setWindowTitle("Create Book");
             progress->setWindowModality(Qt::WindowModal);
             progress->setMinimumDuration(0);
@@ -199,7 +200,7 @@ void CreateBookDialog::on_create()
 
     set_busy(true);
     status_label_->setText("Building...");
-    std::vector<fs::path> saved_exports;
+    vector<fs::path> saved_exports;
     bool save_exports = save_exports_checkbox_->isChecked();
     bool built = build_book(mrb, musescore, save_exports, confirm, report, saved_exports, error);
     set_busy(false);

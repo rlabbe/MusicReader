@@ -1,6 +1,8 @@
 #include "file_viewer.h"
 
-FileViewer::FileViewer(const std::string& filename, QWidget* parent, const QString& initial_search)
+using namespace std;
+
+FileViewer::FileViewer(const string& filename, QWidget* parent, const QString& initial_search)
     : QMainWindow(parent)
     , filename_(filename)
     , search_text_(initial_search)

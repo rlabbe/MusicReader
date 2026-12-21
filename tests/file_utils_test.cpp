@@ -11,6 +11,7 @@
 #include "temp_directory.h"
 #include "unicode_names.h"
 
+using namespace std;
 namespace fs = std::filesystem;
 
 
@@ -165,7 +166,7 @@ TEST_CASE("path_from_utf8 and path_to_utf8 return empty for empty input")
 
 TEST_CASE("path_to_utf8 writes the platform's own separator")
 {
-    auto separator = std::string(1, static_cast<char>(fs::path::preferred_separator));
+    auto separator = string(1, static_cast<char>(fs::path::preferred_separator));
 
     CHECK(path_to_utf8(fs::path("music") / "one.pdf") == "music" + separator + "one.pdf");
 }
@@ -173,7 +174,7 @@ TEST_CASE("path_to_utf8 writes the platform's own separator")
 
 TEST_CASE("path_to_utf8 reverses path_from_utf8 for non-ASCII names")
 {
-    auto name = std::string("\xC3\x89lan \xE9\x9F\xB3 \xF0\x9D\x84\x9E.pdf");
+    auto name = string("\xC3\x89lan \xE9\x9F\xB3 \xF0\x9D\x84\x9E.pdf");
 
     CHECK(path_to_utf8(path_from_utf8(name)) == name);
 }
@@ -315,16 +316,16 @@ TEST_CASE("path_from_utf8 names the file the UTF-8 text spells, in every script"
     int index = 0;
     for (const auto& [script, name] : unicode_names) {
         INFO(script);
-        auto sub = directory.path() / std::to_string(index++);
+        auto sub = directory.path() / to_string(index++);
         REQUIRE(fs::create_directory(sub));
 
         write_file(sub / path_from_utf8(utf8_bytes(name) + ".pdf"));
 
-        auto entries = std::vector<fs::path>();
+        auto entries = vector<fs::path>();
         for (const auto& entry : fs::directory_iterator(sub))
             entries.push_back(entry.path().filename());
         REQUIRE(entries.size() == 1u);
-        CHECK(entries[0].u8string() == std::u8string(name) + u8".pdf");
+        CHECK(entries[0].u8string() == u8string(name) + u8".pdf");
     }
 }
 
@@ -337,9 +338,9 @@ TEST_CASE("path_to_utf8 gives the UTF-8 of the name the file system reports, in 
     int index = 0;
     for (const auto& [script, name] : unicode_names) {
         INFO(script);
-        auto sub = directory.path() / std::to_string(index++);
+        auto sub = directory.path() / to_string(index++);
         REQUIRE(fs::create_directory(sub));
-        write_file(sub / fs::path(std::u8string(name) + u8".pdf"));
+        write_file(sub / fs::path(u8string(name) + u8".pdf"));
 
         for (const auto& entry : fs::directory_iterator(sub))
             CHECK(path_to_utf8(entry.path().filename()) == utf8_bytes(name) + ".pdf");
@@ -354,14 +355,14 @@ TEST_CASE("file_exists finds files and directories with names in every script")
 
     for (const auto& [script, name] : unicode_names) {
         INFO(script);
-        auto sub = directory.path() / fs::path(std::u8string(name) + u8" dir");
+        auto sub = directory.path() / fs::path(u8string(name) + u8" dir");
         REQUIRE(fs::create_directory(sub));
-        auto file = sub / fs::path(std::u8string(name) + u8".pdf");
+        auto file = sub / fs::path(u8string(name) + u8".pdf");
         write_file(file);
 
         CHECK(file_exists(sub));
         CHECK(file_exists(file));
-        CHECK_FALSE(file_exists(sub / fs::path(std::u8string(name) + u8".mscz")));
+        CHECK_FALSE(file_exists(sub / fs::path(u8string(name) + u8".mscz")));
     }
 }
 
@@ -373,21 +374,21 @@ TEST_CASE("canonical_path keeps names in every script, in the file and its direc
 
     for (const auto& [script, name] : unicode_names) {
         INFO(script);
-        auto sub = directory.path() / fs::path(std::u8string(name) + u8" dir");
+        auto sub = directory.path() / fs::path(u8string(name) + u8" dir");
         REQUIRE(fs::create_directory(sub));
-        auto file = sub / fs::path(std::u8string(name) + u8".pdf");
+        auto file = sub / fs::path(u8string(name) + u8".pdf");
         write_file(file);
         auto expected = fs::canonical(file);
 
         auto result = canonical_path(file);
         CHECK(result.native() == expected.native());
-        CHECK(result.filename().u8string() == std::u8string(name) + u8".pdf");
-        CHECK(result.parent_path().filename().u8string() == std::u8string(name) + u8" dir");
+        CHECK(result.filename().u8string() == u8string(name) + u8".pdf");
+        CHECK(result.parent_path().filename().u8string() == u8string(name) + u8" dir");
 
         CHECK(canonical_path(sub / "." / file.filename()).native() == expected.native());
         CHECK(canonical_path(sub / "missing" / ".." / file.filename()).native() == expected.native());
 
-        auto missing = sub / fs::path(std::u8string(name) + u8".mscz");
+        auto missing = sub / fs::path(u8string(name) + u8".mscz");
         CHECK(canonical_path(missing).native() == (fs::canonical(sub) / missing.filename()).native());
     }
 }
@@ -398,8 +399,8 @@ TEST_CASE("canonical_path keeps names in every script, in the file and its direc
 // form they are given, so the name reaches the file system as written.
 TEST_CASE("path_from_utf8 and path_to_utf8 keep the Unicode normalization form")
 {
-    auto composed = std::string("\xC3\x89tude");    // U+00C9
-    auto decomposed = std::string("E\xCC\x81tude"); // U+0045 U+0301
+    auto composed = string("\xC3\x89tude");    // U+00C9
+    auto decomposed = string("E\xCC\x81tude"); // U+0045 U+0301
 
     CHECK(path_from_utf8(composed).u16string() == u"\u00c9tude");
     CHECK(path_from_utf8(decomposed).u16string() == u"E\u0301tude");

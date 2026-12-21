@@ -5,6 +5,7 @@
 #include "utils.h"
 #include <fstream>
 
+using namespace std;
 namespace fs = std::filesystem;
 
 
@@ -22,7 +23,7 @@ nlohmann::json read_info_file(const fs::path& pdf_path)
     if (!file_exists(path))
         return nlohmann::json::object();
 
-    std::ifstream file(path);
+    ifstream file(path);
     if (!file.is_open()) {
         logger::error("Failed to open info file: {}", path_to_utf8(path));
         return nlohmann::json::object();
@@ -33,7 +34,7 @@ nlohmann::json read_info_file(const fs::path& pdf_path)
         file >> j;
         if (j.is_object())
             return j;
-    } catch (const std::exception& e) {
+    } catch (const exception& e) {
         logger::error("Failed to parse info file {}: {}", path_to_utf8(path), e.what());
     }
     return nlohmann::json::object();
@@ -57,7 +58,7 @@ bool write_info_file(const fs::path& pdf_path, nlohmann::json& j)
 
     j["version"] = info_file_version;
 
-    std::ofstream file(path);
+    ofstream file(path);
     if (!file.is_open()) {
         logger::error("Failed to write info file: {}", path_to_utf8(path));
         return false;
@@ -111,8 +112,8 @@ PerformanceData document_info::read_performance(const fs::path& pdf_path)
         }
 
         if (auto metro = section->find("metronome"); metro != section->end() && metro->is_string())
-            performance.set_metronome_state(metro->get<std::string>());
-    } catch (const std::exception& e) {
+            performance.set_metronome_state(metro->get<string>());
+    } catch (const exception& e) {
         logger::error("Malformed performance section in {}: {}", path_to_utf8(path_for(pdf_path)), e.what());
     }
 
@@ -170,7 +171,7 @@ bool document_info::write_performance(const fs::path& pdf_path, const Performanc
 }
 
 
-std::vector<Bookmark> document_info::read_bookmarks(const fs::path& pdf_path)
+vector<Bookmark> document_info::read_bookmarks(const fs::path& pdf_path)
 {
     nlohmann::json j = read_info_file(pdf_path);
     auto section = j.find("bookmarks");
@@ -180,7 +181,7 @@ std::vector<Bookmark> document_info::read_bookmarks(const fs::path& pdf_path)
 }
 
 
-bool document_info::write_bookmarks(const fs::path& pdf_path, const std::vector<Bookmark>& bookmarks)
+bool document_info::write_bookmarks(const fs::path& pdf_path, const vector<Bookmark>& bookmarks)
 {
     nlohmann::json j = read_info_file(pdf_path);
 
@@ -191,7 +192,7 @@ bool document_info::write_bookmarks(const fs::path& pdf_path, const std::vector<
 
     try {
         j["bookmarks"] = to_json(bookmarks);
-    } catch (const std::exception& e) {
+    } catch (const exception& e) {
         logger::error("Failed to serialize bookmarks for {}: {}", path_to_utf8(path_for(pdf_path)), e.what());
         return false;
     }

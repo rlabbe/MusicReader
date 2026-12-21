@@ -25,6 +25,7 @@
 #pragma warning(pop)
 #endif
 
+using namespace std;
 namespace fs = std::filesystem;
 
 
@@ -43,17 +44,17 @@ void test_annotation_coordinates()
 
     // Create blank PDF if it doesn't exist
     if (!file_exists(test_pdf)) {
-        std::cout << "Creating blank test PDF: " << path_to_utf8(test_pdf) << std::endl;
+        cout << "Creating blank test PDF: " << path_to_utf8(test_pdf) << endl;
 
         fz_context* ctx = fz_new_context(nullptr, nullptr, FZ_STORE_UNLIMITED);
         if (!ctx) {
-            std::cerr << "Failed to create context for test PDF" << std::endl;
+            cerr << "Failed to create context for test PDF" << endl;
             return;
         }
 
         pdf_document* pdf = pdf_create_document(ctx);
         if (!pdf) {
-            std::cerr << "Failed to create PDF document" << std::endl;
+            cerr << "Failed to create PDF document" << endl;
             fz_drop_context(ctx);
             return;
         }
@@ -69,53 +70,53 @@ void test_annotation_coordinates()
         pdf_drop_document(ctx, pdf);
         fz_drop_context(ctx);
 
-        std::cout << "Created blank test PDF successfully" << std::endl;
+        cout << "Created blank test PDF successfully" << endl;
     }
 
-    std::cout << "=== ANNOTATION COORDINATE TEST START ===" << std::endl;
-    std::cout << "NOTE: Incremental saves may fail on freshly created PDFs." << std::endl;
-    std::cout << "If tests fail, try running again (PDF will already exist for incremental save)." << std::endl;
+    cout << "=== ANNOTATION COORDINATE TEST START ===" << endl;
+    cout << "NOTE: Incremental saves may fail on freshly created PDFs." << endl;
+    cout << "If tests fail, try running again (PDF will already exist for incremental save)." << endl;
 
     // Test 1: Top left corner (should appear near top left)
     // PDF coordinate system: (0,0) = bottom left, so top left of US Letter (612x792) is (0, 792)
     TextResult r1 = add_text_to_pdf(test_pdf, "TOP LEFT", 1, 50.0f, 742.0f, 14.0f, "Consolas", 255, 0, 0);
-    std::cout << "Test 1 (top left): x=50, y=742 (50pt from top) - Result: " << static_cast<int>(r1);
+    cout << "Test 1 (top left): x=50, y=742 (50pt from top) - Result: " << static_cast<int>(r1);
     if (r1 != TextResult::Success)
-        std::cout << " (FAILED - check if incremental save issue)";
-    std::cout << std::endl;
+        cout << " (FAILED - check if incremental save issue)";
+    cout << endl;
 
     // Test 2: Middle of page
     TextResult r2 = add_text_to_pdf(test_pdf, "MIDDLE", 1, 306.0f, 396.0f, 14.0f, "Consolas", 0, 255, 0);
-    std::cout << "Test 2 (middle): x=306, y=396 (center) - Result: " << static_cast<int>(r2) << std::endl;
+    cout << "Test 2 (middle): x=306, y=396 (center) - Result: " << static_cast<int>(r2) << endl;
 
     // Test 3: Bottom left corner (should appear near bottom left)
     TextResult r3 = add_text_to_pdf(test_pdf, "BOTTOM LEFT", 1, 50.0f, 50.0f, 14.0f, "Consolas", 0, 0, 255);
-    std::cout << "Test 3 (bottom left): x=50, y=50 (50pt from bottom) - Result: " << static_cast<int>(r3) << std::endl;
+    cout << "Test 3 (bottom left): x=50, y=50 (50pt from bottom) - Result: " << static_cast<int>(r3) << endl;
 
     // Test 4: Large font to verify size handling
     TextResult r4 = add_text_to_pdf(test_pdf, "BIG TEXT", 1, 200.0f, 600.0f, 24.0f, "Consolas", 255, 0, 255);
-    std::cout << "Test 4 (large font): x=200, y=600, font=24pt - Result: " << static_cast<int>(r4) << std::endl;
+    cout << "Test 4 (large font): x=200, y=600, font=24pt - Result: " << static_cast<int>(r4) << endl;
 
-    std::cout << "=== ANNOTATION COORDINATE TEST END ===" << std::endl;
-    std::cout << "Open test_annotations.pdf to verify text appears at expected positions" << std::endl;
+    cout << "=== ANNOTATION COORDINATE TEST END ===" << endl;
+    cout << "Open test_annotations.pdf to verify text appears at expected positions" << endl;
 }
 
 
 void test_create_blank_pdf()
 {
     fs::path test_pdf = "D:/dev/MusicReader/test_from_bmp.pdf";
-    std::cout << "=== STEP 1: CREATE BLANK PDF ===" << std::endl;
+    cout << "=== STEP 1: CREATE BLANK PDF ===" << endl;
 
     fz_context* ctx = fz_new_context(nullptr, nullptr, FZ_STORE_UNLIMITED);
     if (!ctx) {
-        std::cerr << "Failed to create MuPDF context" << std::endl;
+        cerr << "Failed to create MuPDF context" << endl;
         return;
     }
 
     fz_try(ctx)
     {
         pdf_document* pdf = pdf_create_document(ctx);
-        std::cout << "Created PDF document" << std::endl;
+        cout << "Created PDF document" << endl;
 
         // Create a blank US Letter page (612x792 points)
         fz_rect mediabox = fz_make_rect(0, 0, 612, 792);
@@ -123,31 +124,31 @@ void test_create_blank_pdf()
 
         // Insert the page into the document at position 0
         pdf_insert_page(ctx, pdf, 0, page_obj);
-        std::cout << "Added blank page" << std::endl;
+        cout << "Added blank page" << endl;
 
         // Save the PDF
         pdf_write_options opts = pdf_default_write_options;
         opts.do_incremental = 0;
         pdf_save_document(ctx, pdf, path_to_utf8(test_pdf).c_str(), &opts);
-        std::cout << "Saved blank PDF to: " << path_to_utf8(test_pdf) << std::endl;
+        cout << "Saved blank PDF to: " << path_to_utf8(test_pdf) << endl;
 
         pdf_drop_document(ctx, pdf);
     }
     fz_catch(ctx)
     {
-        std::cerr << "Error: " << fz_caught_message(ctx) << std::endl;
+        cerr << "Error: " << fz_caught_message(ctx) << endl;
     }
 
     fz_drop_context(ctx);
 
-    std::cout << "=== VERIFY test_blank.pdf opens correctly, then move to step 2 ===" << std::endl;
+    cout << "=== VERIFY test_blank.pdf opens correctly, then move to step 2 ===" << endl;
 }
 
 void test_bmp_to_pdf_annotation()
 {
     fs::path pdf_path = "D:/dev/MusicReader/test_from_bmp.pdf";
 
-    std::cout << "=== CREATING BLANK PDF ===" << std::endl;
+    cout << "=== CREATING BLANK PDF ===" << endl;
 
     // Parametrize size for easy switching between test mode and normal mode
     const int page_width = 800;
@@ -155,7 +156,7 @@ void test_bmp_to_pdf_annotation()
 
     fz_context* ctx = fz_new_context(nullptr, nullptr, FZ_STORE_UNLIMITED);
     if (!ctx) {
-        std::cerr << "Failed to create context" << std::endl;
+        cerr << "Failed to create context" << endl;
         return;
     }
 
@@ -200,39 +201,39 @@ void test_bmp_to_pdf_annotation()
         pdf_save_document(ctx, pdf, path_to_utf8(pdf_path).c_str(), &opts);
         pdf_drop_document(ctx, pdf);
 
-        std::cout << "Saved blank PDF to " << path_to_utf8(pdf_path) << std::endl;
+        cout << "Saved blank PDF to " << path_to_utf8(pdf_path) << endl;
     }
     fz_catch(ctx)
     {
-        std::cerr << "Error: " << fz_caught_message(ctx) << std::endl;
+        cerr << "Error: " << fz_caught_message(ctx) << endl;
     }
 
     fz_drop_context(ctx);
 
-    std::cout << "\n=== DONE ===" << std::endl;
+    cout << "\n=== DONE ===" << endl;
 }
 
 void test_add_one_annotation()
 {
     fs::path test_pdf = "D:/dev/MusicReader/test_corners.pdf";
-    std::cout << "=== STEP 2: CREATE PDF WITH CORNER ANNOTATIONS ===" << std::endl;
+    cout << "=== STEP 2: CREATE PDF WITH CORNER ANNOTATIONS ===" << endl;
 
     fz_context* ctx = fz_new_context(nullptr, nullptr, FZ_STORE_UNLIMITED);
     if (!ctx) {
-        std::cerr << "Failed to create MuPDF context" << std::endl;
+        cerr << "Failed to create MuPDF context" << endl;
         return;
     }
 
     fz_try(ctx)
     {
         pdf_document* pdf = pdf_create_document(ctx);
-        std::cout << "Created PDF document" << std::endl;
+        cout << "Created PDF document" << endl;
 
         // Create a blank US Letter page (612x792 points)
         fz_rect mediabox = fz_make_rect(0, 0, 612, 792);
         pdf_obj* page_obj = pdf_add_page(ctx, pdf, mediabox, 0, nullptr, nullptr);
         pdf_insert_page(ctx, pdf, 0, page_obj);
-        std::cout << "Added blank page (612x792 points)" << std::endl;
+        cout << "Added blank page (612x792 points)" << endl;
 
         // Get or create Annots array
         pdf_obj* annots = pdf_dict_get(ctx, page_obj, PDF_NAME(Annots));
@@ -262,7 +263,7 @@ void test_add_one_annotation()
 
             pdf_array_push(ctx, annots, annot);
             pdf_drop_obj(ctx, annot);
-            std::cout << "Added TOP LEFT (red) at (50, 742)" << std::endl;
+            cout << "Added TOP LEFT (red) at (50, 742)" << endl;
         }
 
         // Annotation 2: TOP RIGHT corner (GREEN)
@@ -286,7 +287,7 @@ void test_add_one_annotation()
 
             pdf_array_push(ctx, annots, annot);
             pdf_drop_obj(ctx, annot);
-            std::cout << "Added TOP RIGHT (green) at (462, 742)" << std::endl;
+            cout << "Added TOP RIGHT (green) at (462, 742)" << endl;
         }
 
         // Annotation 3: BOTTOM LEFT corner (BLUE)
@@ -310,7 +311,7 @@ void test_add_one_annotation()
 
             pdf_array_push(ctx, annots, annot);
             pdf_drop_obj(ctx, annot);
-            std::cout << "Added BOTTOM LEFT (blue) at (50, 32-50)" << std::endl;
+            cout << "Added BOTTOM LEFT (blue) at (50, 32-50)" << endl;
         }
 
         // Annotation 4: BOTTOM RIGHT corner (MAGENTA)
@@ -334,7 +335,7 @@ void test_add_one_annotation()
 
             pdf_array_push(ctx, annots, annot);
             pdf_drop_obj(ctx, annot);
-            std::cout << "Added BOTTOM RIGHT (magenta) at (442, 32-50)" << std::endl;
+            cout << "Added BOTTOM RIGHT (magenta) at (442, 32-50)" << endl;
         }
 
         // Annotation 5: CENTER (YELLOW)
@@ -358,31 +359,31 @@ void test_add_one_annotation()
 
             pdf_array_push(ctx, annots, annot);
             pdf_drop_obj(ctx, annot);
-            std::cout << "Added CENTER (yellow) at (276-336, 387-405)" << std::endl;
+            cout << "Added CENTER (yellow) at (276-336, 387-405)" << endl;
         }
 
         // Save the PDF
         pdf_write_options opts = pdf_default_write_options;
         opts.do_incremental = 0;
         pdf_save_document(ctx, pdf, path_to_utf8(test_pdf).c_str(), &opts);
-        std::cout << "Saved PDF to: " << path_to_utf8(test_pdf) << std::endl;
+        cout << "Saved PDF to: " << path_to_utf8(test_pdf) << endl;
 
         pdf_drop_document(ctx, pdf);
     }
     fz_catch(ctx)
     {
-        std::cerr << "Error: " << fz_caught_message(ctx) << std::endl;
+        cerr << "Error: " << fz_caught_message(ctx) << endl;
     }
 
     fz_drop_context(ctx);
 
-    std::cout << "\n=== VERIFY test_corners.pdf ===" << std::endl;
-    std::cout << "Should show labels at all 4 corners + center:" << std::endl;
-    std::cout << "  TOP LEFT (red) - top left corner" << std::endl;
-    std::cout << "  TOP RIGHT (green) - top right corner" << std::endl;
-    std::cout << "  BOTTOM LEFT (blue) - bottom left corner" << std::endl;
-    std::cout << "  BOTTOM RIGHT (magenta) - bottom right corner" << std::endl;
-    std::cout << "  CENTER (yellow) - center of page" << std::endl;
+    cout << "\n=== VERIFY test_corners.pdf ===" << endl;
+    cout << "Should show labels at all 4 corners + center:" << endl;
+    cout << "  TOP LEFT (red) - top left corner" << endl;
+    cout << "  TOP RIGHT (green) - top right corner" << endl;
+    cout << "  BOTTOM LEFT (blue) - bottom left corner" << endl;
+    cout << "  BOTTOM RIGHT (magenta) - bottom right corner" << endl;
+    cout << "  CENTER (yellow) - center of page" << endl;
 }
 
 void create_test_pdf_method1_simple_text()
@@ -439,11 +440,11 @@ void create_test_pdf_method1_simple_text()
         opts.do_incremental = 0;
         pdf_save_document(ctx, pdf, path_to_utf8(test_pdf).c_str(), &opts);
         pdf_drop_document(ctx, pdf);
-        std::cout << "Created: " << path_to_utf8(test_pdf) << std::endl;
+        cout << "Created: " << path_to_utf8(test_pdf) << endl;
     }
     fz_catch(ctx)
     {
-        std::cerr << "Error: " << fz_caught_message(ctx) << std::endl;
+        cerr << "Error: " << fz_caught_message(ctx) << endl;
     }
     fz_drop_context(ctx);
 }
@@ -505,11 +506,11 @@ void create_test_pdf_method2_textbox()
         opts.do_incremental = 0;
         pdf_save_document(ctx, pdf, path_to_utf8(test_pdf).c_str(), &opts);
         pdf_drop_document(ctx, pdf);
-        std::cout << "Created: " << path_to_utf8(test_pdf) << std::endl;
+        cout << "Created: " << path_to_utf8(test_pdf) << endl;
     }
     fz_catch(ctx)
     {
-        std::cerr << "Error: " << fz_caught_message(ctx) << std::endl;
+        cerr << "Error: " << fz_caught_message(ctx) << endl;
     }
     fz_drop_context(ctx);
 }
@@ -597,11 +598,11 @@ void create_test_pdf_method3_xobject()
         opts.do_incremental = 0;
         pdf_save_document(ctx, pdf, path_to_utf8(test_pdf).c_str(), &opts);
         pdf_drop_document(ctx, pdf);
-        std::cout << "Created: " << path_to_utf8(test_pdf) << std::endl;
+        cout << "Created: " << path_to_utf8(test_pdf) << endl;
     }
     fz_catch(ctx)
     {
-        std::cerr << "Error: " << fz_caught_message(ctx) << std::endl;
+        cerr << "Error: " << fz_caught_message(ctx) << endl;
     }
     fz_drop_context(ctx);
 }
@@ -626,11 +627,11 @@ void test_bravura_freetext()
     fz_drop_context(ctx);
 
     // Bravura SMuFL: U+E262 sharp, U+E260 flat, U+E261 natural (UTF-8 encoded).
-    std::string text = "\xEE\x89\xA2 \xEE\x89\xA0 \xEE\x89\xA1";
+    string text = "\xEE\x89\xA2 \xEE\x89\xA0 \xEE\x89\xA1";
 
     auto bravura = lookup_font_file("Bravura");
     if (!bravura) {
-        std::cerr << "Bravura font not found via Windows registry. Is it installed?" << std::endl;
+        cerr << "Bravura font not found via Windows registry. Is it installed?" << endl;
         return;
     }
 
@@ -638,9 +639,9 @@ void test_bravura_freetext()
                                                       "Bravura", *bravura, 0, 0, 0);
 
     if (result == TextResult::Success)
-        std::cout << "Created: " << path_to_utf8(test_pdf) << " with Bravura FreeText annotation" << std::endl;
+        cout << "Created: " << path_to_utf8(test_pdf) << " with Bravura FreeText annotation" << endl;
     else
-        std::cerr << "Failed to add Bravura annotation, error code: " << static_cast<int>(result) << std::endl;
+        cerr << "Failed to add Bravura annotation, error code: " << static_cast<int>(result) << endl;
 }
 
 
@@ -665,11 +666,11 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[])
 
 #ifdef MUSICREADER_TESTS
     for (int i = 1; i < argc; ++i) {
-        if (std::string(argv[i]) == "--test") {
+        if (string(argv[i]) == "--test") {
             attach_test_console();
             // the first line gets printed to the console's next prompt,
             // which is unreadable, so print out some blank lines first.
-            std::cout << std::endl << std::endl;
+            cout << endl << endl;
             doctest::Context context;
             return context.run();
         }
@@ -690,7 +691,7 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[])
         // anything else in Qt or third party libs) into our file logger so
         // every message ends up in MusicReader.log.
         qInstallMessageHandler([](QtMsgType type, const QMessageLogContext&, const QString& msg) {
-            std::string s = msg.toStdString();
+            string s = msg.toStdString();
             switch (type) {
                 case QtDebugMsg: logger::debug(s); break;
                 case QtInfoMsg: logger::info(s); break;
@@ -709,7 +710,7 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[])
         // Before the window opens any document, because an open file cannot be
         // deleted.
         fs::path book_path;
-        std::vector<fs::path> leftover_files;
+        vector<fs::path> leftover_files;
         QMessageBox::StandardButton answer = QMessageBox::No;
         if (find_unfinished_build(book_path, leftover_files)) {
             QString text = "The last build of " + to_qstring(book_path) + " did not finish.";

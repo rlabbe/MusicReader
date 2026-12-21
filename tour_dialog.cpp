@@ -4,6 +4,7 @@
 #include "qt_utils.h"
 #include <fstream>
 
+using namespace std;
 namespace fs = std::filesystem;
 
 TourDialog::TourDialog(QWidget* parent)
@@ -57,14 +58,14 @@ void TourDialog::load_tour_data()
         return;
     }
 
-    std::ifstream file(tour_file);
+    ifstream file(tour_file);
     if (!file.is_open()) {
         logger::error("Failed to open tour data file: {}", path_to_utf8(tour_file));
         return;
     }
 
-    std::string filename;
-    while (std::getline(file, filename)) {
+    string filename;
+    while (getline(file, filename)) {
         if (filename.empty() || filename[0] == '#')
             continue;
 

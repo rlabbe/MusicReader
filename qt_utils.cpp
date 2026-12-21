@@ -5,6 +5,7 @@
 
 #include "logger.h"
 
+using namespace std;
 namespace fs = std::filesystem;
 
 
@@ -44,7 +45,7 @@ void ensure_window_is_visible(QWidget* win, bool move_only)
 }
 
 
-std::string to_string(Qt::ApplicationState state)
+string to_string(Qt::ApplicationState state)
 {
     switch (state) {
         case Qt::ApplicationSuspended: return "Suspended";

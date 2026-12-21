@@ -17,6 +17,7 @@
 #include "temp_directory.h"
 #include "unicode_names.h"
 
+using namespace std;
 namespace fs = std::filesystem;
 
 
@@ -25,18 +26,18 @@ namespace {
 // Creates the directory "<name> dir" in parent and returns the path of
 // "<name>.pdf" in it. The PDF itself is not created: the .mrd functions do not
 // read it.
-fs::path named_pdf_path(const fs::path& parent, std::u8string_view name)
+fs::path named_pdf_path(const fs::path& parent, u8string_view name)
 {
-    auto directory = parent / fs::path(std::u8string(name) + u8" dir");
+    auto directory = parent / fs::path(u8string(name) + u8" dir");
     fs::create_directory(directory);
-    return directory / fs::path(std::u8string(name) + u8".pdf");
+    return directory / fs::path(u8string(name) + u8".pdf");
 }
 
 
 // The names of the files in directory.
-std::vector<std::u8string> file_names(const fs::path& directory)
+vector<u8string> file_names(const fs::path& directory)
 {
-    std::vector<std::u8string> names;
+    vector<u8string> names;
     for (const auto& entry : fs::directory_iterator(directory))
         names.push_back(entry.path().filename().u8string());
     return names;
@@ -49,10 +50,10 @@ TEST_CASE("path_for replaces the extension and keeps names in every script")
 {
     for (const auto& [script, name] : unicode_names) {
         INFO(script);
-        auto directory = fs::path(std::u8string(name) + u8" dir");
-        auto pdf = directory / fs::path(std::u8string(name) + u8".pdf");
+        auto directory = fs::path(u8string(name) + u8" dir");
+        auto pdf = directory / fs::path(u8string(name) + u8".pdf");
 
-        auto expected = directory / fs::path(std::u8string(name) + u8".mrd");
+        auto expected = directory / fs::path(u8string(name) + u8".mrd");
         CHECK(document_info::path_for(pdf).native() == expected.native());
     }
 }
@@ -69,7 +70,7 @@ TEST_CASE("set_favorite writes the .mrd file of a PDF named in any script, and i
 
         CHECK_FALSE(document_info::is_favorite(pdf));
         CHECK(document_info::set_favorite(pdf, true));
-        CHECK(file_names(pdf.parent_path()) == std::vector<std::u8string> {std::u8string(name) + u8".mrd"});
+        CHECK(file_names(pdf.parent_path()) == vector<u8string> {u8string(name) + u8".mrd"});
         CHECK(document_info::is_favorite(pdf));
 
         CHECK(document_info::set_favorite(pdf, false));
@@ -92,11 +93,11 @@ TEST_CASE("write_bookmarks and read_bookmarks use the .mrd file of a PDF named i
 
         Bookmark folder(title + " folder");
         folder.add_child(Bookmark(title, 3));
-        std::vector<Bookmark> bookmarks {folder, Bookmark(title + " 2", 5)};
+        vector<Bookmark> bookmarks {folder, Bookmark(title + " 2", 5)};
 
         CHECK_FALSE(document_info::has_bookmarks(pdf));
         CHECK(document_info::write_bookmarks(pdf, bookmarks));
-        CHECK(file_names(pdf.parent_path()) == std::vector<std::u8string> {std::u8string(name) + u8".mrd"});
+        CHECK(file_names(pdf.parent_path()) == vector<u8string> {u8string(name) + u8".mrd"});
         CHECK(document_info::has_bookmarks(pdf));
 
         auto read = document_info::read_bookmarks(pdf);
@@ -126,10 +127,10 @@ TEST_CASE("write_performance and read_performance use the .mrd file of a PDF nam
         performance.set_paper_crop_top(3, 0.25);
 
         CHECK(document_info::write_performance(pdf, performance));
-        CHECK(file_names(pdf.parent_path()) == std::vector<std::u8string> {std::u8string(name) + u8".mrd"});
+        CHECK(file_names(pdf.parent_path()) == vector<u8string> {u8string(name) + u8".mrd"});
 
         auto read = document_info::read_performance(pdf);
-        CHECK(read.get_page_breaks(2) == std::vector<double> {0.5});
+        CHECK(read.get_page_breaks(2) == vector<double> {0.5});
         auto crop = read.get_paper_crop(3);
         REQUIRE(crop != nullptr);
         CHECK(crop->top == 0.25);

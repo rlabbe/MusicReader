@@ -8,6 +8,7 @@
 #include "music_reader.h"
 #include "qt_utils.h"
 
+using namespace std;
 namespace fs = std::filesystem;
 
 namespace {
@@ -148,7 +149,7 @@ void ExportMuseScoreDialog::on_browse()
         start_directory = path_from_qstring(QDir::homePath());
 
     QStringList patterns;
-    for (std::string_view extension : score_extensions)
+    for (string_view extension : score_extensions)
         patterns << "*" + QString::fromUtf8(extension.data(), extension.size());
     QString filter = "Scores (" + patterns.join(' ') + ")";
 

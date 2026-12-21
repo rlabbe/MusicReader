@@ -9,6 +9,7 @@
 #include "exception_logger.h"
 #include "utils.h"
 
+using namespace std;
 namespace fs = std::filesystem;
 
 
@@ -16,7 +17,7 @@ using json = nlohmann::json;
 
 
 // Helper functions to convert enums to strings
-static std::string theme_to_string(Theme theme)
+static string theme_to_string(Theme theme)
 {
     switch (theme) {
         case Theme::Dark: return "dark";
@@ -26,7 +27,7 @@ static std::string theme_to_string(Theme theme)
 }
 
 
-static bool string_to_theme(const std::string& str, Theme& theme)
+static bool string_to_theme(const string& str, Theme& theme)
 {
     if (str == "dark") {
         theme = Theme::Dark;
@@ -39,7 +40,7 @@ static bool string_to_theme(const std::string& str, Theme& theme)
 }
 
 
-static std::string log_level_to_string(LogLevel level)
+static string log_level_to_string(LogLevel level)
 {
     switch (level) {
         case LogLevel::Normal: return "normal";
@@ -51,7 +52,7 @@ static std::string log_level_to_string(LogLevel level)
 }
 
 
-static bool string_to_log_level(const std::string& str, LogLevel& level)
+static bool string_to_log_level(const string& str, LogLevel& level)
 {
     if (str == "normal") {
         level = LogLevel::Normal;
@@ -87,8 +88,8 @@ void ConfigFile::read(bool reset_on_error)
     bool valid_file = false; // Flag to indicate successful parsing
     json j;
 
-    // std::cout << "Reading config file: " << filename_.string() << std::endl;
-    std::ifstream infile(filename_);
+    // cout << "Reading config file: " << filename_.string() << endl;
+    ifstream infile(filename_);
     if (!infile.is_open()) {
         logger::error("Config file not found: " + path_to_utf8(filename_));
         goto CLEANUP;
@@ -97,7 +98,7 @@ void ConfigFile::read(bool reset_on_error)
     try {
         infile >> j;
     } catch (const json::parse_error& e) {
-        logger::error("JSON parse error: " + std::string(e.what()));
+        logger::error("JSON parse error: " + string(e.what()));
         goto CLEANUP;
     }
 
@@ -174,7 +175,7 @@ void ConfigFile::read(bool reset_on_error)
         musescore_export_open_after_ = j["musescore_export_open_after"].get<bool>();
 
     if (j.contains("musescore_path") && j["musescore_path"].is_string())
-        musescore_path_ = canonical_path(path_from_utf8(j["musescore_path"].get<std::string>()));
+        musescore_path_ = canonical_path(path_from_utf8(j["musescore_path"].get<string>()));
 
     if (j.contains("book_save_exports") && j["book_save_exports"].is_boolean())
         book_save_exports_ = j["book_save_exports"].get<bool>();
@@ -199,7 +200,7 @@ void ConfigFile::read(bool reset_on_error)
                 doc["page_count"].is_number_integer()) {
 
                 OpenDocument od;
-                od.filename = canonical_path(path_from_utf8(doc["filename"].get<std::string>()));
+                od.filename = canonical_path(path_from_utf8(doc["filename"].get<string>()));
                 od.page = doc["page"].get<int>();
                 od.page_count = doc["page_count"].get<int>();
 
@@ -223,14 +224,14 @@ void ConfigFile::read(bool reset_on_error)
         }
 
         // Fix any missing or duplicate access_order values
-        std::set<int> used_orders;
+        set<int> used_orders;
         int max_order = 0;
 
         // First pass: collect valid orders
         for (const auto& doc : open_documents_) {
             if (doc.access_order > 0) {
                 used_orders.insert(doc.access_order);
-                max_order = std::max(max_order, doc.access_order);
+                max_order = max(max_order, doc.access_order);
             }
         }
 
@@ -244,14 +245,14 @@ void ConfigFile::read(bool reset_on_error)
         }
 
         // Fix any missing or duplicate tab_order values
-        std::set<int> used_tab_orders;
+        set<int> used_tab_orders;
         int max_tab_order = -1;
 
         // First pass: collect valid tab orders
         for (const auto& doc : open_documents_) {
             if (doc.tab_order >= 0) {
                 used_tab_orders.insert(doc.tab_order);
-                max_tab_order = std::max(max_tab_order, doc.tab_order);
+                max_tab_order = max(max_tab_order, doc.tab_order);
             }
         }
 
@@ -272,9 +273,9 @@ void ConfigFile::read(bool reset_on_error)
         recent_documents_.clear();
         for (const auto& path : j["recent_documents"]) {
             if (path.is_string()) {
-                auto recent = canonical_path(path_from_utf8(path.get<std::string>()));
+                auto recent = canonical_path(path_from_utf8(path.get<string>()));
                 if (file_exists(recent))
-                    recent_documents_.push_back(std::move(recent));
+                    recent_documents_.push_back(move(recent));
             } else {
                 logger::error("Invalid entry in 'recent_documents'");
                 goto CLEANUP;
@@ -287,7 +288,7 @@ void ConfigFile::read(bool reset_on_error)
     app_size_ = {0, 0, 1280, 1024};
     if (j.contains("app_size") && j["app_size"].is_array() && j["app_size"].size() == 4) {
         bool valid = true;
-        std::array<int, 4> size = {};
+        array<int, 4> size = {};
         for (int i = 0; valid && i < 4; ++i) {
             auto x = j["app_size"][i];
             if (x.is_number_integer())
@@ -305,7 +306,7 @@ void ConfigFile::read(bool reset_on_error)
     dev_dialog_size_ = {0, 0, 0, 0};
     if (j.contains("dev_dialog_size") && j["dev_dialog_size"].is_array() && j["dev_dialog_size"].size() == 4) {
         bool valid = true;
-        std::array<int, 4> size = {};
+        array<int, 4> size = {};
         for (int i = 0; valid && i < 4; ++i) {
             auto x = j["dev_dialog_size"][i];
             if (x.is_number_integer())
@@ -323,7 +324,7 @@ void ConfigFile::read(bool reset_on_error)
     if (j.contains("toolbar_location") && j["toolbar_location"].is_number_integer()) {
         int toolbar_location = j["toolbar_location"].get<int>();
         if (toolbar_location < 1 || toolbar_location > 4) {
-            logger::error("Invalid value for 'toolbar_location': " + std::to_string(toolbar_location));
+            logger::error("Invalid value for 'toolbar_location': " + to_string(toolbar_location));
             toolbar_location = (int)ToolbarLocation::Left;
         } else
             toolbar_location_ = (ToolbarLocation)toolbar_location;
@@ -334,7 +335,7 @@ void ConfigFile::read(bool reset_on_error)
     if (j.contains("page_location") && j["page_location"].is_number_integer()) {
         int page_location = j["page_location"].get<int>();
         if (page_location < 0 || page_location > 1)
-            logger::error("Invalid value for 'page_location': " + std::to_string(page_location));
+            logger::error("Invalid value for 'page_location': " + to_string(page_location));
         else
             page_location_ = (PageLocation)page_location;
     } else
@@ -343,7 +344,7 @@ void ConfigFile::read(bool reset_on_error)
     if (j.contains("page_vertical_location") && j["page_vertical_location"].is_number_integer()) {
         int loc_int = j["page_vertical_location"].get<int>();
         if (loc_int < 0 || loc_int > 1)
-            logger::error("Invalid value for 'page_vertical_location': " + std::to_string(loc_int));
+            logger::error("Invalid value for 'page_vertical_location': " + to_string(loc_int));
         else
             page_vertical_location_ = (PageVerticalLocation)loc_int;
     } else
@@ -397,7 +398,7 @@ void ConfigFile::read(bool reset_on_error)
         logger::error("Invalid or missing 'allow_oversize'");
 
     if (j.contains("theme") && j["theme"].is_string()) {
-        std::string theme_str = j["theme"].get<std::string>();
+        string theme_str = j["theme"].get<string>();
         if (!string_to_theme(theme_str, theme_)) {
             logger::error("Invalid value for 'theme': " + theme_str);
         }
@@ -409,7 +410,7 @@ void ConfigFile::read(bool reset_on_error)
     if (j.contains("fast_search_dialog_size") && j["fast_search_dialog_size"].is_array() &&
         j["fast_search_dialog_size"].size() == 4) {
         bool valid = true;
-        std::array<int, 4> size = {};
+        array<int, 4> size = {};
         for (int i = 0; valid && i < 4; ++i) {
             auto x = j["fast_search_dialog_size"][i];
             if (x.is_number_integer())
@@ -428,7 +429,7 @@ void ConfigFile::read(bool reset_on_error)
     if (j.contains("metronome_dialog_pos") && j["metronome_dialog_pos"].is_array() &&
         j["metronome_dialog_pos"].size() == 4) {
         bool valid = true;
-        std::array<int, 4> pos = {};
+        array<int, 4> pos = {};
         for (int i = 0; valid && i < 4; ++i) {
             auto x = j["metronome_dialog_pos"][i];
             if (x.is_number_integer())
@@ -449,12 +450,12 @@ void ConfigFile::read(bool reset_on_error)
 
 
     if (j.contains("music_directory") && j["music_directory"].is_string())
-        music_directory_ = canonical_path(path_from_utf8(j["music_directory"].get<std::string>()));
+        music_directory_ = canonical_path(path_from_utf8(j["music_directory"].get<string>()));
     else
         logger::error("Invalid or missing 'music_directory'");
 
     if (j.contains("log_level") && j["log_level"].is_string()) {
-        std::string log_level_str = j["log_level"].get<std::string>();
+        string log_level_str = j["log_level"].get<string>();
         if (!string_to_log_level(log_level_str, log_level_))
             logger::error("Invalid value for 'log_level': " + log_level_str);
         else
@@ -465,7 +466,7 @@ void ConfigFile::read(bool reset_on_error)
     if (j.contains("annotation_font") && j["annotation_font"].is_object()) {
         auto& font_json = j["annotation_font"];
         if (font_json.contains("family") && font_json["family"].is_string())
-            annotation_font_.family = font_json["family"].get<std::string>();
+            annotation_font_.family = font_json["family"].get<string>();
         if (font_json.contains("size") && font_json["size"].is_number())
             annotation_font_.size = font_json["size"].get<float>();
         if (font_json.contains("color") && font_json["color"].is_array() && font_json["color"].size() == 3) {
@@ -568,7 +569,7 @@ void ConfigFile::save() const
 
     json j = to_json();
 
-    std::ofstream outfile(filename_, std::ios::out | std::ios::binary);
+    ofstream outfile(filename_, ios::out | ios::binary);
     if (!outfile.is_open()) {
         logger::error("Failed to open config file for writing: " + path_to_utf8(filename_));
         return;
@@ -588,10 +589,10 @@ void ConfigFile::add_recent_document(const fs::path& path)
 
     // Remove path if already listed, and any entry whose file was deleted since
     // the config was read.
-    recent_documents_.erase(std::remove_if(recent_documents_.begin(), recent_documents_.end(),
-                                           [&filename](const fs::path& recent) {
-                                               return !file_exists(recent) || recent == filename;
-                                           }),
+    recent_documents_.erase(remove_if(recent_documents_.begin(), recent_documents_.end(),
+                                      [&filename](const fs::path& recent) {
+                                          return !file_exists(recent) || recent == filename;
+                                      }),
                             recent_documents_.end());
     // Add to the end
     recent_documents_.push_back(filename);
@@ -606,7 +607,7 @@ void ConfigFile::add_recent_document(const fs::path& path)
 void ConfigFile::update_document_access(const fs::path& filepath)
 {
     auto filename = canonical_path(filepath);
-    auto it = std::find_if(open_documents_.begin(), open_documents_.end(), [&filename](const OpenDocument& doc) {
+    auto it = find_if(open_documents_.begin(), open_documents_.end(), [&filename](const OpenDocument& doc) {
         return doc.filename == filename;
     });
 
@@ -616,7 +617,7 @@ void ConfigFile::update_document_access(const fs::path& filepath)
         open_documents_.erase(it);
 
         // Renumber remaining documents
-        std::sort(open_documents_.begin(), open_documents_.end(), [](const OpenDocument& a, const OpenDocument& b) {
+        sort(open_documents_.begin(), open_documents_.end(), [](const OpenDocument& a, const OpenDocument& b) {
             return a.access_order < b.access_order;
         });
 
@@ -633,14 +634,14 @@ void ConfigFile::update_document_access(const fs::path& filepath)
 }
 
 
-void ConfigFile::set_open_documents(const std::vector<OpenDocument>& value)
+void ConfigFile::set_open_documents(const vector<OpenDocument>& value)
 {
     open_documents_ = value;
     for (OpenDocument& doc : open_documents_)
         doc.filename = canonical_path(doc.filename);
 
     // Sort by access_order and renumber to be consecutive
-    std::sort(open_documents_.begin(), open_documents_.end(), [](const OpenDocument& a, const OpenDocument& b) {
+    sort(open_documents_.begin(), open_documents_.end(), [](const OpenDocument& a, const OpenDocument& b) {
         return a.access_order < b.access_order;
     });
 
@@ -649,7 +650,7 @@ void ConfigFile::set_open_documents(const std::vector<OpenDocument>& value)
     }
 
     // Ensure tab_order values are valid and consecutive
-    std::sort(open_documents_.begin(), open_documents_.end(), [](const OpenDocument& a, const OpenDocument& b) {
+    sort(open_documents_.begin(), open_documents_.end(), [](const OpenDocument& a, const OpenDocument& b) {
         return a.tab_order < b.tab_order;
     });
 
@@ -670,7 +671,7 @@ void ConfigFile::add_new_document(const fs::path& filepath, int page, int page_c
     // Find the highest tab_order
     int max_tab_order = -1;
     for (const auto& doc : open_documents_) {
-        max_tab_order = std::max(max_tab_order, doc.tab_order);
+        max_tab_order = max(max_tab_order, doc.tab_order);
     }
 
     // Add new document with access_order = 1 and tab_order at the end

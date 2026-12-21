@@ -2,14 +2,16 @@
 #include <algorithm>
 #include <cmath>
 
+using namespace std;
+
 
 void PerformanceData::add_page_break(int page_num, double normalized_position)
 {
     auto& breaks = page_breaks_[page_num];
 
-    if (std::find(breaks.begin(), breaks.end(), normalized_position) == breaks.end()) {
+    if (find(breaks.begin(), breaks.end(), normalized_position) == breaks.end()) {
         breaks.push_back(normalized_position);
-        std::sort(breaks.begin(), breaks.end());
+        sort(breaks.begin(), breaks.end());
     }
 }
 
@@ -22,10 +24,10 @@ void PerformanceData::remove_page_break(int page_num, double normalized_position
 
     auto& breaks = it->second;
     // Use epsilon comparison since we're dealing with floating point
-    breaks.erase(std::remove_if(breaks.begin(), breaks.end(),
-                                [normalized_position](double pos) {
-                                    return std::abs(pos - normalized_position) < 1e-6;
-                                }),
+    breaks.erase(remove_if(breaks.begin(), breaks.end(),
+                           [normalized_position](double pos) {
+                               return abs(pos - normalized_position) < 1e-6;
+                           }),
                  breaks.end());
 
     // Remove the page entry entirely if no breaks remain
@@ -46,9 +48,9 @@ void PerformanceData::clear()
 }
 
 
-const std::vector<double>& PerformanceData::get_page_breaks(int page_num) const
+const vector<double>& PerformanceData::get_page_breaks(int page_num) const
 {
-    static const std::vector<double> empty;
+    static const vector<double> empty;
     auto it = page_breaks_.find(page_num);
     return (it != page_breaks_.end()) ? it->second : empty;
 }

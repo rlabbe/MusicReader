@@ -6,16 +6,17 @@
 #include "logger.h"
 #include "json.hpp"
 
+using namespace std;
 
-Bookmark::Bookmark(std::string title)
-    : title_(std::move(title))
+Bookmark::Bookmark(string title)
+    : title_(move(title))
     , handle_(generate_uuid())
 {
 }
 
 
-Bookmark::Bookmark(std::string title, int page_num)
-    : title_(std::move(title))
+Bookmark::Bookmark(string title, int page_num)
+    : title_(move(title))
     , handle_(generate_uuid())
 {
     if (page_num > 0)
@@ -27,7 +28,7 @@ void Bookmark::add_child(const Bookmark& bookmark)
 {
     Bookmark child = bookmark;
     child.parent_handle_ = handle_; // Ensure child correctly tracks parent
-    children_.push_back(std::move(child));
+    children_.push_back(move(child));
 }
 
 
@@ -60,20 +61,20 @@ Bookmark* Bookmark::find(const BookmarkHandle& handle)
 
 int Bookmark::generate_uuid()
 {
-    static std::atomic<int> id = 0;
+    static atomic<int> id = 0;
     return ++id;
 }
 
 
-std::vector<Bookmark> convert_outline_to_bookmarks(fz_outline* outline)
+vector<Bookmark> convert_outline_to_bookmarks(fz_outline* outline)
 {
-    std::vector<Bookmark> bookmarks;
+    vector<Bookmark> bookmarks;
 
     while (outline) {
-        std::string title = outline->title ? outline->title : ""; // Ensure valid UTF-8 title
+        string title = outline->title ? outline->title : ""; // Ensure valid UTF-8 title
 
         if (outline->page.chapter != 0)
-            logger::error("Unexpected non-zero chapter in fz_outline: " + std::to_string(outline->page.chapter));
+            logger::error("Unexpected non-zero chapter in fz_outline: " + to_string(outline->page.chapter));
 
         Bookmark bookmark(title, outline->page.page + 1); // page numbers are 0-based
 
@@ -83,40 +84,39 @@ std::vector<Bookmark> convert_outline_to_bookmarks(fz_outline* outline)
                 bookmark.add_child(child);
         }
 
-        bookmarks.push_back(std::move(bookmark));
+        bookmarks.push_back(move(bookmark));
         outline = outline->next; // Move to the next sibling
     }
     return bookmarks;
 }
 
 
-nlohmann::json to_json(const std::vector<Bookmark>& bookmarks)
+nlohmann::json to_json(const vector<Bookmark>& bookmarks)
 {
-    std::function<nlohmann::json(const std::vector<Bookmark>&)> convert =
-        [&](const std::vector<Bookmark>& bmarks) {
-            nlohmann::json arr = nlohmann::json::array();
-            for (const auto& b : bmarks) {
-                nlohmann::json obj;
-                obj["title"] = b.title_;
-                if (b.page_num_.has_value())
-                    obj["page_num"] = b.page_num_.value();
-                obj["children"] = convert(b.children_);
-                arr.push_back(obj);
-            }
-            return arr;
-        };
+    function<nlohmann::json(const vector<Bookmark>&)> convert = [&](const vector<Bookmark>& bmarks) {
+        nlohmann::json arr = nlohmann::json::array();
+        for (const auto& b : bmarks) {
+            nlohmann::json obj;
+            obj["title"] = b.title_;
+            if (b.page_num_.has_value())
+                obj["page_num"] = b.page_num_.value();
+            obj["children"] = convert(b.children_);
+            arr.push_back(obj);
+        }
+        return arr;
+    };
 
     return convert(bookmarks);
 }
 
 
-std::vector<Bookmark> json_to_bookmark(const nlohmann::json& bookmarks)
+vector<Bookmark> json_to_bookmark(const nlohmann::json& bookmarks)
 {
-    std::function<std::vector<Bookmark>(const nlohmann::json&)> convert = [&](const nlohmann::json& arr) {
-        std::vector<Bookmark> bmarks;
+    function<vector<Bookmark>(const nlohmann::json&)> convert = [&](const nlohmann::json& arr) {
+        vector<Bookmark> bmarks;
         for (const auto& item : arr) {
-            std::string title = item.at("title").get<std::string>();
-            std::optional<int> page_num;
+            string title = item.at("title").get<string>();
+            optional<int> page_num;
             if (item.contains("page_num"))
                 page_num = item.at("page_num").get<int>();
 

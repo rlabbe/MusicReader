@@ -5,6 +5,8 @@
 #include "pdf_viewer.h"
 #include "status_bar.h"
 
+using namespace std;
+
 DetachedWindow::DetachedWindow(bool horizontal_tabs)
 {
     setAttribute(Qt::WA_DeleteOnClose);

@@ -6,6 +6,7 @@
 #include "pdf_viewer.h"
 #include "exception_logger.h"
 
+using namespace std;
 
 BookmarkPanel::BookmarkPanel(MusicReader* main_window)
     : QWidget(main_window)
@@ -197,7 +198,7 @@ void BookmarkPanel::show_context_menu(const QPoint& position)
 }
 
 
-void BookmarkPanel::add_items(const std::vector<Bookmark>& bookmarks, QTreeWidgetItem* parent)
+void BookmarkPanel::add_items(const vector<Bookmark>& bookmarks, QTreeWidgetItem* parent)
 {
     SAFE_METHOD;
 
@@ -245,7 +246,7 @@ void BookmarkPanel::adjust_width()
 
     tree_widget_->resizeColumnToContents(0);
     int content_width = tree_widget_->header()->sectionSizeHint(0);
-    setMinimumWidth(std::max(content_width + 20, 100));
+    setMinimumWidth(max(content_width + 20, 100));
 }
 
 
@@ -258,7 +259,7 @@ void BookmarkPanel::on_bookmark_clicked(QTreeWidgetItem* item, int)
 }
 
 
-std::shared_ptr<Document> BookmarkPanel::document() const
+shared_ptr<Document> BookmarkPanel::document() const
 {
     SAFE_METHOD;
 
@@ -429,7 +430,7 @@ int BookmarkPanel::page_num_of(QTreeWidgetItem* item) const
 }
 
 
-std::string BookmarkPanel::title_of(QTreeWidgetItem* item) const
+string BookmarkPanel::title_of(QTreeWidgetItem* item) const
 {
     SAFE_METHOD;
 
@@ -458,7 +459,7 @@ QList<int> BookmarkPanel::selected_rows() const
     for (auto* item : selected_items)
         rows.append(parent ? parent->indexOfChild(item) : tree_widget_->indexOfTopLevelItem(item));
 
-    std::sort(rows.begin(), rows.end());
+    sort(rows.begin(), rows.end());
     return rows;
 }
 
@@ -507,7 +508,7 @@ void BookmarkPanel::indent_selected_bookmarks()
     auto selected_items = tree_widget_->selectedItems();
 
     // Store handles of selected bookmarks
-    std::vector<BookmarkHandle> selected_handles;
+    vector<BookmarkHandle> selected_handles;
     for (auto* item : selected_items)
         selected_handles.push_back(handle_of(item));
 
@@ -550,7 +551,7 @@ void BookmarkPanel::unindent_selected_bookmarks()
     auto selected_items = tree_widget_->selectedItems();
 
     // Store handles of selected bookmarks
-    std::vector<BookmarkHandle> selected_handles;
+    vector<BookmarkHandle> selected_handles;
     for (auto* item : selected_items)
         selected_handles.push_back(handle_of(item));
 
@@ -603,11 +604,11 @@ void BookmarkPanel::select_page(int page_num)
 }
 
 
-std::vector<std::pair<int, BookmarkHandle>> BookmarkPanel::flatten_bookmarks(const std::vector<Bookmark>& bookmarks)
+vector<pair<int, BookmarkHandle>> BookmarkPanel::flatten_bookmarks(const vector<Bookmark>& bookmarks)
 {
-    std::vector<std::pair<int, BookmarkHandle>> flattened;
+    vector<pair<int, BookmarkHandle>> flattened;
 
-    std::function<void(const std::vector<Bookmark>&)> flatten = [&](const std::vector<Bookmark>& bmarks) {
+    function<void(const vector<Bookmark>&)> flatten = [&](const vector<Bookmark>& bmarks) {
         for (const auto& bookmark : bmarks) {
             if (bookmark.page_num_.has_value())
                 flattened.emplace_back(bookmark.page_num_.value(), bookmark.handle_);
@@ -622,16 +623,15 @@ std::vector<std::pair<int, BookmarkHandle>> BookmarkPanel::flatten_bookmarks(con
 }
 
 
-std::pair<int, BookmarkHandle> BookmarkPanel::find_bookmark_for_page(int page_num,
-                                                                     const std::vector<Bookmark>& bookmarks)
+pair<int, BookmarkHandle> BookmarkPanel::find_bookmark_for_page(int page_num, const vector<Bookmark>& bookmarks)
 {
     auto flattened = flatten_bookmarks(bookmarks);
-    std::stable_sort(flattened.begin(), flattened.end(), [](const auto& a, const auto& b) {
+    stable_sort(flattened.begin(), flattened.end(), [](const auto& a, const auto& b) {
         return a.first < b.first;
     });
 
     // Find the last bookmark with page <= page_num
-    auto it = std::upper_bound(flattened.begin(), flattened.end(), page_num, [](int page, const auto& bookmark) {
+    auto it = upper_bound(flattened.begin(), flattened.end(), page_num, [](int page, const auto& bookmark) {
         return page < bookmark.first;
     });
 

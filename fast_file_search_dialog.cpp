@@ -14,20 +14,21 @@
 
 #pragma comment(lib, "shlwapi.lib")
 
+using namespace std;
 namespace fs = std::filesystem;
 
 // Column index of the favorite star column in file_table_.
 static constexpr int favorite_column = 3;
 
 
-static std::u8string to_lower(const std::u8string& str)
+static u8string to_lower(const u8string& str)
 {
     QString qstr = QString::fromUtf8(reinterpret_cast<const char*>(str.c_str()));
     return reinterpret_cast<const char8_t*>(qstr.toLower().toUtf8().constData());
 }
 
 
-static std::u8string strip_accents(const std::u8string& text)
+static u8string strip_accents(const u8string& text)
 {
     QString qtext =
         QString::fromUtf8(reinterpret_cast<const char*>(text.c_str())).normalized(QString::NormalizationForm_D);
@@ -40,12 +41,12 @@ static std::u8string strip_accents(const std::u8string& text)
 }
 
 
-static bool human_search(const std::u8string& search_term, const std::u8string& search_string)
+static bool human_search(const u8string& search_term, const u8string& search_string)
 {
-    std::u8string normalized_search_term = strip_accents(to_lower(search_term));
-    std::u8string normalized_search_string = strip_accents(to_lower(search_string));
+    u8string normalized_search_term = strip_accents(to_lower(search_term));
+    u8string normalized_search_string = strip_accents(to_lower(search_string));
 
-    return normalized_search_string.find(normalized_search_term) != std::u8string::npos;
+    return normalized_search_string.find(normalized_search_term) != u8string::npos;
 }
 
 
@@ -122,7 +123,7 @@ FastFileSearchDialog::FastFileSearchDialog(QWidget* parent, const ConfigFile& co
     fs::path path = config_.music_directory();
 
     // Wait until the file loading thread signals completion
-    std::unique_lock<std::mutex> lk(files_mutex_);
+    unique_lock<mutex> lk(files_mutex_);
     files_cv_.wait(lk, [] {
         return files_ready_;
     });
@@ -255,7 +256,7 @@ void FastFileSearchDialog::initialize_data(const fs::path& directory)
     std::thread([] {
         auto files = find_files(FastFileSearchDialog::path_, FastFileSearchDialog::file_ending_);
         {
-            std::lock_guard lk(files_mutex_);
+            lock_guard lk(files_mutex_);
             files_ = std::move(files);
             files_ready_ = true;
         }
@@ -299,9 +300,9 @@ void FastFileSearchDialog::on_search()
 
     QStringList filtered_files;
     for (const auto& file : files_) {
-        bool match = std::all_of(search_terms.begin(), search_terms.end(), [&](const QString& term) {
-            std::u8string term_u8 = reinterpret_cast<const char8_t*>(term.toUtf8().constData());
-            std::u8string file_u8 = reinterpret_cast<const char8_t*>(file.toUtf8().constData());
+        bool match = all_of(search_terms.begin(), search_terms.end(), [&](const QString& term) {
+            u8string term_u8 = reinterpret_cast<const char8_t*>(term.toUtf8().constData());
+            u8string file_u8 = reinterpret_cast<const char8_t*>(file.toUtf8().constData());
             return human_search(term_u8, file_u8);
         });
 
@@ -496,9 +497,9 @@ void FastFileSearchDialog::show_help()
 }
 
 
-std::pair<std::vector<fs::path>, fs::path> FastFileSearchDialog::selected_files() const
+pair<vector<fs::path>, fs::path> FastFileSearchDialog::selected_files() const
 {
-    std::vector<fs::path> selected_paths;
+    vector<fs::path> selected_paths;
     fs::path base_path = path_;
 
     for (const QModelIndex& index : file_table_->selectionModel()->selectedRows()) {
@@ -596,7 +597,7 @@ void FastFileSearchDialog::restore_deleted_files()
         return;
     }
 
-    std::vector<LPITEMIDLIST> items_to_restore;
+    vector<LPITEMIDLIST> items_to_restore;
     LPITEMIDLIST item_id_list = nullptr;
     int items_found = 0;
 
@@ -608,13 +609,13 @@ void FastFileSearchDialog::restore_deleted_files()
         if (SUCCEEDED(shell_folder->GetDisplayNameOf(item_id_list, SHGDN_FORPARSING | SHGDN_INFOLDER, &strret))) {
             LPWSTR original_path_buffer = nullptr;
             if (SUCCEEDED(StrRetToStrW(&strret, item_id_list, &original_path_buffer))) {
-                std::wstring original_path(original_path_buffer);
+                wstring original_path(original_path_buffer);
                 CoTaskMemFree(original_path_buffer);
 
                 for (const auto& deleted_path : recently_deleted_) {
-                    std::wstring deleted_path_string = deleted_path.wstring();
+                    wstring deleted_path_string = deleted_path.wstring();
                     if (original_path == deleted_path_string ||
-                        original_path.find(deleted_path_string) != std::wstring::npos) {
+                        original_path.find(deleted_path_string) != wstring::npos) {
                         items_to_restore.push_back(item_id_list);
                         item_id_list = nullptr;
                         break;
@@ -628,11 +629,11 @@ void FastFileSearchDialog::restore_deleted_files()
             if (SUCCEEDED(shell_folder->GetDisplayNameOf(item_id_list, SHGDN_NORMAL, &strret))) {
                 LPWSTR display_name_buffer = nullptr;
                 if (SUCCEEDED(StrRetToStrW(&strret, item_id_list, &display_name_buffer))) {
-                    std::wstring display_name(display_name_buffer);
+                    wstring display_name(display_name_buffer);
                     CoTaskMemFree(display_name_buffer);
 
                     for (const auto& deleted_path : recently_deleted_) {
-                        if (display_name.find(deleted_path.filename().wstring()) != std::wstring::npos) {
+                        if (display_name.find(deleted_path.filename().wstring()) != wstring::npos) {
                             items_to_restore.push_back(item_id_list);
                             item_id_list = nullptr;
                             break;

@@ -3,6 +3,8 @@
 #include "config_file.h"
 #include "logger.h"
 
+using namespace std;
+
 // InPlaceAnnotationEditor Design
 // ==============================
 //
@@ -71,7 +73,7 @@ void InPlaceAnnotationEditor::start_editing(const QPoint& position, const QStrin
     setPlainText(initial_text);
 
     // Size widget using MuPDF metrics to match rendered preview
-    std::string measure_text = initial_text.isEmpty() ? "M" : initial_text.toStdString();
+    string measure_text = initial_text.isEmpty() ? "M" : initial_text.toStdString();
     float width = text_width(font_info.family, scaled_font_size, measure_text);
     float height = text_height(font_info.family, scaled_font_size);
 
@@ -153,7 +155,7 @@ void InPlaceAnnotationEditor::resize_to_content()
 
     // Size widget using MuPDF metrics to match rendered preview
     QString text = toPlainText();
-    std::string measure_text = text.isEmpty() ? "M" : text.toStdString();
+    string measure_text = text.isEmpty() ? "M" : text.toStdString();
     float width = text_width(font_info.family, scaled_font_size, measure_text);
     float height = text_height(font_info.family, scaled_font_size);
 

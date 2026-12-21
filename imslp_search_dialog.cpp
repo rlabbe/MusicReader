@@ -10,9 +10,11 @@
 #include <QtWebEngineCore/QWebEngineHistory>
 #include "logger.h"
 
+using namespace std;
+
 IMSLPSearchDialog::IMSLPSearchDialog(MusicReader* parent)
     : QDialog(parent)
-    , client_(std::make_unique<IMSLPClient>())
+    , client_(make_unique<IMSLPClient>())
     , network_manager_(new QNetworkAccessManager(this))
     , web_view_(nullptr)
     , web_main_widget_(nullptr)
@@ -279,8 +281,8 @@ void IMSLPSearchDialog::on_search_clicked()
     status_label_->setText("Searching...");
 
     // Run search in background thread
-    auto* watcher = new QFutureWatcher<std::vector<FileInfo>>(this);
-    connect(watcher, &QFutureWatcher<std::vector<FileInfo>>::finished, [this, watcher]() {
+    auto* watcher = new QFutureWatcher<vector<FileInfo>>(this);
+    connect(watcher, &QFutureWatcher<vector<FileInfo>>::finished, [this, watcher]() {
         try {
             auto results = watcher->result();
             current_results_ = std::move(results);
@@ -300,7 +302,7 @@ void IMSLPSearchDialog::on_search_clicked()
                     add_result_to_list(pdf);
                 }
             }
-        } catch (const std::exception& e) {
+        } catch (const exception& e) {
             progress_bar_->setVisible(false);
             search_button_->setEnabled(true);
             status_label_->setText("Search failed");
@@ -309,7 +311,7 @@ void IMSLPSearchDialog::on_search_clicked()
         watcher->deleteLater();
     });
 
-    QFuture<std::vector<FileInfo>> future = QtConcurrent::run([this, search_text]() {
+    QFuture<vector<FileInfo>> future = QtConcurrent::run([this, search_text]() {
         return client_->get_work_pdfs(search_text.toStdString());
     });
 

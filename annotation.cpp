@@ -8,8 +8,9 @@
 #pragma warning(pop)
 #include "logger.h"
 
+using namespace std;
 
-Annotation::Annotation(const std::string& text,
+Annotation::Annotation(const string& text,
                        int page_num,
                        float x,
                        float y,
@@ -30,7 +31,6 @@ Annotation::Annotation(const std::string& text,
 
 int Annotation::generate_uuid()
 {
-    static std::atomic<int> id = 0;
+    static atomic<int> id = 0;
     return ++id;
 }
-

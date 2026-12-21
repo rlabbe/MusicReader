@@ -3,6 +3,8 @@
 #include "music_reader.h"
 #include "logger.h"
 
+using namespace std;
+
 BookmarkTreeWidget::BookmarkTreeWidget(BookmarkPanel* parent, MusicReader* main_window)
     : QTreeWidget(parent)
     , parent_panel_(parent)

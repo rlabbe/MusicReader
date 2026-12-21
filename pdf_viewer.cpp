@@ -18,6 +18,8 @@
 #include <Windows.h>
 #endif
 
+using namespace std;
+
 
 namespace {
 
@@ -43,7 +45,7 @@ class PageLabel : public QLabel {
 public:
     using QLabel::QLabel;
 
-    std::function<void(QPainter&)> paint_overlay_;
+    function<void(QPainter&)> paint_overlay_;
 
 protected:
     void paintEvent(QPaintEvent* event) override
@@ -59,7 +61,7 @@ protected:
 };
 
 
-PDFViewer::PDFViewer(std::shared_ptr<Document> document,
+PDFViewer::PDFViewer(shared_ptr<Document> document,
                      ConfigFile* config,
                      int page,
                      StatusBar* sbar,
@@ -203,7 +205,7 @@ void PDFViewer::change_page(int step)
 }
 
 
-void PDFViewer::replace_document(std::shared_ptr<Document> document, int page)
+void PDFViewer::replace_document(shared_ptr<Document> document, int page)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -556,14 +558,14 @@ static QRect compute_page_crop_rect(const PixmapPage& p,
                 const double local = (*crop->top - seg.top) / seg_span;
                 if (local > 0.0 && local < 1.0) {
                     apply_top = true;
-                    crop_top_px = std::clamp(static_cast<int>(local * h), 0, h);
+                    crop_top_px = clamp(static_cast<int>(local * h), 0, h);
                 }
             }
             if (crop->bottom) {
                 const double local = (*crop->bottom - seg.top) / seg_span;
                 if (local > 0.0 && local < 1.0) {
                     apply_bottom = true;
-                    crop_bottom_px = std::clamp(static_cast<int>(local * h), 0, h);
+                    crop_bottom_px = clamp(static_cast<int>(local * h), 0, h);
                 }
             }
         }
@@ -571,20 +573,20 @@ static QRect compute_page_crop_rect(const PixmapPage& p,
         // Left and right crops map directly. Segments don't subdivide horizontally.
         if (crop->left) {
             apply_left = true;
-            crop_left_px = std::clamp(static_cast<int>(*crop->left * w), 0, w);
+            crop_left_px = clamp(static_cast<int>(*crop->left * w), 0, w);
         }
         if (crop->right) {
             apply_right = true;
-            crop_right_px = std::clamp(static_cast<int>(*crop->right * w), 0, w);
+            crop_right_px = clamp(static_cast<int>(*crop->right * w), 0, w);
         }
     }
 
     int left, right, top, bottom;
     if (use_border) {
-        left = apply_left ? crop_left_px : std::max(0, p.border.left - margin);
-        right = apply_right ? crop_right_px : std::min(w, p.border.right + margin);
-        top = apply_top ? crop_top_px : std::max(0, p.border.top - margin);
-        bottom = apply_bottom ? crop_bottom_px : std::min(h, p.border.bottom + margin);
+        left = apply_left ? crop_left_px : max(0, p.border.left - margin);
+        right = apply_right ? crop_right_px : min(w, p.border.right + margin);
+        top = apply_top ? crop_top_px : max(0, p.border.top - margin);
+        bottom = apply_bottom ? crop_bottom_px : min(h, p.border.bottom + margin);
 
         // QPixmap::copy() treats an empty rect as "copy whole pixmap", so fall
         // back to the segment bound on the uncropped side when the content
@@ -608,7 +610,7 @@ static QRect compute_page_crop_rect(const PixmapPage& p,
         bottom = apply_bottom ? crop_bottom_px : h;
     }
 
-    return QRect(left, top, std::max(1, right - left), std::max(1, bottom - top));
+    return QRect(left, top, max(1, right - left), max(1, bottom - top));
 }
 
 
@@ -798,7 +800,7 @@ QPixmap PDFViewer::compose_double_page(const PixmapPage& p1,
 
     int line_width = 8;
     int combined_width = p1_crop.width() + p2_crop.width() + line_width;
-    int max_height = std::max(p1_crop.height(), p2_crop.height());
+    int max_height = max(p1_crop.height(), p2_crop.height());
 
     QPixmap combined_image(combined_width, max_height);
     combined_image.fill(Qt::white);
@@ -1021,7 +1023,7 @@ int PDFViewer::display_width_px() const
 
     int across = in_double_page_view() ? 2 : 1;
     double fit_w =
-        std::min(static_cast<double>(box.width()), static_cast<double>(box.height()) * page_w_pt * across / page_h_pt);
+        min(static_cast<double>(box.width()), static_cast<double>(box.height()) * page_w_pt * across / page_h_pt);
     return static_cast<int>(fit_w / across);
 }
 
@@ -1036,7 +1038,7 @@ int PDFViewer::zoomed_render_width(const PixmapPage& page, PageRenderer::Segment
         return 0;
 
     double scale =
-        std::min(static_cast<double>(box.width()) / crop.width(), static_cast<double>(box.height()) / crop.height());
+        min(static_cast<double>(box.width()) / crop.width(), static_cast<double>(box.height()) / crop.height());
     if (scale <= 1.0)
         return 0;
 
@@ -1265,7 +1267,7 @@ void PDFViewer::paint_edit_overlays(QPainter& painter)
 
     painter.setPen(QPen(Qt::blue, 1, Qt::SolidLine));
     for (double break_pos : breaks) {
-        if (dragging_break && drag_is_existing_ && std::abs(break_pos - drag_original_position_) < 0.01)
+        if (dragging_break && drag_is_existing_ && abs(break_pos - drag_original_position_) < 0.01)
             continue;
 
         const int y = y_of(break_pos);
@@ -1280,8 +1282,8 @@ void PDFViewer::paint_edit_overlays(QPainter& painter)
 
     // Paper crop lines (red) and the excluded regions hatch.
     const PaperCrop* stored = document_->performance_data().get_paper_crop(current_page());
-    std::optional<double> top_line;
-    std::optional<double> bottom_line;
+    optional<double> top_line;
+    optional<double> bottom_line;
     if (stored) {
         if (stored->top && !(drag_kind_ == DragKind::CropTop && drag_is_existing_))
             top_line = *stored->top;
@@ -1300,7 +1302,7 @@ void PDFViewer::paint_edit_overlays(QPainter& painter)
     // side, which shows that releasing it there stores nothing.
     const auto draw_horizontal_crop = [&](double position, bool hatch_above, bool pending) {
         const bool valid = !pending || is_crop_position_valid(drag_kind_, position);
-        const int y = std::clamp(y_of(position), area.y(), area.y() + height);
+        const int y = clamp(y_of(position), area.y(), area.y() + height);
 
         if (valid && hatch_above && y > area.y())
             painter.fillRect(QRect(area.x(), area.y(), width, y - area.y()), hatch);
@@ -1320,7 +1322,7 @@ void PDFViewer::paint_edit_overlays(QPainter& painter)
 
     const auto draw_vertical_crop = [&](double position, bool hatch_left, bool pending) {
         const bool valid = !pending || is_crop_position_valid(drag_kind_, position);
-        const int x = std::clamp(x_of(position), area.x(), area.x() + width);
+        const int x = clamp(x_of(position), area.x(), area.x() + width);
 
         if (valid && hatch_left && x > area.x())
             painter.fillRect(QRect(area.x(), area.y(), x - area.x(), height), hatch);
@@ -1341,8 +1343,8 @@ void PDFViewer::paint_edit_overlays(QPainter& painter)
     if (bottom_line)
         draw_horizontal_crop(*bottom_line, false, drag_kind_ == DragKind::CropBottom);
 
-    std::optional<double> left_line;
-    std::optional<double> right_line;
+    optional<double> left_line;
+    optional<double> right_line;
     if (stored) {
         if (stored->left && !(drag_kind_ == DragKind::CropLeft && drag_is_existing_))
             left_line = *stored->left;
@@ -1382,14 +1384,14 @@ void PDFViewer::repaint_drag(double old_position, double new_position)
     if (drag_kind_ == DragKind::CropLeft || drag_kind_ == DragKind::CropRight) {
         const int old_x = area.x() + normalized_to_display_x(old_position, area.width());
         const int new_x = area.x() + normalized_to_display_x(new_position, area.width());
-        const int left = std::min(old_x, new_x) - 2;
-        const int width = std::abs(new_x - old_x) + 5;
+        const int left = min(old_x, new_x) - 2;
+        const int width = abs(new_x - old_x) + 5;
         label_->update(QRect(left, area.y(), width, area.height()));
     } else {
         const int old_y = area.y() + normalized_to_display_y(old_position, area.height());
         const int new_y = area.y() + normalized_to_display_y(new_position, area.height());
-        const int top = std::min(old_y, new_y) - 2;
-        const int height = std::abs(new_y - old_y) + 5;
+        const int top = min(old_y, new_y) - 2;
+        const int height = abs(new_y - old_y) + 5;
         label_->update(QRect(area.x(), top, area.width(), height));
     }
 }
@@ -1656,7 +1658,7 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         for (double break_pos : breaks) {
             int break_y_display = normalized_to_display_y(break_pos, display_height);
 
-            if (std::abs(click_y - break_y_display) <= 5) {
+            if (abs(click_y - break_y_display) <= 5) {
                 clicked_break = break_pos;
                 break;
             }
@@ -1692,7 +1694,7 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         for (double break_pos : breaks) {
             int break_y_display = normalized_to_display_y(break_pos, display_height);
 
-            if (std::abs(click_y - break_y_display) <= 5) {
+            if (abs(click_y - break_y_display) <= 5) {
                 document_->performance_data().remove_page_break(current_page(), break_pos);
                 document_->save_performance_data();
                 update_image();
@@ -1720,14 +1722,14 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         if (crop) {
             if (crop->top) {
                 int top_y = normalized_to_display_y(*crop->top, display_height);
-                if (std::abs(click_y - top_y) <= 5) {
+                if (abs(click_y - top_y) <= 5) {
                     hit = DragKind::CropTop;
                     hit_pos = *crop->top;
                 }
             }
             if (hit == DragKind::None && crop->bottom) {
                 int bot_y = normalized_to_display_y(*crop->bottom, display_height);
-                if (std::abs(click_y - bot_y) <= 5) {
+                if (abs(click_y - bot_y) <= 5) {
                     hit = DragKind::CropBottom;
                     hit_pos = *crop->bottom;
                 }
@@ -1764,14 +1766,14 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
             bool deleted = false;
             if (crop->top) {
                 int top_y = normalized_to_display_y(*crop->top, display_height);
-                if (std::abs(click_y - top_y) <= 5) {
+                if (abs(click_y - top_y) <= 5) {
                     document_->performance_data().clear_paper_crop_top(current_page());
                     deleted = true;
                 }
             }
             if (!deleted && crop->bottom) {
                 int bot_y = normalized_to_display_y(*crop->bottom, display_height);
-                if (std::abs(click_y - bot_y) <= 5) {
+                if (abs(click_y - bot_y) <= 5) {
                     document_->performance_data().clear_paper_crop_bottom(current_page());
                     deleted = true;
                 }
@@ -1800,14 +1802,14 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         if (crop) {
             if (crop->left) {
                 int left_x = normalized_to_display_x(*crop->left, display_width);
-                if (std::abs(click_x - left_x) <= 5) {
+                if (abs(click_x - left_x) <= 5) {
                     hit = DragKind::CropLeft;
                     hit_pos = *crop->left;
                 }
             }
             if (hit == DragKind::None && crop->right) {
                 int right_x = normalized_to_display_x(*crop->right, display_width);
-                if (std::abs(click_x - right_x) <= 5) {
+                if (abs(click_x - right_x) <= 5) {
                     hit = DragKind::CropRight;
                     hit_pos = *crop->right;
                 }
@@ -1842,14 +1844,14 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
             bool deleted = false;
             if (crop->left) {
                 int left_x = normalized_to_display_x(*crop->left, display_width);
-                if (std::abs(click_x - left_x) <= 5) {
+                if (abs(click_x - left_x) <= 5) {
                     document_->performance_data().clear_paper_crop_left(current_page());
                     deleted = true;
                 }
             }
             if (!deleted && crop->right) {
                 int right_x = normalized_to_display_x(*crop->right, display_width);
-                if (std::abs(click_x - right_x) <= 5) {
+                if (abs(click_x - right_x) <= 5) {
                     document_->performance_data().clear_paper_crop_right(current_page());
                     deleted = true;
                 }
@@ -2001,7 +2003,7 @@ void PDFViewer::mouseReleaseEvent(QMouseEvent* event)
                 if (const PaperCrop* existing = perf.get_paper_crop(page); existing && existing->bottom) {
                     double limit = *existing->bottom - 1e-4;
                     if (pos >= limit)
-                        pos = std::max(0.0, limit);
+                        pos = max(0.0, limit);
                 }
                 perf.set_paper_crop_top(page, pos);
                 break;
@@ -2012,7 +2014,7 @@ void PDFViewer::mouseReleaseEvent(QMouseEvent* event)
                 if (const PaperCrop* existing = perf.get_paper_crop(page); existing && existing->top) {
                     double limit = *existing->top + 1e-4;
                     if (pos <= limit)
-                        pos = std::min(1.0, limit);
+                        pos = min(1.0, limit);
                 }
                 perf.set_paper_crop_bottom(page, pos);
                 break;
@@ -2022,7 +2024,7 @@ void PDFViewer::mouseReleaseEvent(QMouseEvent* event)
                 if (const PaperCrop* existing = perf.get_paper_crop(page); existing && existing->right) {
                     double limit = *existing->right - 1e-4;
                     if (pos >= limit)
-                        pos = std::max(0.0, limit);
+                        pos = max(0.0, limit);
                 }
                 perf.set_paper_crop_left(page, pos);
                 break;
@@ -2032,7 +2034,7 @@ void PDFViewer::mouseReleaseEvent(QMouseEvent* event)
                 if (const PaperCrop* existing = perf.get_paper_crop(page); existing && existing->left) {
                     double limit = *existing->left + 1e-4;
                     if (pos <= limit)
-                        pos = std::min(1.0, limit);
+                        pos = min(1.0, limit);
                 }
                 perf.set_paper_crop_right(page, pos);
                 break;
@@ -2115,7 +2117,7 @@ void PDFViewer::on_annotation_text_changed(const QString& text)
     const FontInfo& font_info = config_->annotation_font();
 
     // Use MuPDF metrics for accurate sizing
-    std::string measure_text = text.isEmpty() ? "M" : text.toStdString();
+    string measure_text = text.isEmpty() ? "M" : text.toStdString();
     float width_points = text_width(font_info.family, font_info.size, measure_text);
     float height_points = text_height(font_info.family, font_info.size);
 
@@ -2242,7 +2244,7 @@ PDFViewer::ClickTarget PDFViewer::get_click_target(QMouseEvent* event) const
         }
 
         int total_render_width = p1_render_width + line_width + p2_render_width;
-        int max_render_height = std::max(p1_render_height, p2_render_height);
+        int max_render_height = max(p1_render_height, p2_render_height);
 
         // Calculate scaled display dimensions (preserving aspect ratio)
         float scale = static_cast<float>(pixmap_width) / total_render_width;
@@ -2453,7 +2455,7 @@ QRect PDFViewer::calculate_annotation_bounding_box(const Annotation& annotation,
         }
 
         int total_render_width = p1_render_width + line_width + p2_render_width;
-        int max_render_height = std::max(p1_render_height, p2_render_height);
+        int max_render_height = max(p1_render_height, p2_render_height);
         float scale = static_cast<float>(displayed.width()) / total_render_width;
 
         if (is_on_second_page) {

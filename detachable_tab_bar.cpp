@@ -1,5 +1,7 @@
 #include "detachable_tab_bar.h"
 
+using namespace std;
+
 DetachableTabBar::DetachableTabBar(QWidget* parent)
     : QTabBar(parent)
 {

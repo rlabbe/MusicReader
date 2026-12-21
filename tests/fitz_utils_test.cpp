@@ -18,6 +18,7 @@
 #include "temp_directory.h"
 #include "unicode_names.h"
 
+using namespace std;
 namespace fs = std::filesystem;
 
 
@@ -25,7 +26,7 @@ namespace {
 
 // A valid one page PDF, 612 by 792 points, with a correct cross-reference
 // table, so mupdf opens it without repairing it.
-std::string one_page_pdf()
+string one_page_pdf()
 {
     const char* objects[] = {
         "<< /Type /Catalog /Pages 2 0 R >>",
@@ -33,31 +34,31 @@ std::string one_page_pdf()
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>",
     };
 
-    std::string pdf = "%PDF-1.4\n";
-    std::vector<size_t> offsets;
+    string pdf = "%PDF-1.4\n";
+    vector<size_t> offsets;
     int number = 1;
     for (auto object : objects) {
         offsets.push_back(pdf.size());
-        pdf += std::format("{} 0 obj\n{}\nendobj\n", number++, object);
+        pdf += format("{} 0 obj\n{}\nendobj\n", number++, object);
     }
 
     // Each cross-reference entry is exactly 20 bytes, ending in space, newline.
     auto xref = pdf.size();
-    pdf += std::format("xref\n0 {}\n0000000000 65535 f \n", offsets.size() + 1);
+    pdf += format("xref\n0 {}\n0000000000 65535 f \n", offsets.size() + 1);
     for (auto offset : offsets)
-        pdf += std::format("{:010} 00000 n \n", offset);
-    pdf += std::format("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n", offsets.size() + 1, xref);
+        pdf += format("{:010} 00000 n \n", offset);
+    pdf += format("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n", offsets.size() + 1, xref);
     return pdf;
 }
 
 
 // Creates the directory "<name> dir" in parent and a one page PDF "<name>.pdf"
 // in it, and returns the PDF's path.
-fs::path make_named_pdf(const fs::path& parent, std::u8string_view name)
+fs::path make_named_pdf(const fs::path& parent, u8string_view name)
 {
-    auto directory = parent / fs::path(std::u8string(name) + u8" dir");
+    auto directory = parent / fs::path(u8string(name) + u8" dir");
     fs::create_directory(directory);
-    auto pdf = directory / fs::path(std::u8string(name) + u8".pdf");
+    auto pdf = directory / fs::path(u8string(name) + u8".pdf");
     write_file(pdf, one_page_pdf());
     return pdf;
 }
@@ -65,9 +66,9 @@ fs::path make_named_pdf(const fs::path& parent, std::u8string_view name)
 
 // The names of the files in directory. A save to a damaged file name creates a
 // second file, which this shows.
-std::vector<std::u8string> file_names(const fs::path& directory)
+vector<u8string> file_names(const fs::path& directory)
 {
-    std::vector<std::u8string> names;
+    vector<u8string> names;
     for (const auto& entry : fs::directory_iterator(directory))
         names.push_back(entry.path().filename().u8string());
     return names;
@@ -75,15 +76,15 @@ std::vector<std::u8string> file_names(const fs::path& directory)
 
 
 struct outline_entry {
-    std::string title;
+    string title;
     int page = -1; // 0 based
-    std::vector<outline_entry> children;
+    vector<outline_entry> children;
 };
 
 
-std::vector<outline_entry> to_entries(fz_outline* outline)
+vector<outline_entry> to_entries(fz_outline* outline)
 {
-    std::vector<outline_entry> entries;
+    vector<outline_entry> entries;
     for (; outline; outline = outline->next)
         entries.push_back({outline->title ? outline->title : "", outline->page.page, to_entries(outline->down)});
     return entries;
@@ -92,7 +93,7 @@ std::vector<outline_entry> to_entries(fz_outline* outline)
 
 // Reads the outline of the PDF at path with open_fitz. Sets opened to false
 // when the PDF cannot be opened.
-std::vector<outline_entry> read_outline(const fs::path& path, bool& opened)
+vector<outline_entry> read_outline(const fs::path& path, bool& opened)
 {
     auto [ctx, doc] = open_fitz(path);
     opened = ctx && doc;
@@ -101,7 +102,7 @@ std::vector<outline_entry> read_outline(const fs::path& path, bool& opened)
         return {};
     }
 
-    std::vector<outline_entry> entries;
+    vector<outline_entry> entries;
     fz_outline* outline = nullptr;
     fz_try(ctx)
     {
@@ -122,14 +123,14 @@ std::vector<outline_entry> read_outline(const fs::path& path, bool& opened)
 
 
 struct annotation_text {
-    std::string contents;
-    std::string subtype;
+    string contents;
+    string subtype;
 };
 
 
 // Reads the Contents and Subtype of every annotation on the first page of the
 // PDF at path. Sets opened to false when the PDF cannot be opened.
-std::vector<annotation_text> read_annotations(const fs::path& path, bool& opened)
+vector<annotation_text> read_annotations(const fs::path& path, bool& opened)
 {
     auto [ctx, doc] = open_fitz(path);
     opened = ctx && doc;
@@ -138,7 +139,7 @@ std::vector<annotation_text> read_annotations(const fs::path& path, bool& opened
         return {};
     }
 
-    std::vector<annotation_text> annotations;
+    vector<annotation_text> annotations;
     fz_try(ctx)
     {
         auto pdf = pdf_specifics(ctx, doc);
@@ -161,15 +162,15 @@ std::vector<annotation_text> read_annotations(const fs::path& path, bool& opened
 #ifdef _WIN32
 // Copies Arial from the Windows Fonts directory to "<name>.ttf" in directory
 // and returns the copy's path, or an empty path when Arial is not installed.
-fs::path copy_arial(const fs::path& directory, std::u8string_view name)
+fs::path copy_arial(const fs::path& directory, u8string_view name)
 {
     wchar_t windows[MAX_PATH] {};
     if (GetWindowsDirectoryW(windows, MAX_PATH) == 0)
         return {};
 
     auto arial = fs::path(windows) / "Fonts" / "arial.ttf";
-    auto copy = directory / fs::path(std::u8string(name) + u8".ttf");
-    std::error_code error;
+    auto copy = directory / fs::path(u8string(name) + u8".ttf");
+    error_code error;
     if (!fs::copy_file(arial, copy, error))
         return {};
     return copy;
@@ -220,7 +221,7 @@ TEST_CASE("open_fitz returns no document for a missing file named in any script"
 
     for (const auto& [script, name] : unicode_names) {
         INFO(script);
-        auto [ctx, doc] = open_fitz(directory.path() / fs::path(std::u8string(name) + u8".pdf"));
+        auto [ctx, doc] = open_fitz(directory.path() / fs::path(u8string(name) + u8".pdf"));
         CHECK(ctx == nullptr);
         CHECK(doc == nullptr);
     }
@@ -241,10 +242,10 @@ TEST_CASE("add_bookmarks_to_pdf saves to a PDF whose name and directory are in a
 
         Bookmark folder(title + " folder");
         folder.add_child(Bookmark(title, 1));
-        std::vector<Bookmark> bookmarks {folder, Bookmark(title + " 2", 1)};
+        vector<Bookmark> bookmarks {folder, Bookmark(title + " 2", 1)};
 
         CHECK(add_bookmarks_to_pdf(path, bookmarks) == BookmarkResult::Success);
-        CHECK(file_names(path.parent_path()) == std::vector<std::u8string> {path.filename().u8string()});
+        CHECK(file_names(path.parent_path()) == vector<u8string> {path.filename().u8string()});
 
         bool opened = false;
         auto outline = read_outline(path, opened);
@@ -267,7 +268,7 @@ TEST_CASE("add_bookmarks_to_pdf reports a missing file named in any script")
 
     for (const auto& [script, name] : unicode_names) {
         INFO(script);
-        auto path = directory.path() / fs::path(std::u8string(name) + u8".pdf");
+        auto path = directory.path() / fs::path(u8string(name) + u8".pdf");
 
         CHECK(add_bookmarks_to_pdf(path, {Bookmark("one", 1)}) != BookmarkResult::Success);
         CHECK_FALSE(file_exists(path));
@@ -286,7 +287,7 @@ TEST_CASE("add_text_to_pdf saves to a PDF whose name and directory are in any sc
         auto text = utf8_bytes(name);
 
         CHECK(add_text_to_pdf(path, text, 1, 100, 100, 12, "Helvetica", 0, 0, 0) == TextResult::Success);
-        CHECK(file_names(path.parent_path()) == std::vector<std::u8string> {path.filename().u8string()});
+        CHECK(file_names(path.parent_path()) == vector<u8string> {path.filename().u8string()});
 
         bool opened = false;
         auto annotations = read_annotations(path, opened);
@@ -305,7 +306,7 @@ TEST_CASE("add_text_to_pdf reports a missing file named in any script")
 
     for (const auto& [script, name] : unicode_names) {
         INFO(script);
-        auto path = directory.path() / fs::path(std::u8string(name) + u8".pdf");
+        auto path = directory.path() / fs::path(u8string(name) + u8".pdf");
 
         CHECK(add_text_to_pdf(path, "one", 1, 100, 100, 12, "Helvetica", 0, 0, 0) == TextResult::DocumentOpenFailed);
         CHECK_FALSE(file_exists(path));
@@ -346,7 +347,7 @@ TEST_CASE("add_freetext_with_custom_font reads the font and saves the PDF, both 
 
         CHECK(add_freetext_with_custom_font(path, "A", 1, 100, 100, 20, 20, 12, "Arial", font, 0, 0, 0) ==
               TextResult::Success);
-        CHECK(file_names(path.parent_path()) == std::vector<std::u8string> {path.filename().u8string()});
+        CHECK(file_names(path.parent_path()) == vector<u8string> {path.filename().u8string()});
 
         bool opened = false;
         auto annotations = read_annotations(path, opened);

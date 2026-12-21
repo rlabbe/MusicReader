@@ -13,6 +13,7 @@
 #include "config_file.h"
 #include "qt_utils.h"
 
+using namespace std;
 
 ConfigDialog::ConfigDialog(ConfigFile& config, QWidget* parent)
     : QDialog(parent)

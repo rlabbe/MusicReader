@@ -1,5 +1,6 @@
 #include "border.h"
 
+using namespace std;
 
 Border find_content_edges(const QImage& img, int black_pixel_threshold)
 {
@@ -30,13 +31,13 @@ Border find_content_edges(const QImage& img, int black_pixel_threshold)
     int binary_stride = binary.bytesPerLine();
 
     auto count_black_pixels = [&](const uchar* line, int length) -> int {
-        return std::count(line, line + length, 0);
+        return count(line, line + length, 0);
     };
 
     int top = 0, bottom = height, left = 0, right = width;
 
-    std::vector<int> counts;
-    counts.reserve(std::max(width, height));
+    vector<int> counts;
+    counts.reserve(max(width, height));
 
     // maybe an odd algorithm, but, find first significant black grouping of pixels
     // on a scan line. Then, back up and if previous lines also had black, keep going

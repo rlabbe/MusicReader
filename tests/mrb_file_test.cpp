@@ -11,6 +11,7 @@
 #include "temp_directory.h"
 #include "unicode_names.h"
 
+using namespace std;
 namespace fs = std::filesystem;
 
 
@@ -42,7 +43,7 @@ TEST_CASE("parse_on_off sets the result for on and off")
 
 TEST_CASE("parse_on_off rejects anything else and leaves the result unchanged")
 {
-    for (std::string value : {"", "On", "OFF", "true", "1", " on", "on ", "onn"}) {
+    for (string value : {"", "On", "OFF", "true", "1", " on", "on ", "onn"}) {
         bool result = true;
         CHECK_FALSE(parse_on_off(value, result));
         CHECK(result);
@@ -75,16 +76,16 @@ TEST_CASE("is_pdf rejects directories, other extensions and missing paths")
 // it names, and reads it with read_mrb.
 namespace {
 
-bool read_text(const fs::path& directory, const std::string& text, MRBSpecification& mrb, std::string& error)
+bool read_text(const fs::path& directory, const string& text, MRBSpecification& mrb, string& error)
 {
     auto mrb_path = directory / "book.mrb";
     write_file(mrb_path, text);
     return read_mrb(mrb_path, mrb, error);
 }
 
-bool names_line(const std::string& error, int line)
+bool names_line(const string& error, int line)
 {
-    return error.find("line " + std::to_string(line)) != std::string::npos;
+    return error.find("line " + to_string(line)) != string::npos;
 }
 
 } // namespace
@@ -110,7 +111,7 @@ TEST_CASE("read_mrb reads the example in the format document")
                 "\"#1 Prelude.mscz\"\n";
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     REQUIRE(read_text(dir, text, mrb, error));
 
     CHECK(mrb.mrb_path == dir / "book.mrb");
@@ -139,7 +140,7 @@ TEST_CASE("read_mrb uses the defaults when there are no settings")
     write_file(directory.path() / "one.pdf");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     REQUIRE(read_text(directory.path(), "one\n", mrb, error));
 
     CHECK(mrb.book_path == directory.path() / "book.pdf");
@@ -158,7 +159,7 @@ TEST_CASE("read_mrb reads outline on and off, with or without spaces")
     write_file(directory.path() / "one.pdf");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     REQUIRE(read_text(directory.path(), "outline = off\none\n", mrb, error));
     CHECK_FALSE(mrb.do_outline);
 
@@ -176,9 +177,9 @@ TEST_CASE("read_mrb rejects an outline value other than on or off")
     REQUIRE_FALSE(directory.path().empty());
     write_file(directory.path() / "one.pdf");
 
-    for (std::string value : {"maybe", "On", "OFF", "1", ""}) {
+    for (string value : {"maybe", "On", "OFF", "1", ""}) {
         MRBSpecification mrb;
-        std::string error;
+        string error;
         CHECK_FALSE(read_text(directory.path(), "outline = " + value + "\none\n", mrb, error));
         CHECK(names_line(error, 1));
     }
@@ -193,7 +194,7 @@ TEST_CASE("read_mrb ignores comments, blank lines and spaces around a line")
     write_file(directory.path() / "two.pdf");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     REQUIRE(read_text(directory.path(), "# comment\n\n   \t\n  # indented comment\n   one   \n\ttwo\t\n", mrb, error));
 
     REQUIRE(mrb.entries.size() == 2u);
@@ -210,7 +211,7 @@ TEST_CASE("read_mrb reads a file with Windows line endings")
     write_file(directory.path() / "two.pdf");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     REQUIRE(read_text(directory.path(), "outline = off\r\none | First\r\ntwo\r\n", mrb, error));
 
     CHECK_FALSE(mrb.do_outline);
@@ -227,7 +228,7 @@ TEST_CASE("read_mrb trims spaces around an unquoted file name and bookmark")
     write_file(directory.path() / "one.pdf");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     REQUIRE(read_text(directory.path(), "one   |   Grand March  \n", mrb, error));
 
     REQUIRE(mrb.entries.size() == 1u);
@@ -243,7 +244,7 @@ TEST_CASE("read_mrb uses the file name without extension for an empty bookmark")
     write_file(directory.path() / "one.mscz");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     REQUIRE(read_text(directory.path(), "one.mscz |\n", mrb, error));
 
     REQUIRE(mrb.entries.size() == 1u);
@@ -263,7 +264,7 @@ TEST_CASE("read_mrb finds a bare name as a score before a PDF")
     write_file(dir / "four.pdf");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     REQUIRE(read_text(dir, "one\ntwo\nthree\nfour\n", mrb, error));
 
     REQUIRE(mrb.entries.size() == 4u);
@@ -284,7 +285,7 @@ TEST_CASE("read_mrb takes a name with an extension as written")
     write_file(directory.path() / "one.pdf");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     REQUIRE(read_text(directory.path(), "one.pdf\n", mrb, error));
 
     REQUIRE(mrb.entries.size() == 1u);
@@ -300,7 +301,7 @@ TEST_CASE("read_mrb finds a bare name that contains a dot")
     write_file(directory.path() / "Op. 17.mscz");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     REQUIRE(read_text(directory.path(), "Op. 17\n", mrb, error));
 
     REQUIRE(mrb.entries.size() == 1u);
@@ -317,7 +318,7 @@ TEST_CASE("read_mrb rejects two scores with the same name")
     write_file(directory.path() / "one.mscx");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     CHECK_FALSE(read_text(directory.path(), "one\n", mrb, error));
     CHECK(names_line(error, 1));
 }
@@ -330,7 +331,7 @@ TEST_CASE("read_mrb rejects a document that does not exist")
     write_file(directory.path() / "one.txt");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     CHECK_FALSE(read_text(directory.path(), "missing\n", mrb, error));
     CHECK(names_line(error, 1));
 
@@ -351,7 +352,7 @@ TEST_CASE("read_mrb rejects a document name with a directory")
     write_file(directory.path() / "two.mscz");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     CHECK_FALSE(read_text(directory.path(), "sub/one.mscz\n", mrb, error));
     CHECK_FALSE(read_text(directory.path(), "sub\\one.mscz\n", mrb, error));
     CHECK_FALSE(read_text(directory.path(), "sub/../two.mscz\n", mrb, error));
@@ -365,7 +366,7 @@ TEST_CASE("read_mrb rejects a book_filename with a directory")
     write_file(directory.path() / "one.pdf");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     CHECK_FALSE(read_text(directory.path(), "book_filename = sub/book.pdf\none\n", mrb, error));
     CHECK_FALSE(read_text(directory.path(), "book_filename = ../book.pdf\none\n", mrb, error));
 }
@@ -378,7 +379,7 @@ TEST_CASE("read_mrb reads quoted text as written, with \"\" for one quote")
     write_file(directory.path() / "one.pdf");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     auto text = "book_filename = \"my \"\"best\"\" book.pdf\"\n"
                 "one | \"Part | Two\"\n"
                 "one | \"say \"\"hi\"\"\"\n"
@@ -402,7 +403,7 @@ TEST_CASE("read_mrb reads a quoted document name that would read as a setting")
     write_file(directory.path() / "outline = x.pdf");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     REQUIRE(read_text(directory.path(), "\"outline = x.pdf\"\n", mrb, error));
     REQUIRE(mrb.entries.size() == 1u);
     CHECK(mrb.entries[0].score_path == directory.path() / "outline = x.pdf");
@@ -421,7 +422,7 @@ TEST_CASE("read_mrb reads a line that starts with a setting name but has no = as
     write_file(directory.path() / "outline notes.pdf");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     REQUIRE(read_text(directory.path(), "outline notes\n", mrb, error));
     REQUIRE(mrb.entries.size() == 1u);
     CHECK(mrb.entries[0].score_path == directory.path() / "outline notes.pdf");
@@ -434,9 +435,9 @@ TEST_CASE("read_mrb rejects bad quoting and names the line")
     REQUIRE_FALSE(directory.path().empty());
     write_file(directory.path() / "one.pdf");
 
-    for (std::string line : {"\"one.pdf", "\"one.pdf\" x", "one | \"Part", "one | \"Part\" Two"}) {
+    for (string line : {"\"one.pdf", "\"one.pdf\" x", "one | \"Part", "one | \"Part\" Two"}) {
         MRBSpecification mrb;
-        std::string error;
+        string error;
         CHECK_FALSE(read_text(directory.path(), "# comment\none\n" + line + "\n", mrb, error));
         CHECK(names_line(error, 3));
     }
@@ -450,7 +451,7 @@ TEST_CASE("read_mrb rejects a document line with more than a file name and a boo
     write_file(directory.path() / "one.pdf");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     CHECK_FALSE(read_text(directory.path(), "one | a | b\n", mrb, error));
     CHECK(names_line(error, 1));
 }
@@ -462,7 +463,7 @@ TEST_CASE("read_mrb rejects a document line with no file name")
     REQUIRE_FALSE(directory.path().empty());
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     CHECK_FALSE(read_text(directory.path(), "| Grand March\n", mrb, error));
     CHECK(names_line(error, 1));
 
@@ -478,7 +479,7 @@ TEST_CASE("read_mrb rejects an unquoted book_filename that contains |")
     write_file(directory.path() / "one.pdf");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     CHECK_FALSE(read_text(directory.path(), "book_filename = a|b.pdf\none\n", mrb, error));
     CHECK(names_line(error, 1));
 }
@@ -490,7 +491,7 @@ TEST_CASE("read_mrb rejects a file with no documents")
     REQUIRE_FALSE(directory.path().empty());
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     CHECK_FALSE(read_text(directory.path(), "", mrb, error));
     CHECK_FALSE(read_text(directory.path(), "# only a comment\noutline = off\n", mrb, error));
 }
@@ -502,7 +503,7 @@ TEST_CASE("read_mrb rejects a .mrb file that does not exist")
     REQUIRE_FALSE(directory.path().empty());
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     CHECK_FALSE(read_mrb(directory.path() / "missing.mrb", mrb, error));
     CHECK_FALSE(error.empty());
 }
@@ -516,7 +517,7 @@ TEST_CASE("read_mrb replaces what an earlier read stored")
     write_file(directory.path() / "two.pdf");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     REQUIRE(read_text(directory.path(), "outline = off\none\ntwo\n", mrb, error));
     REQUIRE(read_text(directory.path(), "two\n", mrb, error));
 
@@ -535,7 +536,7 @@ TEST_CASE("read_mrb finds a document written in another case")
     write_file(directory.path() / "one.mscz");
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     REQUIRE(read_text(directory.path(), "ONE\nONE.MSCZ\n", mrb, error));
     REQUIRE(mrb.entries.size() == 2u);
     CHECK(mrb.entries[0].convert_to_pdf);
@@ -550,17 +551,17 @@ TEST_CASE("read_mrb finds a document written in another case")
 namespace {
 
 // Creates the directory "<name> dir" in parent and returns its path.
-fs::path named_directory(const fs::path& parent, std::u8string_view name)
+fs::path named_directory(const fs::path& parent, u8string_view name)
 {
-    auto directory = parent / fs::path(std::u8string(name) + u8" dir");
+    auto directory = parent / fs::path(u8string(name) + u8" dir");
     fs::create_directory(directory);
     return directory;
 }
 
 // The path of the file "<name><suffix>" in directory.
-fs::path named_file(const fs::path& directory, std::u8string_view name, std::u8string_view suffix)
+fs::path named_file(const fs::path& directory, u8string_view name, u8string_view suffix)
 {
-    return directory / fs::path(std::u8string(name) + std::u8string(suffix));
+    return directory / fs::path(u8string(name) + u8string(suffix));
 }
 
 } // namespace
@@ -579,7 +580,7 @@ TEST_CASE("read_mrb reads a .mrb file whose name and directory are in any script
         write_file(mrb_path, "one\n");
 
         MRBSpecification mrb;
-        std::string error;
+        string error;
         REQUIRE(read_mrb(mrb_path, mrb, error));
         CHECK(mrb.mrb_path.native() == mrb_path.native());
         CHECK(mrb.book_path.native() == named_file(dir, name, u8".pdf").native());
@@ -605,7 +606,7 @@ TEST_CASE("read_mrb finds documents named in any script, with or without the ext
         auto text = utf8_bytes(name) + "\n" + utf8_bytes(name) + " 2.pdf\n";
 
         MRBSpecification mrb;
-        std::string error;
+        string error;
         REQUIRE(read_text(dir, text, mrb, error));
         REQUIRE(mrb.entries.size() == 2u);
 
@@ -636,7 +637,7 @@ TEST_CASE("read_mrb reads bookmark text, quoted names and book_filename in any s
                     ".mscz\" | \"" + utf8_bytes(name) + " \"\"one\"\"\"\n";
 
         MRBSpecification mrb;
-        std::string error;
+        string error;
         REQUIRE(read_text(dir, text, mrb, error));
         CHECK(mrb.book_path.native() == named_file(dir, name, u8" book.pdf").native());
         REQUIRE(mrb.entries.size() == 1u);
@@ -659,9 +660,9 @@ TEST_CASE("read_mrb reports a missing document named in any script, and names it
         write_file(named_file(dir, name, u8".mscz"));
 
         MRBSpecification mrb;
-        std::string error;
+        string error;
         CHECK_FALSE(read_text(dir, utf8_bytes(name) + "x\n", mrb, error));
-        CHECK(error.find(utf8_bytes(name) + "x") != std::string::npos);
+        CHECK(error.find(utf8_bytes(name) + "x") != string::npos);
     }
 }
 
@@ -678,10 +679,10 @@ TEST_CASE("read_mrb reports two scores with one stem in any script as ambiguous,
         write_file(named_file(dir, name, u8".musicxml"));
 
         MRBSpecification mrb;
-        std::string error;
+        string error;
         CHECK_FALSE(read_text(dir, utf8_bytes(name) + "\n", mrb, error));
-        CHECK(error.find(utf8_bytes(name) + ".mscz") != std::string::npos);
-        CHECK(error.find(utf8_bytes(name) + ".musicxml") != std::string::npos);
+        CHECK(error.find(utf8_bytes(name) + ".mscz") != string::npos);
+        CHECK(error.find(utf8_bytes(name) + ".musicxml") != string::npos);
     }
 }
 
@@ -696,7 +697,7 @@ TEST_CASE("read_mrb does not treat the two Unicode normalization forms of a name
     write_file(directory.path() / fs::path(u8"\u00c9tude.mscz"));
 
     MRBSpecification mrb;
-    std::string error;
+    string error;
     REQUIRE(read_text(directory.path(), "\xC3\x89tude\n", mrb, error));
     CHECK(mrb.entries[0].score_path.filename().u8string() == u8"\u00c9tude.mscz");
 

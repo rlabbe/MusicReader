@@ -12,21 +12,22 @@
 #include "logger.h"
 #pragma warning(disable : 4611) // disable warning about _setjump not working with c++ destructors
 
+using namespace std;
 namespace fs = std::filesystem;
 
 // Global MuPDF locking setup
-static std::mutex mupdf_mutexes[FZ_LOCK_MAX];
+static mutex mupdf_mutexes[FZ_LOCK_MAX];
 
 
 void lock_mutex(void* user, int lock)
 {
-    static_cast<std::mutex*>(user)[lock].lock();
+    static_cast<mutex*>(user)[lock].lock();
 }
 
 
 void unlock_mutex(void* user, int lock)
 {
-    static_cast<std::mutex*>(user)[lock].unlock();
+    static_cast<mutex*>(user)[lock].unlock();
 }
 
 
@@ -37,7 +38,7 @@ fz_locks_context get_locks_context()
 }
 
 
-PixmapData render_page_seh(fz_context* ctx, fz_document* doc, int page_num, int dpi, std::atomic<bool>& quit_now)
+PixmapData render_page_seh(fz_context* ctx, fz_document* doc, int page_num, int dpi, atomic<bool>& quit_now)
 {
     PixmapData result {
         .ctx = ctx, .data = nullptr, .width = 0, .height = 0, .stride = 0, .depth = 0, .size = 0, .success = false};
@@ -61,7 +62,7 @@ PixmapData render_page_seh(fz_context* ctx, fz_document* doc, int page_num, int 
         result.success = true;
 
     } __except (EXCEPTION_EXECUTE_HANDLER) {
-        // logger::error("Access violation while rendering page " + std::to_string(page_num));
+        // logger::error("Access violation while rendering page " + to_string(page_num));
     }
 
     return result;
@@ -82,7 +83,7 @@ void close_fitz(fz_context* ctx, fz_document* doc)
 }
 
 
-std::pair<fz_context*, fz_document*> open_fitz(const fs::path& filename)
+pair<fz_context*, fz_document*> open_fitz(const fs::path& filename)
 {
     fz_locks_context locks = get_locks_context();
     fz_context* ctx = fz_new_context(nullptr, &locks, FZ_STORE_DEFAULT);
@@ -169,7 +170,7 @@ QImage::Format image_format(const PixmapData& data)
 }
 
 
-BookmarkResult add_bookmarks_to_pdf(const fs::path& pdf_filename, const std::vector<Bookmark>& bookmarks)
+BookmarkResult add_bookmarks_to_pdf(const fs::path& pdf_filename, const vector<Bookmark>& bookmarks)
 {
     fz_context* ctx = nullptr;
     fz_document* fz_doc = nullptr;
@@ -220,8 +221,8 @@ BookmarkResult add_bookmarks_to_pdf(const fs::path& pdf_filename, const std::vec
             pdf_dict_put(ctx, outlines, PDF_NAME(Type), PDF_NAME(Outlines));
 
             // Recursive function to create bookmark items
-            std::function<pdf_obj*(const std::vector<Bookmark>&, pdf_obj*)> create_bookmarks =
-                [&](const std::vector<Bookmark>& bmarks, pdf_obj* parent) -> pdf_obj* {
+            function<pdf_obj*(const vector<Bookmark>&, pdf_obj*)> create_bookmarks = [&](const vector<Bookmark>& bmarks,
+                                                                                         pdf_obj* parent) -> pdf_obj* {
                 pdf_obj* first = nullptr;
                 pdf_obj* last = nullptr;
                 int count = 0;
@@ -318,12 +319,12 @@ BookmarkResult add_bookmarks_to_pdf(const fs::path& pdf_filename, const std::vec
 }
 
 TextResult add_text_to_pdf(const fs::path& pdf_filename,
-                           const std::string& text,
+                           const string& text,
                            int page_num,
                            float x,
                            float y,
                            float font_size,
-                           const std::string& font_name,
+                           const string& font_name,
                            int r,
                            int g,
                            int b)
@@ -499,9 +500,9 @@ TextResult add_text_to_pdf(const fs::path& pdf_filename,
 }
 
 
-std::string codepoint_to_utf8(int cp)
+string codepoint_to_utf8(int cp)
 {
-    std::string s;
+    string s;
     if (cp < 0x80) {
         s.push_back(static_cast<char>(cp));
     } else if (cp < 0x800) {
@@ -521,7 +522,7 @@ std::string codepoint_to_utf8(int cp)
 }
 
 
-GlyphMetrics measure_glyph(const fs::path& font_file, const std::string& font_family, int codepoint, float font_size)
+GlyphMetrics measure_glyph(const fs::path& font_file, const string& font_family, int codepoint, float font_size)
 {
     GlyphMetrics m {0.0f, 0.0f, 0.0f, 0.0f};
 
@@ -558,14 +559,14 @@ GlyphMetrics measure_glyph(const fs::path& font_file, const std::string& font_fa
 
 
 TextResult add_freetext_with_custom_font(const fs::path& pdf_filename,
-                                         const std::string& text,
+                                         const string& text,
                                          int page_num,
                                          float x,
                                          float y,
                                          float width,
                                          float height,
                                          float font_size,
-                                         const std::string& font_family,
+                                         const string& font_family,
                                          const fs::path& font_file,
                                          int r,
                                          int g,
@@ -633,8 +634,8 @@ TextResult add_freetext_with_custom_font(const fs::path& pdf_filename,
                     descent = d;
                     any = true;
                 } else {
-                    ascent = std::max(ascent, a);
-                    descent = std::max(descent, d);
+                    ascent = max(ascent, a);
+                    descent = max(descent, d);
                 }
                 p += n;
             }
@@ -666,7 +667,7 @@ TextResult add_freetext_with_custom_font(const fs::path& pdf_filename,
 
         // Expand the on page rect height to fit the font's ink box if the
         // caller's height is too small. Width is left to the caller.
-        float final_height = std::max(height, ink_height);
+        float final_height = max(height, ink_height);
 
         annot = pdf_create_annot(ctx, page, PDF_ANNOT_FREE_TEXT);
         fz_rect rect = fz_make_rect(x, y, x + width, y + final_height);
@@ -746,7 +747,7 @@ QImage qimage_from_pixmapdata(const PixmapData& data)
 }
 
 
-QImage render_page(fz_context* ctx, fz_document* doc, int page_num, int dpi, std::atomic<bool>& quit_now)
+QImage render_page(fz_context* ctx, fz_document* doc, int page_num, int dpi, atomic<bool>& quit_now)
 {
     PixmapData data = render_page_seh(ctx, doc, page_num, dpi, quit_now);
     if (!data.success)

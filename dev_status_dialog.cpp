@@ -17,7 +17,9 @@
 #pragma comment(lib, "psapi.lib")
 #pragma comment(lib, "pdh.lib")
 
-QString format_page_ranges(const std::vector<int>& pages);
+using namespace std;
+
+QString format_page_ranges(const vector<int>& pages);
 
 DevStatusDialog* DevStatusDialog::instance_ = nullptr;
 
@@ -106,7 +108,7 @@ void DevStatusDialog::closeEvent(QCloseEvent* event)
 {
     // Save size and position to config when dialog is closed
     QRect geom = geometry();
-    std::array<int, 4> dialog_size = {geom.x(), geom.y(), geom.width(), geom.height()};
+    array<int, 4> dialog_size = {geom.x(), geom.y(), geom.width(), geom.height()};
     config_.set_dev_size(dialog_size);
 
     QDialog::closeEvent(event);

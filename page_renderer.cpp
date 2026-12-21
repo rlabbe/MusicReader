@@ -3,6 +3,8 @@
 #include "performance_mode.h"
 #include <algorithm>
 
+using namespace std;
+
 PageRenderer::PageRenderer(Document* document)
     : document_(document)
     , current_index_(1)
@@ -32,16 +34,16 @@ int PageRenderer::current_index() const
 }
 
 
-std::string PageRenderer::current_page_display() const
+string PageRenderer::current_page_display() const
 {
     Position pos = index_to_position(current_index_);
     return format_display(pos.physical_page, pos.segment_index);
 }
 
 
-std::vector<std::string> PageRenderer::get_all_page_displays() const
+vector<string> PageRenderer::get_all_page_displays() const
 {
-    std::vector<std::string> displays;
+    vector<string> displays;
 
     if (!document_)
         return displays;
@@ -222,14 +224,14 @@ Page PageRenderer::crop_page(const Page& page, int physical_page, int segment_in
 }
 
 
-std::string PageRenderer::format_display(int physical_page, int segment_index) const
+string PageRenderer::format_display(int physical_page, int segment_index) const
 {
     int seg_count = segment_count(physical_page);
     if (seg_count == 1)
-        return std::to_string(physical_page);
+        return to_string(physical_page);
 
     char letter = 'a' + static_cast<char>(segment_index);
-    return std::to_string(physical_page) + letter;
+    return to_string(physical_page) + letter;
 }
 
 

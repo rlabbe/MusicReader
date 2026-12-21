@@ -36,6 +36,7 @@
 #include "poly_metronome_dialog.h"
 #include "poly_metronome.h"
 
+using namespace std;
 namespace fs = std::filesystem;
 
 constexpr int hide_mouse_timeout_ms = 5000;
@@ -104,7 +105,7 @@ PDFViewer* MusicReader::current_tab() const
     return nullptr;
 }
 
-std::shared_ptr<Document> MusicReader::current_document(const std::string& log_msg) const
+shared_ptr<Document> MusicReader::current_document(const string& log_msg) const
 {
     SAFE_METHOD;
 
@@ -117,7 +118,7 @@ std::shared_ptr<Document> MusicReader::current_document(const std::string& log_m
     return nullptr;
 }
 
-std::pair<int, bool> MusicReader::current_page(const std::string& log_msg) const
+pair<int, bool> MusicReader::current_page(const string& log_msg) const
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -140,7 +141,7 @@ fs::path MusicReader::current_document_name() const
     return doc ? doc->filename() : fs::path();
 }
 
-std::shared_ptr<Document> MusicReader::document_at(int index) const
+shared_ptr<Document> MusicReader::document_at(int index) const
 {
     SAFE_METHOD;
 
@@ -166,7 +167,7 @@ PDFViewer* MusicReader::viewer_tab(int index) const
     return nullptr;
 }
 
-PDFViewer* MusicReader::current_viewer(const std::string& log_err) const
+PDFViewer* MusicReader::current_viewer(const string& log_err) const
 {
     SAFE_METHOD;
     try {
@@ -317,7 +318,7 @@ PDFViewer* MusicReader::open_pdf_in_tab(const fs::path& filename, int page, PDFV
     return viewer;
 }
 
-std::shared_ptr<Document> MusicReader::open_pdf_document(const fs::path& filename, int page_num)
+shared_ptr<Document> MusicReader::open_pdf_document(const fs::path& filename, int page_num)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -328,15 +329,15 @@ std::shared_ptr<Document> MusicReader::open_pdf_document(const fs::path& filenam
             return {};
         }
 
-        auto doc = std::make_shared<Document>(filename, config_.dpi(), page_num);
+        auto doc = make_shared<Document>(filename, config_.dpi(), page_num);
         connect(doc.get(), &Document::bookmarks_loaded, this, [this]() {
             bookmark_panel_->populate();
             update_background();
         });
         return doc;
-    } catch (const std::exception& e) {
+    } catch (const exception& e) {
         logger::error("Error opening document {}: {}", filename.string(), e.what());
-        display_error_message("Error opening document " + filename.string() + ": " + std::string(e.what()));
+        display_error_message("Error opening document " + filename.string() + ": " + string(e.what()));
         return {};
     }
 }
@@ -400,12 +401,12 @@ void MusicReader::restore_open_documents()
     {
         // Sort documents by tab_order to restore correct tab positions
         auto sorted_docs = docs_info;
-        std::sort(sorted_docs.begin(), sorted_docs.end(), [](const OpenDocument& a, const OpenDocument& b) {
+        sort(sorted_docs.begin(), sorted_docs.end(), [](const OpenDocument& a, const OpenDocument& b) {
             return a.tab_order < b.tab_order;
         });
 
-        std::vector<PDFViewer*> viewers;
-        std::vector<std::shared_ptr<Document>> documents;
+        vector<PDFViewer*> viewers;
+        vector<shared_ptr<Document>> documents;
 
         for (auto doc_info : sorted_docs) {
             logger::debug("restoring document {} at page {} with tab_order {}", path_to_utf8(doc_info.filename),
@@ -445,7 +446,7 @@ void MusicReader::restore_open_documents()
         } else {
             // If saved tab index is invalid, focus on most recently accessed document
             auto most_recent =
-                std::min_element(docs_info.begin(), docs_info.end(), [](const OpenDocument& a, const OpenDocument& b) {
+                min_element(docs_info.begin(), docs_info.end(), [](const OpenDocument& a, const OpenDocument& b) {
                     return a.access_order < b.access_order;
                 });
             if (most_recent != docs_info.end()) {
@@ -777,8 +778,8 @@ void MusicReader::save_window_state_to_config()
     config_.set_open_tab(tab_widget_->currentIndex());
 
     // Ensure position values are non-negative to prevent config errors
-    int x = std::max(0, pos().x());
-    int y = std::max(0, pos().y());
+    int x = max(0, pos().x());
+    int y = max(0, pos().y());
     int width = size().width();
     int height = size().height();
 
@@ -849,7 +850,7 @@ void MusicReader::update_recent_files_list()
     open_recent_menu_->addAction(open_selected);
     open_recent_menu_->addSeparator();
 
-    for (const auto& path : std::views::reverse(config_.recent_documents())) {
+    for (const auto& path : views::reverse(config_.recent_documents())) {
         auto display_text = to_qstring(path);
         QAction* action = new QAction(display_text, this);
         action->setToolTip(display_text);
@@ -859,7 +860,7 @@ void MusicReader::update_recent_files_list()
     }
 
     connect(open_selected, &QAction::triggered, this, [this]() {
-        std::vector<fs::path> to_open;
+        vector<fs::path> to_open;
         for (QAction* a : open_recent_menu_->actions()) {
             if (a->isCheckable() && a->isChecked())
                 to_open.push_back(path_from_qstring(a->data().toString()));
@@ -1229,7 +1230,7 @@ DetachedWindow* MusicReader::create_detached_window()
     });
 
     connect(window, &QObject::destroyed, this, [this, window]() {
-        std::erase(detached_windows_, window);
+        erase(detached_windows_, window);
         if (!quitting_)
             save_open_documents_to_config();
     });
@@ -1308,7 +1309,7 @@ void MusicReader::save_open_documents_to_config()
     SAFE_METHOD;
     TRACE_CALL;
 
-    std::vector<OpenDocument> open_documents;
+    vector<OpenDocument> open_documents;
 
     const auto add_viewer = [this, &open_documents](PDFViewer* pdf_viewer, int tab_order) {
         if (!pdf_viewer)
@@ -1446,7 +1447,7 @@ void MusicReader::restore_window_state()
     }
 }
 
-void MusicReader::display_error_message(const std::string& msg)
+void MusicReader::display_error_message(const string& msg)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -1459,7 +1460,7 @@ void MusicReader::display_error_message(const std::string& msg)
     mbox.exec();
 }
 
-bool MusicReader::display_query(const std::string& msg)
+bool MusicReader::display_query(const string& msg)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -1485,7 +1486,7 @@ void MusicReader::update_memory_usage()
         GlobalMemoryStatusEx(&mem_status);
 
         int pct = static_cast<int>(100.0 * usage / mem_status.ullTotalPhys);
-        std::string msg = "Mem: " + format_byte_size(usage) + " (" + std::to_string(pct) + "%)";
+        string msg = "Mem: " + format_byte_size(usage) + " (" + to_string(pct) + "%)";
         status_bar_->set_memory_usage(msg);
     }
 }
@@ -1658,9 +1659,9 @@ void MusicReader::copy_log_to_clipboard()
         return;
     EmptyClipboard();
 
-    std::string contents = logger::get_log_content();
+    string contents = logger::get_log_content();
     const QString text = QString::fromUtf8(contents.c_str(), static_cast<int>(contents.size()));
-    const std::wstring wide = text.toStdWString();
+    const wstring wide = text.toStdWString();
     const size_t bytes = (wide.size() + 1) * sizeof(wchar_t);
 
     HGLOBAL hglob = GlobalAlloc(GMEM_MOVEABLE, bytes);
@@ -1943,8 +1944,8 @@ void MusicReader::open_config_dialog()
             on_config_saved();
             update_logging_level();
         }
-    } catch (const std::exception& e) {
-        logger::error("Failed to open settings dialog: " + std::string(e.what()));
+    } catch (const exception& e) {
+        logger::error("Failed to open settings dialog: " + string(e.what()));
     }
 }
 
@@ -1956,8 +1957,8 @@ void MusicReader::open_musescore_export_dialog()
     try {
         ExportMuseScoreDialog dialog(this);
         dialog.exec();
-    } catch (const std::exception& e) {
-        logger::error("Failed to open MuseScore export dialog: " + std::string(e.what()));
+    } catch (const exception& e) {
+        logger::error("Failed to open MuseScore export dialog: " + string(e.what()));
     }
 }
 
@@ -1969,8 +1970,8 @@ void MusicReader::open_create_book_dialog()
     try {
         CreateBookDialog dialog(this);
         dialog.exec();
-    } catch (const std::exception& e) {
-        logger::error("Failed to open the create book dialog: " + std::string(e.what()));
+    } catch (const exception& e) {
+        logger::error("Failed to open the create book dialog: " + string(e.what()));
     }
 }
 
@@ -2044,10 +2045,10 @@ void MusicReader::show_keyboard_shortcuts()
     };
     struct Section {
         QString name;
-        std::vector<Entry> entries;
+        vector<Entry> entries;
     };
 
-    const std::vector<Section> sections = {
+    const vector<Section> sections = {
         {             "Navigation",
          {
          {"Page Down / Down / Space / Right", "Next page"},
@@ -2167,13 +2168,13 @@ void MusicReader::open_tour_dialog()
     try {
         TourDialog dialog(this);
         dialog.exec();
-    } catch (const std::exception& e) {
-        logger::error("Failed to open tour dialog: " + std::string(e.what()));
-        display_error_message("Failed to open tour dialog: " + std::string(e.what()));
+    } catch (const exception& e) {
+        logger::error("Failed to open tour dialog: " + string(e.what()));
+        display_error_message("Failed to open tour dialog: " + string(e.what()));
     }
 }
 
-std::optional<FontInfo> MusicReader::show_font_picker(QWidget* parent, const FontInfo& current)
+optional<FontInfo> MusicReader::show_font_picker(QWidget* parent, const FontInfo& current)
 {
     QDialog dialog(parent);
     dialog.setWindowTitle("Select Annotation Font");
@@ -2237,7 +2238,7 @@ std::optional<FontInfo> MusicReader::show_font_picker(QWidget* parent, const Fon
     layout->addWidget(button_box);
 
     if (dialog.exec() != QDialog::Accepted)
-        return std::nullopt;
+        return nullopt;
 
     FontInfo result;
     result.family = font_combo->currentText().toStdString();
@@ -2358,16 +2359,16 @@ void MusicReader::show_metronome_dialog()
         // dialog off the new desktop.
         QRect avail = target_screen->availableGeometry();
         if (pos[2] > 0 && pos[3] > 0) {
-            int w = std::min(pos[2], avail.width());
-            int h = std::min(pos[3], avail.height());
+            int w = min(pos[2], avail.width());
+            int h = min(pos[3], avail.height());
             metronome_dialog_->resize(w, h);
         }
         if (pos[0] >= 0 && pos[1] >= 0 && QGuiApplication::screenAt(QPoint(pos[0], pos[1]))) {
             // Saved top left still lands on a connected screen. Nudge inward
             // if the (possibly clamped) size would now extend past the edge.
             QSize sz = metronome_dialog_->size();
-            int x = std::min(pos[0], avail.right() - sz.width() + 1);
-            int y = std::min(pos[1], avail.bottom() - sz.height() + 1);
+            int x = min(pos[0], avail.right() - sz.width() + 1);
+            int y = min(pos[1], avail.bottom() - sz.height() + 1);
             metronome_dialog_->move(x, y);
         } else {
             // No saved position, or the monitor it was on is gone. Centre on
@@ -2431,7 +2432,7 @@ void MusicReader::initialize_fast_search()
 
         // Use mutex to safely initialize
         {
-            std::lock_guard<std::mutex> lock(fast_search_mutex_);
+            lock_guard<mutex> lock(fast_search_mutex_);
 
             // Create the dialog. The constructor loads and prepares the file display while hidden
             fast_search_dialog_ = new FastFileSearchDialog(this, config_, size);
@@ -2447,7 +2448,7 @@ void MusicReader::open_fast_search_dialog()
     TRACE_FUNCTION;
 
     {
-        std::unique_lock<std::mutex> lock(fast_search_mutex_);
+        unique_lock<mutex> lock(fast_search_mutex_);
         if (!fast_search_initialized_)
             fast_search_cv_.wait(lock, [this]() {
                 return fast_search_initialized_;
@@ -2458,15 +2459,15 @@ void MusicReader::open_fast_search_dialog()
         tab_widget_->setEnabled(false);
         fast_search_dialog_->show_dialog();
         // fast_search_dialog_->exec();
-    } catch (const std::exception& e) {
-        logger::error("Failed to open fast search dialog: " + std::string(e.what()));
+    } catch (const exception& e) {
+        logger::error("Failed to open fast search dialog: " + string(e.what()));
     }
 
     tab_widget_->setEnabled(true);
 
     // Save dialog geometry
     QRect geometry = fast_search_dialog_->geometry();
-    std::array<int, 4> size = {geometry.x(), geometry.y(), geometry.width(), geometry.height()};
+    array<int, 4> size = {geometry.x(), geometry.y(), geometry.width(), geometry.height()};
 
     {
         ConfigFileGroupSave group_saver(config_);
@@ -2527,7 +2528,7 @@ void MusicReader::setup_UI()
     bookmark_panel_->adjust_width();
 
     // Determine content width, ensuring a reasonable minimum
-    int content_width = std::max(bookmark_panel_->width() + 20, 100);
+    int content_width = max(bookmark_panel_->width() + 20, 100);
 
     // Set initial splitter sizes: Bookmark panel gets calculated width, rest goes to document view
     splitter_->setSizes({content_width, width() - content_width});
@@ -2553,7 +2554,7 @@ void MusicReader::setup_UI()
         // cast to void just to avoid warning that we are discarding the return value. ugh.
         connect(autosave_timer, &QTimer::timeout, this, [this]() {
             // Collect the documents on the UI thread; the worker only saves them.
-            std::vector<std::shared_ptr<Document>> documents;
+            vector<shared_ptr<Document>> documents;
             for (int i = 0; i < tab_widget_->count(); ++i) {
                 auto doc = document_at(i);
                 if (doc)

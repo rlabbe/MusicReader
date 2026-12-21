@@ -22,6 +22,7 @@
 #include <fstream>
 #include <qmessagebox.h>
 
+using namespace std;
 namespace fs = std::filesystem;
 
 
@@ -53,7 +54,7 @@ Document::~Document()
 
     // Wait for any in-progress save to complete before we save final state
     {
-        std::unique_lock<std::mutex> lock(save_state_mutex_);
+        unique_lock<mutex> lock(save_state_mutex_);
         save_cv_.wait(lock, [this]() {
             return !is_saving_;
         });
@@ -62,9 +63,9 @@ Document::~Document()
     // Lock released before save() to avoid deadlock (save() also acquires save_state_mutex_)
 
     // Do final save directly here since save() checks being_destroyed_ and would skip
-    std::vector<Bookmark> bookmarks_copy;
+    vector<Bookmark> bookmarks_copy;
     {
-        std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+        lock_guard<recursive_mutex> lock(bookmark_mutex_);
         bookmarks_copy = bookmarks_;
     }
 
@@ -85,7 +86,7 @@ Page Document::get_page(int page_num, bool is_current, int width_px) const
     auto count = page_count();
 
     if (page_num < 1 || page_num > count) {
-        logger::error(std::format("Invalid page number: {} for {}", page_num, path_to_utf8(filename_)));
+        logger::error(format("Invalid page number: {} for {}", page_num, path_to_utf8(filename_)));
         if (count == 0)
             return Page(page_num);
         else
@@ -104,7 +105,7 @@ Page Document::get_page(int page_num, bool is_current, int width_px) const
     if (!ctx || !doc)
         return Page(page_num);
 
-    std::atomic<bool> quit_now {false};
+    atomic<bool> quit_now {false};
     QImage img;
     fz_try(ctx)
     {
@@ -153,7 +154,7 @@ void Document::initialize_document()
     fz_catch(ctx)
     {
         logger::error("MuPDF exception while loading bookmarks{}: {}", path_to_utf8(filename_),
-                      std::string(fz_caught_message(ctx)));
+                      string(fz_caught_message(ctx)));
         bookmarks_.clear();
         modified_ = true; // this will make it save the bookmarks changes at the end of this function
     }
@@ -194,7 +195,7 @@ void Document::initialize_document()
 }
 
 
-std::pair<float, float> Document::get_page_dimensions_points(int page_num) const
+pair<float, float> Document::get_page_dimensions_points(int page_num) const
 {
     SAFE_METHOD;
 
@@ -239,7 +240,7 @@ bool Document::reparent_bookmark(Bookmark bookmark, const BookmarkHandle& new_pa
     SAFE_METHOD;
     TRACE_CALL;
 
-    std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+    lock_guard<recursive_mutex> lock(bookmark_mutex_);
     if (bookmarks_.empty())
         return false;
 
@@ -253,7 +254,7 @@ bool Document::reparent_bookmark(Bookmark bookmark, const BookmarkHandle& new_pa
         if (old_parent)
             old_parent->remove_child(bookmark.handle_);
     } else {
-        auto it = std::remove_if(bookmarks_.begin(), bookmarks_.end(), [&](const Bookmark& b) {
+        auto it = remove_if(bookmarks_.begin(), bookmarks_.end(), [&](const Bookmark& b) {
             return b.handle_ == bookmark.handle_;
         });
         bookmarks_.erase(it, bookmarks_.end());
@@ -266,11 +267,11 @@ bool Document::reparent_bookmark(Bookmark bookmark, const BookmarkHandle& new_pa
             return false;
         new_parent->add_child(bookmark);
         bookmark.parent_handle_ = new_parent_handle;
-        std::sort(new_parent->children_.begin(), new_parent->children_.end(), bookmark_sort);
+        sort(new_parent->children_.begin(), new_parent->children_.end(), bookmark_sort);
     } else {
         bookmark.parent_handle_.clear();
-        bookmarks_.push_back(std::move(bookmark));
-        std::sort(bookmarks_.begin(), bookmarks_.end(), bookmark_sort);
+        bookmarks_.push_back(move(bookmark));
+        sort(bookmarks_.begin(), bookmarks_.end(), bookmark_sort);
     }
     modified_ = true;
     return true;
@@ -282,7 +283,7 @@ bool Document::indent_bookmark(const BookmarkHandle& handle)
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+    lock_guard<recursive_mutex> lock(bookmark_mutex_);
     if (bookmarks_.empty())
         return false;
 
@@ -299,14 +300,14 @@ bool Document::indent_bookmark(const BookmarkHandle& handle)
 
     // If the bookmark is already top level, find its previous sibling
     if (!bookmark->parent_handle_) {
-        auto it = std::find_if(bookmarks_.begin(), bookmarks_.end(), [&](const Bookmark& b) {
+        auto it = find_if(bookmarks_.begin(), bookmarks_.end(), [&](const Bookmark& b) {
             return b.handle_ == handle;
         });
         if (it == bookmarks_.begin())
             return false; // Cannot indent first item (no previous sibling)
 
-        auto new_parent = std::prev(it); // Move under previous sibling
-        bookmarks_.erase(it);            // Remove from top level list before reparenting
+        auto new_parent = prev(it); // Move under previous sibling
+        bookmarks_.erase(it);       // Remove from top level list before reparenting
         return reparent_bookmark(bookmark_copy, new_parent->handle_, true);
     } else {
         // Find the current parent and locate the previous sibling within that parent
@@ -314,14 +315,14 @@ bool Document::indent_bookmark(const BookmarkHandle& handle)
         if (!parent)
             return false; // Parent not found (shouldn't happen)
 
-        auto it = std::find_if(parent->children_.begin(), parent->children_.end(), [&](const Bookmark& b) {
+        auto it = find_if(parent->children_.begin(), parent->children_.end(), [&](const Bookmark& b) {
             return b.handle_ == handle;
         });
         if (it == parent->children_.begin())
             return false; // Cannot indent first child (no previous sibling)
 
-        auto new_parent = std::prev(it); // Move under previous sibling
-        parent->children_.erase(it);     // Remove from old parent before reparenting
+        auto new_parent = prev(it);  // Move under previous sibling
+        parent->children_.erase(it); // Remove from old parent before reparenting
         return reparent_bookmark(bookmark_copy, new_parent->handle_, true);
     }
     return false;
@@ -333,7 +334,7 @@ bool Document::unindent_bookmark(const BookmarkHandle& handle)
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+    lock_guard<recursive_mutex> lock(bookmark_mutex_);
     if (bookmarks_.empty())
         return false;
 
@@ -368,10 +369,9 @@ bool Document::unindent_bookmark(const BookmarkHandle& handle)
         if (!grandparent)
             return false;
 
-        auto parent_it =
-            std::find_if(grandparent->children_.begin(), grandparent->children_.end(), [&](const Bookmark& b) {
-                return b.handle_ == parent->handle_;
-            });
+        auto parent_it = find_if(grandparent->children_.begin(), grandparent->children_.end(), [&](const Bookmark& b) {
+            return b.handle_ == parent->handle_;
+        });
 
         if (parent_it != grandparent->children_.end())
             grandparent->children_.insert(parent_it + 1, bookmark);
@@ -379,7 +379,7 @@ bool Document::unindent_bookmark(const BookmarkHandle& handle)
             grandparent->children_.push_back(bookmark);
     } else {
         // Parent was top level, so insert at top level right after parent
-        auto parent_it = std::find_if(bookmarks_.begin(), bookmarks_.end(), [&](const Bookmark& b) {
+        auto parent_it = find_if(bookmarks_.begin(), bookmarks_.end(), [&](const Bookmark& b) {
             return b.handle_ == parent->handle_;
         });
 
@@ -393,12 +393,12 @@ bool Document::unindent_bookmark(const BookmarkHandle& handle)
     return true;
 }
 
-bool Document::rename_bookmark(const BookmarkHandle& handle, const std::string& title)
+bool Document::rename_bookmark(const BookmarkHandle& handle, const string& title)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+    lock_guard<recursive_mutex> lock(bookmark_mutex_);
     if (bookmarks_.empty())
         return false;
 
@@ -418,7 +418,7 @@ bool Document::remove_bookmark(const BookmarkHandle& handle)
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+    lock_guard<recursive_mutex> lock(bookmark_mutex_);
     if (bookmarks_.empty())
         return false;
 
@@ -439,14 +439,14 @@ bool Document::remove_bookmark(const BookmarkHandle& handle)
 }
 
 
-std::pair<BookmarkHandle, bool> Document::add_bookmark(const std::string& title, int page_num)
+pair<BookmarkHandle, bool> Document::add_bookmark(const string& title, int page_num)
 {
     return add_bookmark(title, page_num, BookmarkHandle());
 }
 
 
-std::pair<BookmarkHandle, bool>
-Document::add_bookmark(const std::string& title, int page_num, const BookmarkHandle& parent_handle)
+pair<BookmarkHandle, bool>
+Document::add_bookmark(const string& title, int page_num, const BookmarkHandle& parent_handle)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -461,7 +461,7 @@ Document::add_bookmark(const std::string& title, int page_num, const BookmarkHan
         auto parent = find_bookmark(parent_handle);
         if (parent) {
             auto insert_pos =
-                std::upper_bound(parent->children_.begin(), parent->children_.end(), new_bookmark, bookmark_sort);
+                upper_bound(parent->children_.begin(), parent->children_.end(), new_bookmark, bookmark_sort);
             parent->children_.insert(insert_pos, new_bookmark);
         }
     } else {
@@ -472,11 +472,11 @@ Document::add_bookmark(const std::string& title, int page_num, const BookmarkHan
             new_bookmark.parent_handle_ = best_parent;
             auto parent = find_bookmark(best_parent);
             auto insert_pos =
-                std::upper_bound(parent->children_.begin(), parent->children_.end(), new_bookmark, bookmark_sort);
+                upper_bound(parent->children_.begin(), parent->children_.end(), new_bookmark, bookmark_sort);
             parent->children_.insert(insert_pos, new_bookmark);
         } else {
             // Add to top level
-            auto insert_pos = std::upper_bound(bookmarks_.begin(), bookmarks_.end(), new_bookmark, bookmark_sort);
+            auto insert_pos = upper_bound(bookmarks_.begin(), bookmarks_.end(), new_bookmark, bookmark_sort);
             bookmarks_.insert(insert_pos, new_bookmark);
         }
     }
@@ -486,13 +486,13 @@ Document::add_bookmark(const std::string& title, int page_num, const BookmarkHan
 }
 
 
-BookmarkHandle Document::find_deepest_parent_for_page(int page_num, const std::vector<Bookmark>& bookmarks)
+BookmarkHandle Document::find_deepest_parent_for_page(int page_num, const vector<Bookmark>& bookmarks)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
 
     // Flatten all bookmarks into page order with their parents
-    std::vector<std::pair<int, BookmarkHandle>> flattened;
+    vector<pair<int, BookmarkHandle>> flattened;
     flatten_bookmarks(bookmarks, BookmarkHandle(), flattened);
 
     // Find where page_num fits in the sequence
@@ -522,16 +522,16 @@ bool Document::save()
         return false;
 
     {
-        std::lock_guard<std::mutex> lock(save_state_mutex_);
+        lock_guard<mutex> lock(save_state_mutex_);
         if (is_saving_ || !modified_)
             return false;
         is_saving_ = true;
     }
     TRACE_FUNCTION;
 
-    std::vector<Bookmark> bookmarks_copy;
+    vector<Bookmark> bookmarks_copy;
     {
-        std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+        lock_guard<recursive_mutex> lock(bookmark_mutex_);
         bookmarks_copy = bookmarks_;
         modified_ = false;
     }
@@ -549,12 +549,12 @@ bool Document::save()
 
     if (!success) {
         // Restore modified state if save failed
-        std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+        lock_guard<recursive_mutex> lock(bookmark_mutex_);
         modified_ = true;
     }
 
     {
-        std::lock_guard<std::mutex> lock(save_state_mutex_);
+        lock_guard<mutex> lock(save_state_mutex_);
         is_saving_ = false;
     }
     save_cv_.notify_all();
@@ -571,7 +571,7 @@ void Document::save_performance_data()
 
 void Document::wait_for_save()
 {
-    std::unique_lock<std::mutex> lock(save_state_mutex_);
+    unique_lock<mutex> lock(save_state_mutex_);
     save_cv_.wait(lock, [this]() {
         return !is_saving_;
     });
@@ -582,11 +582,11 @@ void Document::discard_changes()
 {
     // A save that is running sets modified_ again when it fails, so it has to
     // end first.
-    std::unique_lock<std::mutex> lock(save_state_mutex_);
+    unique_lock<mutex> lock(save_state_mutex_);
     save_cv_.wait(lock, [this]() {
         return !is_saving_;
     });
-    std::lock_guard<std::recursive_mutex> bookmark_lock(bookmark_mutex_);
+    lock_guard<recursive_mutex> bookmark_lock(bookmark_mutex_);
     modified_ = false;
 }
 
@@ -608,13 +608,13 @@ void Document::undo()
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+    lock_guard<recursive_mutex> lock(bookmark_mutex_);
 
     if (undo_stack_.empty())
         return;
 
     redo_stack_.push_back(bookmarks_);
-    bookmarks_ = std::move(undo_stack_.back());
+    bookmarks_ = move(undo_stack_.back());
     undo_stack_.pop_back();
 
     modified_ = true;
@@ -626,13 +626,13 @@ void Document::redo()
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+    lock_guard<recursive_mutex> lock(bookmark_mutex_);
 
     if (redo_stack_.empty())
         return;
 
     undo_stack_.push_back(bookmarks_);
-    bookmarks_ = std::move(redo_stack_.back());
+    bookmarks_ = move(redo_stack_.back());
     redo_stack_.pop_back();
 
     modified_ = true;
@@ -707,7 +707,7 @@ bool Document::add_music_symbol_annotation(int page_num,
     ann.rect_top_pdf_ = baseline_y + m.ascent;
 
     {
-        std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+        lock_guard<recursive_mutex> lock(bookmark_mutex_);
         annotations_.push_back(ann);
     }
 
@@ -720,13 +720,13 @@ bool Document::change_annotation_font(const AnnotationHandle& handle, const Font
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    std::optional<Annotation> old_ann;
+    optional<Annotation> old_ann;
     bool is_music = false;
     char32_t codepoint = no_music_symbol;
     float baseline_x = 0.0f, baseline_y = 0.0f;
     int page_num = 0;
     {
-        std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+        lock_guard<recursive_mutex> lock(bookmark_mutex_);
         auto* annotation = find_annotation(handle);
         if (!annotation)
             return false;
@@ -745,7 +745,7 @@ bool Document::change_annotation_font(const AnnotationHandle& handle, const Font
         Annotation new_ann = *old_ann;
         new_ann.font_info_ = new_font;
         {
-            std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+            lock_guard<recursive_mutex> lock(bookmark_mutex_);
             auto* annotation = find_annotation(handle);
             if (annotation)
                 annotation->font_info_ = new_font;
@@ -792,7 +792,7 @@ bool Document::change_annotation_font(const AnnotationHandle& handle, const Font
     }
 
     {
-        std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+        lock_guard<recursive_mutex> lock(bookmark_mutex_);
         auto* annotation = find_annotation(handle);
         if (annotation) {
             annotation->font_info_ = new_font;
@@ -817,7 +817,7 @@ bool Document::add_annotation(const Annotation& annotation)
     bool save_success = add_annotation_to_pdf(ann_copy);
 
     if (save_success) {
-        std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+        lock_guard<recursive_mutex> lock(bookmark_mutex_);
         annotations_.push_back(ann_copy); // Use copy with updated rect from PDF
     }
 
@@ -829,12 +829,12 @@ bool Document::remove_annotation(const AnnotationHandle& handle)
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    std::optional<Annotation> ann_copy;
+    optional<Annotation> ann_copy;
     {
-        std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+        lock_guard<recursive_mutex> lock(bookmark_mutex_);
 
         // Find and copy the annotation before removal
-        auto it = std::find_if(annotations_.begin(), annotations_.end(), [&](const Annotation& a) {
+        auto it = find_if(annotations_.begin(), annotations_.end(), [&](const Annotation& a) {
             return a.handle_ == handle;
         });
         if (it == annotations_.end()) {
@@ -850,15 +850,15 @@ bool Document::remove_annotation(const AnnotationHandle& handle)
     return save_success;
 }
 
-bool Document::edit_text_annotation(const AnnotationHandle& handle, const std::string& new_text)
+bool Document::edit_text_annotation(const AnnotationHandle& handle, const string& new_text)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    std::optional<Annotation> old_ann;
-    std::optional<Annotation> new_ann;
+    optional<Annotation> old_ann;
+    optional<Annotation> new_ann;
     {
-        std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+        lock_guard<recursive_mutex> lock(bookmark_mutex_);
 
         auto* annotation = find_annotation(handle);
         if (!annotation)
@@ -879,10 +879,10 @@ bool Document::move_annotation(const AnnotationHandle& handle, float new_x, floa
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    std::optional<Annotation> old_ann;
-    std::optional<Annotation> new_ann;
+    optional<Annotation> old_ann;
+    optional<Annotation> new_ann;
     {
-        std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+        lock_guard<recursive_mutex> lock(bookmark_mutex_);
 
         auto* annotation = find_annotation(handle);
         if (!annotation)
@@ -904,7 +904,7 @@ void Document::move_annotation_in_memory(const AnnotationHandle& handle, float n
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+    lock_guard<recursive_mutex> lock(bookmark_mutex_);
 
     auto* annotation = find_annotation(handle);
     if (!annotation)
@@ -925,10 +925,10 @@ bool Document::save_moved_annotation(const AnnotationHandle& handle, float origi
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    std::optional<Annotation> old_ann;
-    std::optional<Annotation> new_ann;
+    optional<Annotation> old_ann;
+    optional<Annotation> new_ann;
     {
-        std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+        lock_guard<recursive_mutex> lock(bookmark_mutex_);
 
         auto* annotation = find_annotation(handle);
         if (!annotation)
@@ -994,7 +994,7 @@ QImage Document::render_page_with_preview_annotation(int page_num, const Annotat
 
         // Tight rect + manual appearance so preview matches add_annotation_to_pdf.
         float font_size = preview_annotation.font_info_.size;
-        std::string base14_name = normalize_to_base14_font(preview_annotation.font_info_.family);
+        string base14_name = normalize_to_base14_font(preview_annotation.font_info_.family);
         auto [cr, cg, cb] = preview_annotation.font_info_.color;
         float color[3] = {cr / 255.0f, cg / 255.0f, cb / 255.0f};
 
@@ -1017,8 +1017,8 @@ QImage Document::render_page_with_preview_annotation(int page_num, const Annotat
                     ink_descent = d;
                     any = true;
                 } else {
-                    ink_ascent = std::max(ink_ascent, a);
-                    ink_descent = std::max(ink_descent, d);
+                    ink_ascent = max(ink_ascent, a);
+                    ink_descent = max(ink_descent, d);
                 }
                 p += n;
             }
@@ -1182,8 +1182,8 @@ QImage Document::render_page_with_moved_annotation(int page_num,
                 const char* contents = pdf_annot_contents(ctx, annot);
 
                 constexpr float tolerance = 1.0f;
-                bool x_match = std::abs(annot_rect.x0 - original_x) < tolerance;
-                bool y_match = std::abs(annot_rect.y0 - old_rect_y0) < tolerance;
+                bool x_match = abs(annot_rect.x0 - original_x) < tolerance;
+                bool y_match = abs(annot_rect.y0 - old_rect_y0) < tolerance;
                 bool text_match = ann->is_music_symbol_ ? true : (contents && ann->text_ == contents);
 
                 if (x_match && y_match && text_match)
@@ -1242,12 +1242,12 @@ QImage Document::render_page_with_moved_annotation(int page_num,
 }
 
 
-std::vector<Annotation> Document::load_annotations_from_pdf(fz_context* ctx, fz_document* doc)
+vector<Annotation> Document::load_annotations_from_pdf(fz_context* ctx, fz_document* doc)
 {
     SAFE_METHOD;
     TRACE_CALL;
 
-    std::vector<Annotation> annotations;
+    vector<Annotation> annotations;
     if (!ctx || !doc)
         return annotations;
 
@@ -1289,7 +1289,7 @@ std::vector<Annotation> Document::load_annotations_from_pdf(fz_context* ctx, fz_
                         const char* text = pdf_to_text_string(ctx, contents);
 
                         // Extract font, size, and color from default appearance
-                        std::string font_name;
+                        string font_name;
                         float font_size = 12.0f;
                         int r = 0, g = 0, b = 0;
 
@@ -1299,45 +1299,44 @@ std::vector<Annotation> Document::load_annotations_from_pdf(fz_context* ctx, fz_
                             const char* da_str = pdf_to_text_string(ctx, da);
                             if (da_str) {
                                 // Parse DA string format: "/FontName FontSize Tf r g b rg"
-                                std::string da_string(da_str);
+                                string da_string(da_str);
 
                                 // Extract font name (starts with /)
                                 size_t font_start = da_string.find('/');
-                                if (font_start != std::string::npos) {
+                                if (font_start != string::npos) {
                                     size_t font_end = da_string.find(' ', font_start);
-                                    if (font_end != std::string::npos) {
+                                    if (font_end != string::npos) {
                                         font_name = da_string.substr(font_start + 1, font_end - font_start - 1);
                                     }
                                 }
 
                                 // Extract font size (number before "Tf")
                                 size_t tf_pos = da_string.find("Tf");
-                                if (tf_pos != std::string::npos) {
+                                if (tf_pos != string::npos) {
                                     size_t size_start = da_string.rfind(' ', tf_pos - 1);
-                                    if (size_start != std::string::npos) {
+                                    if (size_start != string::npos) {
                                         size_start = da_string.rfind(' ', size_start - 1);
-                                        if (size_start != std::string::npos) {
-                                            std::string size_str =
-                                                da_string.substr(size_start + 1, tf_pos - size_start - 1);
-                                            font_size = std::stof(size_str);
+                                        if (size_start != string::npos) {
+                                            string size_str = da_string.substr(size_start + 1, tf_pos - size_start - 1);
+                                            font_size = stof(size_str);
                                         }
                                     }
                                 }
 
                                 // Extract color (three numbers before "rg")
                                 size_t rg_pos = da_string.find("rg");
-                                if (rg_pos != std::string::npos) {
+                                if (rg_pos != string::npos) {
                                     // Find the three color values before "rg"
-                                    std::istringstream iss(da_string.substr(0, rg_pos));
-                                    std::string token;
-                                    std::vector<std::string> tokens;
+                                    istringstream iss(da_string.substr(0, rg_pos));
+                                    string token;
+                                    vector<string> tokens;
                                     while (iss >> token) {
                                         tokens.push_back(token);
                                     }
                                     if (tokens.size() >= 3) {
-                                        float rf = std::stof(tokens[tokens.size() - 3]);
-                                        float gf = std::stof(tokens[tokens.size() - 2]);
-                                        float bf = std::stof(tokens[tokens.size() - 1]);
+                                        float rf = stof(tokens[tokens.size() - 3]);
+                                        float gf = stof(tokens[tokens.size() - 2]);
+                                        float bf = stof(tokens[tokens.size() - 1]);
                                         r = static_cast<int>(rf * 255);
                                         g = static_cast<int>(gf * 255);
                                         b = static_cast<int>(bf * 255);
@@ -1382,8 +1381,8 @@ std::vector<Annotation> Document::load_annotations_from_pdf(fz_context* ctx, fz_
                                 baseline_y = coords.rect_top_to_baseline_pdf(y1, font_size);
                             }
 
-                            Annotation annotation(text ? std::string(text) : std::string(), page_idx + 1, x, baseline_y,
-                                                  width, height, loaded_font);
+                            Annotation annotation(text ? string(text) : string(), page_idx + 1, x, baseline_y, width,
+                                                  height, loaded_font);
                             annotation.is_music_symbol_ = is_music;
                             annotation.symbol_ = static_cast<char32_t>(recovered_codepoint);
                             annotation.rect_top_pdf_ = y1;
@@ -1418,11 +1417,11 @@ void Document::reload_annotations()
         return;
     }
 
-    std::vector<Annotation> loaded = load_annotations_from_pdf(ctx, doc);
+    vector<Annotation> loaded = load_annotations_from_pdf(ctx, doc);
     close_fitz(ctx, doc);
 
-    std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
-    annotations_ = std::move(loaded);
+    lock_guard<recursive_mutex> lock(bookmark_mutex_);
+    annotations_ = move(loaded);
 
     logger::debug("Reloaded {} annotations from PDF", annotations_.size());
 }
@@ -1470,8 +1469,8 @@ bool Document::add_annotation_to_pdf(Annotation& ann)
         // the visual glyph height).
         float page_height = page_bounds.y1 - page_bounds.y0;
         float font_size = ann.font_info_.size;
-        std::string mupdf_font_name = pdf_font_to_mupdf_font(ann.font_info_.family);
-        std::string base14_name = normalize_to_base14_font(ann.font_info_.family);
+        string mupdf_font_name = pdf_font_to_mupdf_font(ann.font_info_.family);
+        string base14_name = normalize_to_base14_font(ann.font_info_.family);
         auto [cr, cg, cb] = ann.font_info_.color;
 
         measure_font = fz_new_base14_font(ctx, base14_name.c_str());
@@ -1494,8 +1493,8 @@ bool Document::add_annotation_to_pdf(Annotation& ann)
                     ink_descent = d;
                     any = true;
                 } else {
-                    ink_ascent = std::max(ink_ascent, a);
-                    ink_descent = std::max(ink_descent, d);
+                    ink_ascent = max(ink_ascent, a);
+                    ink_descent = max(ink_descent, d);
                 }
                 p += n;
             }
@@ -1631,8 +1630,8 @@ bool Document::delete_annotation_from_pdf(const Annotation& ann)
                 // don't always survive the PDF text string round trip cleanly,
                 // and a single glyph at an exact rect is unique enough.
                 constexpr float tolerance = 1.0f;
-                bool x_match = std::abs(annot_rect.x0 - ann.x_) < tolerance;
-                bool y_match = std::abs(annot_rect.y0 - rect_y0) < tolerance;
+                bool x_match = abs(annot_rect.x0 - ann.x_) < tolerance;
+                bool y_match = abs(annot_rect.y0 - rect_y0) < tolerance;
                 bool text_match = ann.is_music_symbol_ ? true : (contents && ann.text_ == contents);
 
                 if (x_match && y_match && text_match) {
@@ -1710,8 +1709,8 @@ bool Document::update_annotation_in_pdf(const Annotation& old_ann, const Annotat
                 const char* contents = pdf_annot_contents(ctx, annot);
 
                 constexpr float tolerance = 1.0f;
-                bool x_match = std::abs(annot_rect.x0 - old_ann.x_) < tolerance;
-                bool y_match = std::abs(annot_rect.y0 - old_rect_y0) < tolerance;
+                bool x_match = abs(annot_rect.x0 - old_ann.x_) < tolerance;
+                bool y_match = abs(annot_rect.y0 - old_rect_y0) < tolerance;
                 // SMuFL contents don't reliably round trip through pdf text
                 // strings, so position alone identifies a music symbol.
                 bool text_match = old_ann.is_music_symbol_ ? true : (contents && old_ann.text_ == contents);
@@ -1742,7 +1741,7 @@ bool Document::update_annotation_in_pdf(const Annotation& old_ann, const Annotat
             // Let mupdf rebuild the appearance from /DA
             // and /Contents using its Base-14 writer.
             pdf_set_annot_contents(ctx, target, new_ann.text_.c_str());
-            std::string mupdf_font_name = pdf_font_to_mupdf_font(new_ann.font_info_.family);
+            string mupdf_font_name = pdf_font_to_mupdf_font(new_ann.font_info_.family);
             auto [cr, cg, cb] = new_ann.font_info_.color;
             float color[3] = {cr / 255.0f, cg / 255.0f, cb / 255.0f};
             pdf_set_annot_default_appearance(ctx, target, mupdf_font_name.c_str(), new_ann.font_info_.size, 3, color);
@@ -1783,10 +1782,10 @@ bool Document::set_bookmarks_from_file()
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    std::vector<Bookmark> loaded;
+    vector<Bookmark> loaded;
     try {
         loaded = document_info::read_bookmarks(filename_);
-    } catch (const std::exception& e) {
+    } catch (const exception& e) {
         logger::error("Failed to read bookmarks from info file for {}: {}", path_to_utf8(filename_), e.what());
         return false;
     }
@@ -1797,7 +1796,7 @@ bool Document::set_bookmarks_from_file()
 
     // Reject the import outright if any bookmark points outside the document.
     int pages = page_count();
-    std::function<bool(const std::vector<Bookmark>&)> pages_in_range = [&](const std::vector<Bookmark>& list) {
+    function<bool(const vector<Bookmark>&)> pages_in_range = [&](const vector<Bookmark>& list) {
         for (const auto& bm : list) {
             if (bm.page_num_.has_value() && (bm.page_num_.value() < 1 || bm.page_num_.value() > pages))
                 return false;
@@ -1811,9 +1810,9 @@ bool Document::set_bookmarks_from_file()
         return false;
     }
 
-    std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+    lock_guard<recursive_mutex> lock(bookmark_mutex_);
     undo_stack_.push_back(bookmarks_);
-    bookmarks_ = std::move(loaded);
+    bookmarks_ = move(loaded);
     modified_ = true;
     emit bookmarks_loaded();
     logger::info("Loaded bookmarks from info file for {}", path_to_utf8(filename_));
@@ -1826,9 +1825,9 @@ bool Document::save_bookmarks_to_file()
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    std::vector<Bookmark> bookmarks_copy;
+    vector<Bookmark> bookmarks_copy;
     {
-        std::lock_guard<std::recursive_mutex> lock(bookmark_mutex_);
+        lock_guard<recursive_mutex> lock(bookmark_mutex_);
         if (bookmarks_.empty())
             return false;
         bookmarks_copy = bookmarks_;

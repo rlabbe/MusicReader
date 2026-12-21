@@ -18,24 +18,25 @@
 #include <cstdlib>
 #include <exception>
 
+using namespace std;
 namespace fs = std::filesystem;
 
 
 // put here to avoid including spdlog.h in the header file
-static std::shared_ptr<spdlog::logger> logger_;
+static shared_ptr<spdlog::logger> logger_;
 
 
 namespace {
 
 #ifdef _WIN32
-std::string process_executable_path()
+string process_executable_path()
 {
     wchar_t buffer[MAX_PATH] {};
     DWORD length = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
     if (length == 0)
         return {};
     int needed = WideCharToMultiByte(CP_UTF8, 0, buffer, static_cast<int>(length), nullptr, 0, nullptr, nullptr);
-    std::string path(static_cast<size_t>(needed), '\0');
+    string path(static_cast<size_t>(needed), '\0');
     WideCharToMultiByte(CP_UTF8, 0, buffer, static_cast<int>(length), path.data(), needed, nullptr, nullptr);
     return path;
 }
@@ -43,14 +44,14 @@ std::string process_executable_path()
 
 // Names one address as module+offset and, when the pdb is next to the exe, as
 // symbol+offset.
-std::string describe_address(DWORD64 address)
+string describe_address(DWORD64 address)
 {
-    std::string text = std::format("0x{:016X}", address);
+    string text = format("0x{:016X}", address);
 
     IMAGEHLP_MODULE64 module {};
     module.SizeOfStruct = sizeof(module);
     if (SymGetModuleInfo64(GetCurrentProcess(), address, &module) && module.BaseOfImage != 0)
-        text += std::format(" {}+0x{:X}", std::string_view(module.ModuleName), address - module.BaseOfImage);
+        text += format(" {}+0x{:X}", string_view(module.ModuleName), address - module.BaseOfImage);
 
     char storage[sizeof(SYMBOL_INFO) + 512] {};
     auto* symbol = reinterpret_cast<SYMBOL_INFO*>(storage);
@@ -58,7 +59,7 @@ std::string describe_address(DWORD64 address)
     symbol->MaxNameLen = 511;
     DWORD64 displacement = 0;
     if (SymFromAddr(GetCurrentProcess(), address, &displacement, symbol))
-        text += std::format(" {}+0x{:X}", std::string_view(symbol->Name), displacement);
+        text += format(" {}+0x{:X}", string_view(symbol->Name), displacement);
 
     return text;
 }
@@ -66,7 +67,7 @@ std::string describe_address(DWORD64 address)
 
 // The bytes the cpu was trying to execute, which often says what kind of
 // object was being touched.
-std::string format_instruction_bytes(DWORD64 address)
+string format_instruction_bytes(DWORD64 address)
 {
     unsigned char bytes[16] {};
     SIZE_T count = 0;
@@ -74,9 +75,9 @@ std::string format_instruction_bytes(DWORD64 address)
         count == 0)
         return "unreadable";
 
-    std::string text;
+    string text;
     for (SIZE_T i = 0; i < count; ++i)
-        text += std::format("{}{:02X}", i == 0 ? "" : " ", bytes[i]);
+        text += format("{}{:02X}", i == 0 ? "" : " ", bytes[i]);
     return text;
 }
 
@@ -104,14 +105,14 @@ LONG CALLBACK on_stack_overflow(EXCEPTION_POINTERS* info)
 }
 
 
-std::string narrow(const wchar_t* text)
+string narrow(const wchar_t* text)
 {
     if (!text)
         return {};
     const int needed = WideCharToMultiByte(CP_UTF8, 0, text, -1, nullptr, 0, nullptr, nullptr);
     if (needed <= 1)
         return {};
-    std::string out(static_cast<size_t>(needed), '\0');
+    string out(static_cast<size_t>(needed), '\0');
     WideCharToMultiByte(CP_UTF8, 0, text, -1, out.data(), needed, nullptr, nullptr);
     out.pop_back();
     return out;
@@ -150,14 +151,14 @@ void log_stack_trace()
 // Saves the state of the process to a file that Visual Studio can open. The
 // file holds the call stack of every thread, so the line that crashed can be
 // found without reproducing it under a debugger.
-std::string write_crash_dump(EXCEPTION_POINTERS* info)
+string write_crash_dump(EXCEPTION_POINTERS* info)
 {
     const fs::path directory = fs::path(logger::log_file_path()).parent_path();
 
     SYSTEMTIME now {};
     GetLocalTime(&now);
-    const std::string name = std::format("MusicReader-crash-{:04}{:02}{:02}-{:02}{:02}{:02}.dmp", now.wYear, now.wMonth,
-                                         now.wDay, now.wHour, now.wMinute, now.wSecond);
+    const string name = format("MusicReader-crash-{:04}{:02}{:02}-{:02}{:02}{:02}.dmp", now.wYear, now.wMonth, now.wDay,
+                               now.wHour, now.wMinute, now.wSecond);
     const fs::path path = directory.empty() ? fs::path(name) : directory / name;
 
     HANDLE file =
@@ -176,7 +177,7 @@ std::string write_crash_dump(EXCEPTION_POINTERS* info)
     CloseHandle(file);
 
     if (!written) {
-        std::error_code ignored;
+        error_code ignored;
         fs::remove(path, ignored);
         return {};
     }
@@ -197,7 +198,7 @@ LONG WINAPI crash_filter(EXCEPTION_POINTERS* info)
     const bool have_symbols = SymInitialize(GetCurrentProcess(), nullptr, TRUE) != FALSE;
 
     logger::error("FATAL: unhandled exception 0x{:08X} at {} on thread {}", code,
-                  have_symbols ? describe_address(address) : std::format("0x{:X}", address), GetCurrentThreadId());
+                  have_symbols ? describe_address(address) : format("0x{:X}", address), GetCurrentThreadId());
 
     if (code == EXCEPTION_ACCESS_VIOLATION && info->ExceptionRecord->NumberParameters >= 2) {
         const ULONG_PTR operation = info->ExceptionRecord->ExceptionInformation[0];
@@ -211,7 +212,7 @@ LONG WINAPI crash_filter(EXCEPTION_POINTERS* info)
     if (have_symbols)
         log_stack_trace();
 
-    const std::string dump = write_crash_dump(info);
+    const string dump = write_crash_dump(info);
     if (dump.empty())
         logger::error("FATAL: crash dump could not be written, GetLastError={}", GetLastError());
     else
@@ -227,25 +228,25 @@ LONG WINAPI crash_filter(EXCEPTION_POINTERS* info)
 
 void log_terminate()
 {
-    std::string message = "FATAL: std::terminate";
-    if (auto current = std::current_exception()) {
+    string message = "FATAL: std::terminate";
+    if (auto current = current_exception()) {
         try {
-            std::rethrow_exception(current);
-        } catch (const std::exception& ex) {
-            message += std::format(": {}", ex.what());
+            rethrow_exception(current);
+        } catch (const exception& ex) {
+            message += format(": {}", ex.what());
         } catch (...) {
             message += ": unknown exception";
         }
     }
     logger::error(message);
     logger::flush();
-    std::abort();
+    abort();
 }
 
 } // namespace
 
 
-void set_high_precision(std::shared_ptr<spdlog::logger> logger, bool high_precision, bool date)
+void set_high_precision(shared_ptr<spdlog::logger> logger, bool high_precision, bool date)
 {
     if (!logger)
         return;
@@ -263,28 +264,28 @@ void set_high_precision(std::shared_ptr<spdlog::logger> logger, bool high_precis
 }
 
 
-void logger::configure_logger(const std::string& filename, size_t max_size_kb, bool log_to_console)
+void logger::configure_logger(const string& filename, size_t max_size_kb, bool log_to_console)
 {
     try {
-        std::vector<spdlog::sink_ptr> sinks;
+        vector<spdlog::sink_ptr> sinks;
 
         // Create a rotating file sink (max 1 backup file)
-        sinks.push_back(std::make_shared<spdlog::sinks::rotating_file_sink_mt>(filename, max_size_kb * 1024, 1));
+        sinks.push_back(make_shared<spdlog::sinks::rotating_file_sink_mt>(filename, max_size_kb * 1024, 1));
 
         // Optionally log to console
         if (log_to_console) {
-            sinks.push_back(std::make_shared<spdlog::sinks::stdout_color_sink_mt>());
+            sinks.push_back(make_shared<spdlog::sinks::stdout_color_sink_mt>());
         }
 
-        logger_ = std::make_shared<spdlog::logger>("logger", sinks.begin(), sinks.end());
+        logger_ = make_shared<spdlog::logger>("logger", sinks.begin(), sinks.end());
         spdlog::register_logger(logger_);
         logger_->set_level(spdlog::level::info);
         set_high_precision(logger_, false, false);
         // A crash loses whatever is still buffered, so flush often enough that
         // the lines leading up to it survive.
-        spdlog::flush_every(std::chrono::seconds(1));
-    } catch (const std::exception& ex) {
-        std::cerr << "Failed to initialize logger: " << ex.what() << std::endl;
+        spdlog::flush_every(chrono::seconds(1));
+    } catch (const exception& ex) {
+        cerr << "Failed to initialize logger: " << ex.what() << endl;
     }
 }
 
@@ -303,7 +304,7 @@ void logger::install_crash_handler()
     _set_purecall_handler(on_pure_call);
     _set_invalid_parameter_handler(on_invalid_parameter);
 #endif
-    std::set_terminate(log_terminate);
+    set_terminate(log_terminate);
 }
 
 
@@ -312,12 +313,12 @@ void logger::initialize(bool log_to_console, ConfigFile& cf, size_t max_size_kb)
     SAFE_METHOD;
 
     log_file_path_ = "MusicReader.log";
-    std::cout << "opening log file: " << log_file_path_ << std::endl;
+    cout << "opening log file: " << log_file_path_ << endl;
 
     if (!cf.append_to_log()) {
         try {
             fs::remove(log_file_path_);
-        } catch (const std::exception&) {
+        } catch (const exception&) {
             ; // ignore, this just means the file doesn't exist
         }
     }
@@ -348,7 +349,7 @@ void logger::shutdown()
 }
 
 
-std::string logger::log_file_path()
+string logger::log_file_path()
 {
     return log_file_path_;
 }
@@ -367,34 +368,34 @@ void logger::flush()
 }
 
 
-void logger::info(const std::string& message)
+void logger::info(const string& message)
 {
     if (logger_)
         logger_->info(message);
 }
 
 
-void logger::info(const std::u8string& message)
+void logger::info(const u8string& message)
 {
-    std::string s {reinterpret_cast<const char*>(message.data()), message.size()};
+    string s {reinterpret_cast<const char*>(message.data()), message.size()};
     info(s);
 }
 
 
-void logger::warning(const std::string& message)
+void logger::warning(const string& message)
 {
     if (logger_)
         logger_->warn(message);
 }
 
 
-void logger::warning(const std::u8string& message)
+void logger::warning(const u8string& message)
 {
-    std::string s {reinterpret_cast<const char*>(message.data()), message.size()};
+    string s {reinterpret_cast<const char*>(message.data()), message.size()};
     warning(s);
 }
 
-void logger::error(const std::string& message)
+void logger::error(const string& message)
 {
     if (logger_) {
         logged_error_ = true;
@@ -403,14 +404,14 @@ void logger::error(const std::string& message)
 }
 
 
-void logger::error(const std::u8string& message)
+void logger::error(const u8string& message)
 {
-    std::string s {reinterpret_cast<const char*>(message.data()), message.size()};
+    string s {reinterpret_cast<const char*>(message.data()), message.size()};
     error(s);
 }
 
 
-void logger::debug(const std::string& message)
+void logger::debug(const string& message)
 {
     if (!logger_)
         return;
@@ -420,14 +421,14 @@ void logger::debug(const std::string& message)
 }
 
 
-void logger::debug(const std::u8string& message)
+void logger::debug(const u8string& message)
 {
-    std::string s {reinterpret_cast<const char*>(message.data()), message.size()};
+    string s {reinterpret_cast<const char*>(message.data()), message.size()};
     debug(s);
 }
 
 
-void logger::trace(const std::string& message)
+void logger::trace(const string& message)
 {
     if (!logger_)
         return;
@@ -445,9 +446,9 @@ void logger::trace(const std::string& message)
 }
 
 
-void logger::trace(const std::u8string& message)
+void logger::trace(const u8string& message)
 {
-    std::string s {reinterpret_cast<const char*>(message.data()), message.size()};
+    string s {reinterpret_cast<const char*>(message.data()), message.size()};
     trace(s);
 }
 
@@ -509,7 +510,7 @@ void logger::enable_trace_logging(bool enable)
 }
 
 
-std::string logger::get_log_content()
+string logger::get_log_content()
 {
     if (!logger_)
         return {};
@@ -518,15 +519,15 @@ std::string logger::get_log_content()
 
     auto sinks = logger_->sinks();
     for (const auto& sink : sinks) {
-        auto file_sink = std::dynamic_pointer_cast<spdlog::sinks::rotating_file_sink_mt>(sink);
+        auto file_sink = dynamic_pointer_cast<spdlog::sinks::rotating_file_sink_mt>(sink);
         if (file_sink) {
-            std::string log_path = file_sink->filename();
-            std::ifstream file(log_path);
+            string log_path = file_sink->filename();
+            ifstream file(log_path);
             if (!file.is_open()) {
                 return "";
             }
 
-            std::stringstream buffer;
+            stringstream buffer;
             buffer << file.rdbuf();
             return buffer.str();
         }
@@ -535,28 +536,28 @@ std::string logger::get_log_content()
     return "";
 }
 
-std::string strip_extra_call_info(const std::string& funcsig)
+string strip_extra_call_info(const string& funcsig)
 {
-    if (funcsig.find("<lambda_") != std::string::npos) {
+    if (funcsig.find("<lambda_") != string::npos) {
         size_t lambda_start = funcsig.find("::");
-        if (lambda_start != std::string::npos) {
+        if (lambda_start != string::npos) {
             lambda_start += 2;
             size_t paren_pos = funcsig.find('(', lambda_start);
-            if (paren_pos != std::string::npos) {
-                std::string lambda_part = funcsig.substr(lambda_start, paren_pos - lambda_start) + "()";
+            if (paren_pos != string::npos) {
+                string lambda_part = funcsig.substr(lambda_start, paren_pos - lambda_start) + "()";
                 return lambda_part;
             }
         }
     }
 
     size_t paren_pos = funcsig.find('(');
-    if (paren_pos == std::string::npos)
+    if (paren_pos == string::npos)
         return funcsig;
 
-    std::string before_paren = funcsig.substr(0, paren_pos);
+    string before_paren = funcsig.substr(0, paren_pos);
 
     // Find rightmost space that's not inside angle brackets
-    size_t func_start = std::string::npos;
+    size_t func_start = string::npos;
     int angle_depth = 0;
 
     for (size_t i = before_paren.length(); i-- > 0;) {
@@ -570,26 +571,26 @@ std::string strip_extra_call_info(const std::string& funcsig)
         }
     }
 
-    if (func_start == std::string::npos)
+    if (func_start == string::npos)
         func_start = 0;
 
-    std::string func_name = before_paren.substr(func_start);
+    string func_name = before_paren.substr(func_start);
 
     // Remove template parameters
     size_t template_start = func_name.find('<');
-    if (template_start != std::string::npos)
+    if (template_start != string::npos)
         func_name.resize(template_start);
 
     // Remove class scope prefix (Class::)
     size_t scope_op = func_name.rfind("::");
-    if (scope_op != std::string::npos)
+    if (scope_op != string::npos)
         func_name = func_name.substr(scope_op + 2);
 
     func_name += "()";
     return func_name;
 }
 
-static std::atomic<int> indent_level_;
+static atomic<int> indent_level_;
 
 int indent_level()
 {
