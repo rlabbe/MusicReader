@@ -13,29 +13,6 @@
 using json = nlohmann::json;
 
 
-std::filesystem::path path_to_os_convention(const std::filesystem::path& path)
-{
-    try {
-        return std::filesystem::canonical(std::filesystem::absolute(path));
-    } catch (const std::filesystem::filesystem_error& e) {
-        logger::error("Error canonicalizing path: " + std::string(e.what()));
-        return std::filesystem::absolute(path);
-    }
-}
-
-
-// Implementation of point_to_same_file
-bool point_to_same_file(const std::filesystem::path& path1, const std::filesystem::path& path2)
-{
-    try {
-        return std::filesystem::equivalent(path1, path2);
-    } catch (const std::filesystem::filesystem_error& e) {
-        logger::error("Error comparing files '" + path1.string() + "' and '" + path2.string() + "': " + e.what());
-        return false;
-    }
-}
-
-
 // Helper functions to convert enums to strings
 static std::string theme_to_string(Theme theme)
 {
@@ -88,86 +65,6 @@ static bool string_to_log_level(const std::string& str, LogLevel& level)
         level = LogLevel::DebugAndTrace;
         return true;
     }
-    return false;
-}
-
-
-static std::string toolbar_location_to_string(ToolbarLocation location)
-{
-    switch (location) {
-        case ToolbarLocation::Top: return "top";
-        case ToolbarLocation::Bottom: return "bottom";
-        case ToolbarLocation::Left: return "left";
-        case ToolbarLocation::Right: return "right";
-        default: return "left";
-    }
-}
-
-
-static std::string page_location_to_string(PageLocation location)
-{
-    switch (location) {
-        case PageLocation::Left: return "left";
-        case PageLocation::Center: return "center";
-        default: return "top";
-    }
-}
-
-
-static bool string_to_toolbar_location(const std::string& str, ToolbarLocation& location)
-{
-    if (str == "top") {
-        location = ToolbarLocation::Top;
-        return true;
-    } else if (str == "bottom") {
-        location = ToolbarLocation::Bottom;
-        return true;
-    } else if (str == "left") {
-        location = ToolbarLocation::Left;
-        return true;
-    } else if (str == "right") {
-        location = ToolbarLocation::Right;
-        return true;
-    }
-    location = ToolbarLocation::Left;
-    return false;
-}
-
-
-static bool string_to_page_location(const std::string& str, PageLocation& location)
-{
-    if (str == "left") {
-        location = PageLocation::Left;
-        return true;
-    } else if (str == "center") {
-        location = PageLocation::Center;
-        return true;
-    }
-    location = PageLocation::Left;
-    return false;
-}
-
-
-static std::string page_vertical_location_to_string(PageVerticalLocation location)
-{
-    switch (location) {
-        case PageVerticalLocation::Top: return "top";
-        case PageVerticalLocation::Bottom: return "bottom";
-        default: return "top";
-    }
-}
-
-
-static bool string_to_page_vertical_location(const std::string& str, PageVerticalLocation& location)
-{
-    if (str == "top") {
-        location = PageVerticalLocation::Top;
-        return true;
-    } else if (str == "bottom") {
-        location = PageVerticalLocation::Bottom;
-        return true;
-    }
-    location = PageVerticalLocation::Top;
     return false;
 }
 
@@ -275,7 +172,7 @@ void ConfigFile::read(bool reset_on_error)
         musescore_export_open_after_ = j["musescore_export_open_after"].get<bool>();
 
     if (j.contains("musescore_path") && j["musescore_path"].is_string())
-        musescore_path_ = path_from_utf8(j["musescore_path"].get<std::string>());
+        musescore_path_ = canonical_path(j["musescore_path"].get<std::string>());
 
     if (j.contains("book_save_exports") && j["book_save_exports"].is_boolean())
         book_save_exports_ = j["book_save_exports"].get<bool>();
@@ -300,8 +197,7 @@ void ConfigFile::read(bool reset_on_error)
                 doc["page_count"].is_number_integer()) {
 
                 OpenDocument od;
-                std::string filename_str = doc["filename"].get<std::string>();
-                od.filename = std::filesystem::path(std::u8string(filename_str.begin(), filename_str.end()));
+                od.filename = canonical_path(doc["filename"].get<std::string>());
                 od.page = doc["page"].get<int>();
                 od.page_count = doc["page_count"].get<int>();
 
@@ -316,7 +212,8 @@ void ConfigFile::read(bool reset_on_error)
                 else
                     od.tab_order = default_tab_order++; // Use array position if missing
 
-                open_documents_.push_back(od);
+                if (file_exists(od.filename))
+                    open_documents_.push_back(od);
             } else {
                 logger::error("Invalid entry in 'open_documents'");
                 goto CLEANUP;
@@ -373,8 +270,9 @@ void ConfigFile::read(bool reset_on_error)
         recent_documents_.clear();
         for (const auto& path : j["recent_documents"]) {
             if (path.is_string()) {
-                std::string path_str = path.get<std::string>();
-                recent_documents_.emplace_back(std::filesystem::path(std::u8string(path_str.begin(), path_str.end())));
+                auto recent = canonical_path(path.get<std::string>());
+                if (file_exists(recent))
+                    recent_documents_.push_back(std::move(recent));
             } else {
                 logger::error("Invalid entry in 'recent_documents'");
                 goto CLEANUP;
@@ -549,7 +447,7 @@ void ConfigFile::read(bool reset_on_error)
 
 
     if (j.contains("music_directory") && j["music_directory"].is_string())
-        music_directory_ = path_from_utf8(j["music_directory"].get<std::string>());
+        music_directory_ = canonical_path(j["music_directory"].get<std::string>());
     else
         logger::error("Invalid or missing 'music_directory'");
 
@@ -606,7 +504,7 @@ json ConfigFile::to_json() const
     j["open_documents"] = json::array();
     for (const auto& doc : open_documents_) {
         json doc_json;
-        doc_json["filename"] = std::string(reinterpret_cast<const char*>(doc.filename.u8string().c_str()));
+        doc_json["filename"] = path_to_utf8(doc.filename);
         doc_json["page"] = doc.page;
         doc_json["page_count"] = doc.page_count;
         doc_json["access_order"] = doc.access_order;
@@ -616,7 +514,7 @@ json ConfigFile::to_json() const
 
     j["recent_documents"] = json::array();
     for (const auto& path : recent_documents_)
-        j["recent_documents"].push_back(std::string(reinterpret_cast<const char*>(path.u8string().c_str())));
+        j["recent_documents"].push_back(path_to_utf8(path));
 
     j["app_size"] = app_size_;
     j["dev_dialog_size"] = dev_dialog_size_;
@@ -635,13 +533,13 @@ json ConfigFile::to_json() const
     j["fast_search_dialog_size"] = fast_search_dialog_size_;
     j["metronome_dialog_pos"] = metronome_dialog_pos_;
     j["border_margin"] = border_margin_;
-    j["music_directory"] = std::string(reinterpret_cast<const char*>(music_directory_.u8string().c_str()));
+    j["music_directory"] = path_to_utf8(music_directory_);
     j["log_level"] = log_level_to_string(log_level_);
     j["tour_has_run"] = tour_has_run_;
     j["append_to_log"] = append_to_log_;
     j["musescore_export_overwrite"] = musescore_export_overwrite_;
     j["musescore_export_open_after"] = musescore_export_open_after_;
-    j["musescore_path"] = std::string(reinterpret_cast<const char*>(musescore_path_.u8string().c_str()));
+    j["musescore_path"] = path_to_utf8(musescore_path_);
     j["book_save_exports"] = book_save_exports_;
     j["dev_trace_while_debug_logging"] = trace_while_debug_logging_;
     j["dev_debug_annotations"] = debug_annotations_;
@@ -670,8 +568,7 @@ void ConfigFile::save() const
 
     std::ofstream outfile(filename_, std::ios::out | std::ios::binary);
     if (!outfile.is_open()) {
-        logger::error("Failed to open config file for writing: " +
-                      std::string(reinterpret_cast<const char*>(filename_.u8string().c_str())));
+        logger::error("Failed to open config file for writing: " + path_to_utf8(filename_));
         return;
     }
 
@@ -682,75 +579,20 @@ void ConfigFile::save() const
 }
 
 
-// Validation method
-bool ConfigFile::validate() const
-{
-    if (file_version_ <= 0)
-        return false;
-
-    if (page_view_count_ != 1 && page_view_count_ != 2)
-        return false;
-    if (page_step_size_ != 1 && page_step_size_ != 2)
-        return false;
-    if (open_tab_ < -1)
-        return false;
-    if (max_recent_documents_ < 0)
-        return false;
-    if (save_cadence_secs_ < 0)
-        return false;
-    if (dpi_ < 1)
-        return false;
-    if (!(theme_ == Theme::Dark || theme_ == Theme::Light))
-        return false;
-    if (!(log_level_ == LogLevel::Normal || log_level_ == LogLevel::Diagnostic || log_level_ != LogLevel::Trace ||
-          log_level_ == LogLevel::DebugAndTrace))
-        return false;
-
-    if (!(toolbar_location_ == ToolbarLocation::Top || toolbar_location_ == ToolbarLocation::Bottom ||
-          toolbar_location_ == ToolbarLocation::Left || toolbar_location_ == ToolbarLocation::Right))
-        return false;
-
-    if (!(page_location_ == PageLocation::Left || page_location_ == PageLocation::Center))
-        return false;
-    if (!valid_window_rect(app_size_))
-        return false;
-    if (!valid_window_rect(fast_search_dialog_size_))
-        return false;
-
-    // Validate tab_order values are unique and start from 0
-    std::set<int> tab_orders;
-    for (const auto& doc : open_documents_) {
-        if (doc.tab_order < 0)
-            return false;
-        if (tab_orders.count(doc.tab_order))
-            return false; // Duplicate
-        tab_orders.insert(doc.tab_order);
-    }
-
-    return true;
-}
-
-// Fix method
-bool ConfigFile::fix()
-{
-    bool was_valid = validate();
-    if (was_valid) {
-        return true;
-    }
-
-    set_defaults();
-    save();
-    return false;
-}
-
 // Document management methods
 void ConfigFile::add_recent_document(const std::filesystem::path& path)
 {
-    // Remove if already exists
-    recent_documents_.erase(std::remove(recent_documents_.begin(), recent_documents_.end(), path),
+    auto filename = canonical_path(path);
+
+    // Remove path if already listed, and any entry whose file was deleted since
+    // the config was read.
+    recent_documents_.erase(std::remove_if(recent_documents_.begin(), recent_documents_.end(),
+                                           [&filename](const std::filesystem::path& recent) {
+                                               return !file_exists(recent) || recent == filename;
+                                           }),
                             recent_documents_.end());
     // Add to the end
-    recent_documents_.push_back(path);
+    recent_documents_.push_back(filename);
     // Trim to max_recent_documents
     if (recent_documents_.size() > static_cast<size_t>(max_recent_documents_)) {
         recent_documents_.erase(recent_documents_.begin(),
@@ -759,24 +601,11 @@ void ConfigFile::add_recent_document(const std::filesystem::path& path)
     save();
 }
 
-void ConfigFile::remove_recent_document(const std::filesystem::path& path)
-{
-    recent_documents_.erase(std::remove(recent_documents_.begin(), recent_documents_.end(), path),
-                            recent_documents_.end());
-    save();
-}
-
-void ConfigFile::remove_recent_documents(const std::vector<std::filesystem::path>& paths)
-{
-    for (const auto& path : paths) {
-        remove_recent_document(path);
-    }
-}
-
 void ConfigFile::update_document_access(const std::filesystem::path& filepath)
 {
-    auto it = std::find_if(open_documents_.begin(), open_documents_.end(), [&filepath](const OpenDocument& doc) {
-        return doc.filename == filepath;
+    auto filename = canonical_path(filepath);
+    auto it = std::find_if(open_documents_.begin(), open_documents_.end(), [&filename](const OpenDocument& doc) {
+        return doc.filename == filename;
     });
 
     if (it != open_documents_.end()) {
@@ -805,6 +634,8 @@ void ConfigFile::update_document_access(const std::filesystem::path& filepath)
 void ConfigFile::set_open_documents(const std::vector<OpenDocument>& value)
 {
     open_documents_ = value;
+    for (OpenDocument& doc : open_documents_)
+        doc.filename = canonical_path(doc.filename);
 
     // Sort by access_order and renumber to be consecutive
     std::sort(open_documents_.begin(), open_documents_.end(), [](const OpenDocument& a, const OpenDocument& b) {
@@ -841,7 +672,7 @@ void ConfigFile::add_new_document(const std::filesystem::path& filepath, int pag
     }
 
     // Add new document with access_order = 1 and tab_order at the end
-    open_documents_.push_back({filepath, page, page_count, 1, max_tab_order + 1});
+    open_documents_.push_back({canonical_path(filepath), page, page_count, 1, max_tab_order + 1});
 
     save();
 }
@@ -891,183 +722,4 @@ void ConfigFile::set_defaults()
     musescore_export_open_after_ = true;
     book_save_exports_ = false;
     annotation_font_ = FontInfo {}; // Use FontInfo defaults
-}
-
-std::string ConfigFile::repr() const
-{
-    json j;
-    j["file_version"] = file_version_;
-    j["restore_window_position"] = restore_window_position_;
-    j["restore_documents"] = restore_documents_;
-    j["zoom_to_content"] = zoom_to_content_;
-    j["show_status_bar"] = show_status_bar_;
-    j["dev_mode"] = dev_mode_;
-    j["show_toolbar"] = show_toolbar_;
-    j["show_menu"] = show_menu_;
-    j["horiz_tabs"] = horiz_tabs_;
-    j["allow_file_delete"] = allow_file_delete_;
-
-    // Serialize open_documents
-    j["open_documents"] = json::array();
-    for (const auto& doc : open_documents_) {
-        json doc_json;
-        doc_json["filename"] = path_to_utf8(doc.filename);
-        doc_json["page"] = doc.page;
-        doc_json["page_count"] = doc.page_count;
-        doc_json["access_order"] = doc.access_order;
-        doc_json["tab_order"] = doc.tab_order;
-        j["open_documents"].push_back(doc_json);
-    }
-
-    // Serialize recent_documents
-    j["recent_documents"] = json::array();
-    for (const auto& path : recent_documents_) {
-        j["recent_documents"].push_back(path_to_utf8(path));
-    }
-
-    j["app_size"] = app_size_;
-    j["dev_dialog_size"] = dev_dialog_size_;
-    j["toolbar_location"] = (int)(toolbar_location_);
-    j["page_location"] = (int)(page_location_);
-    j["page_vertical_location"] = (int)(page_vertical_location_);
-    j["page_view_count"] = page_view_count_;
-    j["page_step_size"] = page_step_size_;
-    j["open_tab"] = open_tab_;
-    j["max_recent_documents"] = max_recent_documents_;
-    j["save_cadence_secs"] = save_cadence_secs_;
-    j["dpi"] = dpi_;
-    j["adaptive_dpi"] = adaptive_dpi_;
-    j["allow_oversize"] = allow_oversize_;
-    j["theme"] = theme_to_string(theme_);
-    j["fast_search_dialog_size"] = fast_search_dialog_size_;
-    j["metronome_dialog_pos"] = metronome_dialog_pos_;
-    j["border_margin"] = border_margin_;
-    j["music_directory"] = path_to_utf8(music_directory_);
-    j["log_level"] = log_level_to_string(log_level_);
-    j["tour_has_run"] = tour_has_run_;
-    j["append_to_log"] = append_to_log_;
-    j["musescore_export_overwrite"] = musescore_export_overwrite_;
-    j["musescore_export_open_after"] = musescore_export_open_after_;
-    j["musescore_path"] = path_to_utf8(musescore_path_);
-    j["book_save_exports"] = book_save_exports_;
-    j["dev_trace_while_debug_logging"] = trace_while_debug_logging_;
-    j["dev_debug_annotations"] = debug_annotations_;
-
-    // Annotation font
-    json font_json;
-    font_json["family"] = annotation_font_.family;
-    font_json["size"] = annotation_font_.size;
-    auto [r, g, b] = annotation_font_.color;
-    font_json["color"] = {r, g, b};
-    j["annotation_font"] = font_json;
-
-    return j.dump(4); // Pretty print with 4 spaces indentation
-}
-
-void ConfigFile::filenames_to_os_convention()
-{
-    for (auto& doc : open_documents_) {
-        doc.filename = path_to_os_convention(doc.filename);
-    }
-    for (auto& path : recent_documents_) {
-        path = path_to_os_convention(path);
-    }
-    music_directory_ = path_to_os_convention(music_directory_);
-}
-
-// Helper functions for validation
-bool ConfigFile::valid_window_rect(const std::array<int, 4>& vec) const
-{
-    // First two can be -1 or >=0
-    if (vec[0] < -1 || vec[1] < -1)
-        return false;
-
-    // Last two must be >0
-    if (vec[2] <= 0 || vec[3] <= 0)
-        return false;
-    return true;
-}
-
-void ConfigFile::remove_duplicate_documents()
-{
-    // Remove duplicates in open_documents
-    open_documents_.erase(std::unique(open_documents_.begin(), open_documents_.end(),
-                                      [&](const OpenDocument& a, const OpenDocument& b) -> bool {
-                                          return point_to_same_file(a.filename, b.filename);
-                                      }),
-                          open_documents_.end());
-
-    // Remove duplicates in recent_documents
-    recent_documents_.erase(std::unique(recent_documents_.begin(), recent_documents_.end(),
-                                        [&](const std::filesystem::path& a, const std::filesystem::path& b) -> bool {
-                                            return point_to_same_file(a, b);
-                                        }),
-                            recent_documents_.end());
-}
-
-
-std::vector<std::filesystem::path> ConfigFile::remove_duplicates(const std::vector<std::filesystem::path>& docs) const
-{
-    std::vector<std::filesystem::path> unique;
-    for (const auto& doc : docs) {
-        bool exists = std::any_of(unique.begin(), unique.end(), [&](const std::filesystem::path& existing) -> bool {
-            return point_to_same_file(doc, existing);
-        });
-        if (!exists) {
-            unique.push_back(doc);
-        } else {
-            logger::info("Removing duplicate document from config: " + doc.string());
-        }
-    }
-    return unique;
-}
-
-
-bool ConfigFile::remove_missing_documents()
-{
-    bool all_exist = true;
-
-    // Check open_documents
-    std::vector<OpenDocument> valid_open_docs;
-    for (const auto& doc : open_documents_) {
-        if (std::filesystem::exists(doc.filename)) {
-            valid_open_docs.push_back(doc);
-        } else {
-            logger::error("Missing open document: " + doc.filename.string());
-            all_exist = false;
-        }
-    }
-    open_documents_ = valid_open_docs;
-
-    // Check recent_documents
-    std::vector<std::filesystem::path> valid_recent_docs;
-    for (const auto& path : recent_documents_) {
-        if (std::filesystem::exists(path)) {
-            valid_recent_docs.push_back(path);
-        } else {
-            logger::error("Missing recent document: " + path.string());
-            all_exist = false;
-        }
-    }
-    recent_documents_ = valid_recent_docs;
-
-    return all_exist;
-}
-
-
-void ConfigFile::remove_recent_in_open_documents()
-{
-    std::vector<std::filesystem::path> filtered_recent;
-    for (const auto& recent : recent_documents_) {
-        bool is_open = false;
-        for (const auto& open_doc : open_documents_) {
-            if (point_to_same_file(recent, open_doc.filename)) {
-                is_open = true;
-                break;
-            }
-        }
-        if (!is_open)
-            filtered_recent.push_back(recent);
-    }
-    recent_documents_ = filtered_recent;
 }

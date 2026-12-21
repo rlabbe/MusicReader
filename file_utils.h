@@ -32,6 +32,17 @@ inline constexpr std::string_view score_extensions[] = {".mscz", ".mscx", ".musi
 bool is_score(const std::filesystem::path& path);
 
 
+// returns true iff the file or directory exists.
+bool file_exists(const std::filesystem::path& path) noexcept;
+
+
+// Returns the absolute path to path, spelled as the file system stores it, so two
+// spellings of one file compare equal with ==. Returns path unchanged when it
+// cannot be resolved.
+std::filesystem::path canonical_path(const std::filesystem::path& path);
+std::filesystem::path canonical_path(const std::string& path);
+
+
 // Removes leading and trailing spaces, tabs and carriage returns.
 std::string trim(const std::string& text);
 

@@ -49,15 +49,16 @@
     <ClCompile Include="in_place_annotation_editor.cpp" />
     <ClCompile Include="logger.cpp" />
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="mrb_file.cpp" />
     <ClCompile Include="music_reader.cpp" />
     <ClCompile Include="page_renderer.cpp" />
     <ClCompile Include="pdf_viewer.cpp" />
     <ClCompile Include="performance_data.cpp" />
     <ClCompile Include="tour_dialog.cpp" />
-    <ClCompile Include="tests\book_test.cpp">
+    <ClCompile Include="tests\file_utils_test.cpp">
       <Filter>tests</Filter>
     </ClCompile>
-    <ClCompile Include="tests\file_utils_test.cpp">
+    <ClCompile Include="tests\mrb_file_test.cpp">
       <Filter>tests</Filter>
     </ClCompile>
   </ItemGroup>
@@ -90,6 +91,7 @@
     <ClInclude Include="document_info.h" />
     <ClInclude Include="exception_logger.h" />
     <ClInclude Include="file_utils.h" />
+    <ClInclude Include="mrb_file.h" />
     <ClInclude Include="fitz_utils.h" />
     <ClInclude Include="font_info.h" />
     <ClInclude Include="json.hpp" />

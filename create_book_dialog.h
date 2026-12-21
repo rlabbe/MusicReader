@@ -8,7 +8,7 @@ class MusicReader;
 //
 // The user picks an .mrb file, which names the documents and the output PDF.
 // Create exports every score with MuseScore, merges them, and writes the
-// outline and the .mrd sidecar. Both checkboxes are stored in ConfigFile, so
+// outline and the book's .mrd file. Both checkboxes are stored in ConfigFile, so
 // the next open of the dialog starts with the same choices.
 class CreateBookDialog : public QDialog {
     Q_OBJECT

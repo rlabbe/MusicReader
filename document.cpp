@@ -14,6 +14,7 @@
 #include "annotation_coords.h"
 #include "bookmark.h"
 #include "document_info.h"
+#include "file_utils.h"
 #pragma warning(push, 1)
 #include <mupdf/pdf.h>
 #pragma warning(pop)
@@ -23,7 +24,7 @@
 
 
 Document::Document(std::filesystem::path filename, int dpi, int start_page)
-    : filename_(std::move(filename))
+    : filename_(canonical_path(filename))
     , dpi_(dpi)
     , current_page_(start_page)
 {

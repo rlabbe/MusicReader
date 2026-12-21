@@ -26,6 +26,32 @@ bool is_score(const std::filesystem::path& path)
 }
 
 
+bool file_exists(const std::filesystem::path& path) noexcept
+{
+    std::error_code error;
+    return std::filesystem::exists(path, error);
+}
+
+
+std::filesystem::path canonical_path(const std::filesystem::path& path)
+{
+    if (path.empty())
+        return path;
+
+    // weakly_canonical accepts a path whose file does not exist; the part that
+    // exists is resolved against the file system.
+    std::error_code error;
+    auto weakly_canonical_path = std::filesystem::weakly_canonical(path, error);
+    return error ? path : weakly_canonical_path;
+}
+
+
+std::filesystem::path canonical_path(const std::string& utf8_path)
+{
+    return canonical_path(path_from_utf8(utf8_path));
+}
+
+
 std::string trim(const std::string& text)
 {
     size_t first = text.find_first_not_of(" \t\r");

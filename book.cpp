@@ -27,139 +27,6 @@
 
 namespace {
 
-// Splits on the separator without any escaping, which is why the .mrb uses '|':
-// Windows does not allow it in a file name.
-std::vector<std::string> split_fields(const std::string& line, char separator)
-{
-    std::vector<std::string> fields;
-
-    size_t start = 0;
-    while (true) {
-        size_t end = line.find(separator, start);
-        fields.push_back(line.substr(start, end == std::string::npos ? std::string::npos : end - start));
-        if (end == std::string::npos)
-            return fields;
-        start = end + 1;
-    }
-}
-
-
-// Sets result from "on" or "off". Returns false for any other value.
-bool parse_on_off(const std::string& value, bool& result)
-{
-    if (value == "on")
-        result = true;
-    else if (value == "off")
-        result = false;
-    else
-        return false;
-
-    return true;
-}
-
-
-// True when the path names a regular file with the .pdf extension.
-bool is_pdf(const std::filesystem::path& path)
-{
-    std::error_code error;
-    return std::filesystem::is_regular_file(path, error) && has_extension(path, ".pdf");
-}
-
-
-// True when the path has the extension of a file a book can hold: a score or a
-// PDF. Every check of what a document may be goes through this.
-bool is_document(const std::filesystem::path& path)
-{
-    return is_score(path) || has_extension(path, ".pdf");
-}
-
-
-// Resolves the name of a document to a file in directory.
-//
-// A name written with a score or PDF extension is taken as written. A bare name
-// matches a score or PDF with that stem, which is how "one" finds one.mscz,
-// one.musicxml or one.pdf. Two scores with the same stem are ambiguous and
-// reported as an error.
-bool resolve_document_path(const std::filesystem::path& directory,
-                           const std::string& name,
-                           std::filesystem::path& result,
-                           std::string& error)
-{
-    std::filesystem::path candidate = directory / path_from_utf8(name);
-
-    // A file that cannot be checked is treated as a missing one, so these
-    // results are not examined.
-    std::error_code ignored;
-
-    // Only a score or PDF extension counts, so a dot inside a bare name, as in
-    // "Op. 17", does not make it look like a name with an extension.
-    if (is_document(candidate)) {
-        if (!std::filesystem::is_regular_file(candidate, ignored)) {
-            error = std::format("file not found: {}", path_to_utf8(candidate));
-            return false;
-        }
-
-        result = candidate;
-        return true;
-    }
-
-    std::filesystem::path wanted = candidate.filename();
-    std::filesystem::path parent = candidate.parent_path();
-    std::filesystem::path search_directory = parent.empty() ? std::filesystem::path(".") : parent;
-
-    // A PDF with the same name is the result of an earlier conversion, so it
-    // never makes the name ambiguous. Only two sources with the same name do.
-    std::vector<std::filesystem::path> sources;
-    std::vector<std::filesystem::path> pdfs;
-
-    std::error_code iterate_error;
-    for (const auto& entry : std::filesystem::directory_iterator(search_directory, iterate_error)) {
-        if (!entry.is_regular_file(ignored) || !is_document(entry.path()))
-            continue;
-
-        // The .mrb spelling with this entry's extension. equivalent() asks the
-        // volume whether that name is this entry, so its case rules decide.
-        std::filesystem::path spelled = search_directory / (wanted.native() + entry.path().extension().native());
-        if (!std::filesystem::equivalent(spelled, entry.path(), ignored))
-            continue;
-
-        if (is_score(entry.path()))
-            sources.push_back(entry.path());
-        else
-            pdfs.push_back(entry.path());
-    }
-
-    if (iterate_error) {
-        error = std::format("cannot read {}: {}", path_to_utf8(search_directory), iterate_error.message());
-        return false;
-    }
-
-    if (sources.size() == 1) {
-        result = sources.front();
-        return true;
-    }
-
-    if (sources.size() > 1) {
-        std::string names;
-        for (const auto& source : sources) {
-            if (!names.empty())
-                names += ", ";
-            names += path_to_utf8(source.filename());
-        }
-        error = std::format("'{}' matches more than one file: {}", name, names);
-        return false;
-    }
-
-    if (pdfs.size() == 1) {
-        result = pdfs.front();
-        return true;
-    }
-
-    error = std::format("no file matches '{}'", name);
-    return false;
-}
-
-
 // Converts every entry that is not already a PDF, and calls progress for every
 // entry in .mrb order.
 //
@@ -375,13 +242,9 @@ std::vector<Output> plan_outputs(const std::filesystem::path& output_path,
     };
 
     // The book and its .mrd are claimed first, so a score with the same name
-    // cannot overwrite them. Names are compared without case, because on a
-    // filesystem that ignores case "One.pdf" and "one.pdf" are the same file.
+    // cannot overwrite them. Names that differ only in case are not supported.
     std::filesystem::path output_directory = output_path.parent_path();
-    auto key = [](const std::filesystem::path& path) {
-        return to_lower(path_to_utf8(path));
-    };
-    std::set<std::string> export_paths {key(output_path), key(document_info::path_for(output_path))};
+    std::set<std::filesystem::path> export_paths {output_path, document_info::path_for(output_path)};
 
     for (size_t i = 0; i < entries.size(); ++i) {
         BookEntry& entry = entries[i];
@@ -397,10 +260,10 @@ std::vector<Output> plan_outputs(const std::filesystem::path& output_path,
         }
 
         std::filesystem::path export_path = join(output_directory, stem, ".pdf");
-        for (int suffix = 2; export_paths.contains(key(export_path)); ++suffix)
+        for (int suffix = 2; export_paths.contains(export_path); ++suffix)
             export_path = join(output_directory, stem, std::format("_{}.pdf", suffix));
 
-        export_paths.insert(key(export_path));
+        export_paths.insert(export_path);
         entry.pdf_path = export_path;
         outputs.push_back({.path = export_path});
     }
@@ -561,92 +424,6 @@ bool write_mrd(const std::filesystem::path& book_path, const std::vector<Bookmar
 } // namespace
 
 
-bool read_mrb(const std::filesystem::path& mrb_path, MRBSpecification& mrb, std::string& error)
-{
-    error = "";
-    mrb = MRBSpecification {};
-    mrb.mrb_path = mrb_path;
-
-    std::ifstream file(mrb_path);
-    if (!file.is_open()) {
-        error = std::format("Cannot open {}", path_to_utf8(mrb_path));
-        return false;
-    }
-
-    std::filesystem::path directory = mrb_path.parent_path();
-    std::string output_name;
-
-    std::string line;
-    int line_number = 0;
-    while (std::getline(file, line)) {
-        ++line_number;
-        line = trim(line);
-        if (line.empty() || line.front() == '#')
-            continue;
-
-        size_t equals = line.find('=');
-        if (equals != std::string::npos) {
-            std::string key = trim(line.substr(0, equals));
-            std::string value = trim(line.substr(equals + 1));
-
-            if (key == "output") {
-                output_name = value;
-            } else if (key == "outline") {
-                if (!parse_on_off(value, mrb.do_outline)) {
-                    error = std::format("line {}: outline must be on or off, not '{}'", line_number, value);
-                    return false;
-                }
-            } else {
-                error = std::format("line {}: unknown setting '{}'", line_number, key);
-                return false;
-            }
-            continue;
-        }
-
-        std::vector<std::string> fields = split_fields(line, '|');
-        if (fields.size() > 2) {
-            error = std::format("line {}: a document has only a file name and a bookmark", line_number);
-            return false;
-        }
-
-        std::string name = trim(fields[0]);
-        if (name.empty()) {
-            error = std::format("line {}: no file name", line_number);
-            return false;
-        }
-
-        BookEntry entry;
-        std::string resolve_error;
-        if (!resolve_document_path(directory, name, entry.score_path, resolve_error)) {
-            error = std::format("line {}: {}", line_number, resolve_error);
-            return false;
-        }
-
-        entry.convert_to_pdf = !is_pdf(entry.score_path);
-
-        if (fields.size() > 1)
-            entry.bookmark_text = trim(fields[1]);
-        if (entry.bookmark_text.empty())
-            entry.bookmark_text = path_to_utf8(entry.score_path.stem());
-
-        mrb.entries.push_back(entry);
-    }
-
-    if (mrb.entries.empty()) {
-        error = std::format("No documents in {}", path_to_utf8(mrb_path));
-        return false;
-    }
-
-    if (output_name.empty()) {
-        mrb.book_path = mrb_path;
-        mrb.book_path.replace_extension(".pdf");
-    } else {
-        mrb.book_path = directory / path_from_utf8(output_name);
-    }
-    return true;
-}
-
-
 bool build_book(const MRBSpecification& mrb,
                 const std::filesystem::path& musescore,
                 bool save_exports,
@@ -795,8 +572,3 @@ void clear_unfinished_build(bool delete_leftover_files)
     if (error)
         logger::error("Cannot delete {}: {}", path_to_utf8(journal_path), error.message());
 }
-
-
-#ifdef MUSICREADER_TESTS
-#include "tests/book_test.cpp"
-#endif

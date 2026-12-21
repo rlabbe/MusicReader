@@ -350,9 +350,12 @@ PDFViewer* MusicReader::open_viewer(const std::filesystem::path& name) const
 {
     SAFE_METHOD;
 
+    // Document stores its file name in canonical form.
+    auto filename = canonical_path(name);
+
     for (int i = 0; i < tab_widget_->count(); ++i) {
         auto viewer = viewer_tab(i);
-        if (viewer && viewer->document()->filename() == name)
+        if (viewer && viewer->document()->filename() == filename)
             return viewer;
     }
 
@@ -364,7 +367,7 @@ PDFViewer* MusicReader::open_viewer(const std::filesystem::path& name) const
                 continue;
 
             auto* viewer = page->findChild<PDFViewer*>();
-            if (viewer && viewer->document()->filename() == name)
+            if (viewer && viewer->document()->filename() == filename)
                 return viewer;
         }
     }

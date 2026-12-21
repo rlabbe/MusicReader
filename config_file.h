@@ -6,6 +6,7 @@
 #include <optional>
 #include <filesystem>
 #include "json.hpp"
+#include "file_utils.h"
 #include "utils.h"
 #include "font_info.h"
 
@@ -122,13 +123,6 @@ public:
         save();
     }
 
-    int file_version() const { return file_version_; }
-    void set_file_version(int value)
-    {
-        file_version_ = value;
-        save();
-    }
-
     bool restore_window_position() const { return restore_window_position_; }
     void set_restore_window_position(bool value)
     {
@@ -190,14 +184,8 @@ public:
     void add_new_document(const std::filesystem::path& filepath, int page, int page_count);
 
     bool in_dev_mode() const { return dev_mode_; }
-    void set_dev_mode(bool value) { dev_mode_ = value; }
 
     const std::vector<std::filesystem::path>& recent_documents() const { return recent_documents_; }
-    void set_recent_documents(const std::vector<std::filesystem::path>& value)
-    {
-        recent_documents_ = value;
-        save();
-    }
 
     // [x, y, sx, sy]
     const std::array<int, 4>& app_size() const { return app_size_; }
@@ -247,11 +235,6 @@ public:
     }
 
     int page_step_size() const { return page_step_size_; }
-    void set_page_step_size(int value)
-    {
-        page_step_size_ = value;
-        save();
-    }
 
     void toggle_page_step_size()
     {
@@ -328,7 +311,7 @@ public:
     const std::filesystem::path& music_directory() const { return music_directory_; }
     void set_music_directory(const std::filesystem::path& value)
     {
-        music_directory_ = value;
+        music_directory_ = canonical_path(value);
         save();
     }
 
@@ -357,7 +340,7 @@ public:
     const std::filesystem::path& musescore_path() const { return musescore_path_; }
     void set_musescore_path(const std::filesystem::path& value)
     {
-        musescore_path_ = value;
+        musescore_path_ = canonical_path(value);
         save();
     }
 
@@ -402,20 +385,12 @@ public:
     // Method to save configuration to file
     void save() const;
 
-    // Validation methods
-    bool validate() const;
-    bool fix();
-
     // Document management methods
     void add_recent_document(const std::filesystem::path& path);
-    void remove_recent_document(const std::filesystem::path& path);
-    void remove_recent_documents(const std::vector<std::filesystem::path>& paths);
     void update_document_access(const std::filesystem::path& filepath);
 
     // Utility methods
     void set_defaults();
-    std::string repr() const;
-    void filenames_to_os_convention();
 
 private:
     nlohmann::json to_json() const;
@@ -424,13 +399,6 @@ private:
     // Private member variables
     std::filesystem::path filename_;
     bool save_operation_enabled_ = true;
-
-    // Helper functions for validation
-    bool valid_window_rect(const std::array<int, 4>& vec) const;
-    void remove_duplicate_documents();
-    std::vector<std::filesystem::path> remove_duplicates(const std::vector<std::filesystem::path>& docs) const;
-    bool remove_missing_documents();
-    void remove_recent_in_open_documents();
 };
 
 

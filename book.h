@@ -5,39 +5,17 @@
 #include <string>
 #include <vector>
 
-// Implements merging several musescore/musicXML/PDFs into a single book
-//
-// The .mrb file is a line oriented text file. "setting = value" lines apply to
-// the whole book, every other line names one document, with an optional
-// bookmark after "|":
-//
-//   one.mscz
-//   two.mscz | Score Two
-//
-// A document's bookmark defaults to the file name without extension.
-//
-// The extension is optional. A bare name matches any source file with that
-// stem, so "one" finds one.mscz, one.mscx or one.musicxml. One.pdf is ignored
-// while a source with the same name exists, because the PDF is the result of an
-// earlier conversion. Two sources with the same name are an error. A PDF is
-// copied into the book as it is; anything else is converted by MuseScore first.
+#include "mrb_file.h"
 
-// One document of the book, from one line of the .mrb file.
-struct BookEntry {
-    std::filesystem::path score_path; // source file, as written in the .mrb
-    std::filesystem::path pdf_path;   // PDF that goes into the book, filled by build_book
-    bool convert_to_pdf = true;       // false when score is already a PDF
-    std::string bookmark_text;        // text of the outline entry
-};
-
-// The contents of an .mrb file: the book to build and its documents, in the
-// order they appear in the book.
-struct MRBSpecification {
-    std::filesystem::path mrb_path;  // the .mrb file
-    std::filesystem::path book_path; // the merged PDF
-    bool do_outline = true;          // write PDF bookmarks
-    std::vector<BookEntry> entries;
-};
+// Builds a book: one PDF made from several scores and PDFs, in a given order,
+// with a bookmark for each one. read_mrb in mrb_file.h reads the .mrb file
+// that describes the book.
+//
+//   1. build_book converts each score to PDF with MuseScore, merges the PDFs
+//      into the book, and writes the bookmarks. When the build fails, the
+//      existing files are left as they were.
+//   2. find_unfinished_build and clear_unfinished_build clean up after a build
+//      that was interrupted, for example by a crash.
 
 // Reports the document being processed and how many are done.
 using BookProgressFn = std::function<void(int current, int total, const std::string& status)>;
@@ -46,12 +24,8 @@ using BookProgressFn = std::function<void(int current, int total, const std::str
 // written. Return false to stop the build without touching any of them.
 using BookConfirmFn = std::function<bool(const std::vector<std::filesystem::path>& existing_files)>;
 
-// Reads the .mrb file at mrb_path into mrb and checks that every document
-// exists. Returns false and sets error; syntax problems name the line number.
-bool read_mrb(const std::filesystem::path& mrb_path, MRBSpecification& mrb, std::string& error);
-
 // Converts every document that is not already a PDF with MuseScore, merges the
-// PDFs into mrb.book_path, then writes the outline and the .mrd sidecar. With
+// PDFs into mrb.book_path, then writes the outline and the book's .mrd file. With
 // save_exports the converted PDFs are kept in the output directory, named after
 // the source; otherwise they are temporary and removed. confirm_overwrite is
 // asked about every existing file before the first one is replaced. Sets

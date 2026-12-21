@@ -1,5 +1,5 @@
-// Tests for book.cpp. Included at the end of book.cpp when MUSICREADER_TESTS
-// is defined, so the tests can call the file-local helpers.
+// Tests for mrb_file.cpp. Included at the end of mrb_file.cpp when
+// MUSICREADER_TESTS is defined, so the tests can call the file-local helpers.
 
 #pragma warning(push, 0)
 #include "doctest.h"
