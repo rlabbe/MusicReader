@@ -575,6 +575,19 @@ void Document::wait_for_save()
 }
 
 
+void Document::discard_changes()
+{
+    // A save that is running sets modified_ again when it fails, so it has to
+    // end first.
+    std::unique_lock<std::mutex> lock(save_state_mutex_);
+    save_cv_.wait(lock, [this]() {
+        return !is_saving_;
+    });
+    std::lock_guard<std::recursive_mutex> bookmark_lock(bookmark_mutex_);
+    modified_ = false;
+}
+
+
 bool Document::can_undo() const
 {
     return !undo_stack_.empty();

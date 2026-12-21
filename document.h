@@ -40,6 +40,10 @@ public:
     Page get_page(int page_num, bool is_current, int width_px) const;
     bool save();
     void wait_for_save();
+
+    // Drops the changes that are not saved yet, so they are never written.
+    void discard_changes();
+
     bool is_modified() const { return modified_; }
 
     std::pair<float, float> get_page_dimensions_points(int page_num) const;

@@ -39,7 +39,7 @@ ExportMuseScoreDialog::ExportMuseScoreDialog(MusicReader* parent)
 
     // The path is checked here rather than at startup, so a program on a drive
     // that is offline right now is not mistaken for an uninstalled one.
-    const std::filesystem::path program = main_window_->config().musescore_path();
+    std::filesystem::path program = main_window_->config().musescore_path();
     if (program.empty()) {
         disable_for_missing_program("No MuseScore program is set. Set its path in File, Settings.",
                                     "No MuseScore program is set.\n\nSet its path in File, Settings, then try again.");
@@ -150,7 +150,7 @@ void ExportMuseScoreDialog::on_browse()
         patterns << "*" + QString::fromUtf8(extension.data(), extension.size());
     QString filter = "Scores (" + patterns.join(' ') + ")";
 
-    const QString filename =
+    QString filename =
         QFileDialog::getOpenFileName(this, "Select a MuseScore File", to_qstring(start_directory), filter);
 
     if (!filename.isEmpty()) {
@@ -163,7 +163,7 @@ void ExportMuseScoreDialog::on_export()
 {
     TRACE_FUNCTION;
 
-    const std::filesystem::path input(path_edit_->text().toStdU16String());
+    std::filesystem::path input(path_edit_->text().toStdU16String());
     if (!std::filesystem::exists(input)) {
         report_failure("File not found:\n" + path_edit_->text());
         return;
@@ -177,7 +177,7 @@ void ExportMuseScoreDialog::on_export()
     output.replace_extension(".pdf");
 
     if (!overwrite_checkbox_->isChecked() && std::filesystem::exists(output)) {
-        const QString question = "Overwrite this file?\n\n" + to_qstring(output);
+        QString question = "Overwrite this file?\n\n" + to_qstring(output);
         if (!main_window_->display_query(question.toStdString()))
             return;
     }
@@ -189,7 +189,7 @@ void ExportMuseScoreDialog::start_conversion(const std::filesystem::path& input,
 {
     TRACE_FUNCTION;
 
-    const std::filesystem::path executable = main_window_->config().musescore_path();
+    std::filesystem::path executable = main_window_->config().musescore_path();
     if (executable.empty() || !std::filesystem::exists(executable)) {
         report_failure("MuseScore program not found. Set its path in File, Settings.");
         return;
@@ -207,7 +207,7 @@ void ExportMuseScoreDialog::start_conversion(const std::filesystem::path& input,
     set_busy(true);
     status_label_->setText("Converting...");
 
-    const QStringList arguments {"-o", to_qstring(output), to_qstring(input)};
+    QStringList arguments {"-o", to_qstring(output), to_qstring(input)};
     process_->start(to_qstring(executable), arguments);
 }
 
@@ -217,7 +217,7 @@ void ExportMuseScoreDialog::on_process_finished(int exit_code, QProcess::ExitSta
 
     // Read the child before finish_run drops the process object.
     QString child_output = QString::fromUtf8(process_->readAllStandardOutput());
-    const QString child_error = QString::fromUtf8(process_->readAllStandardError());
+    QString child_error = QString::fromUtf8(process_->readAllStandardError());
     if (!child_error.isEmpty())
         child_output += child_error;
 

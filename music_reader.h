@@ -40,6 +40,10 @@ public:
     // tab to the front.
     void reload_or_open_pdf_in_tab(const std::filesystem::path& filename);
 
+    // Loads filename again from disk when it is open in a tab, after the file
+    // was replaced. Changes not saved yet are dropped.
+    void reload_open_pdf(const std::filesystem::path& filename);
+
     void display_error_message(const std::string& msg);
     bool display_query(const std::string& msg);
 
@@ -185,8 +189,16 @@ private:
     void show_context_menu(const QPoint& pos);
 
     void on_reload_document();
+
+    // What reload_viewer does with the document's changes that are not saved yet.
+    enum class UnsavedChanges {
+        Save,
+        Discard
+    };
+
     // Loads the file of viewer again from disk and replaces the document in it.
-    void reload_viewer(PDFViewer* viewer);
+    void reload_viewer(PDFViewer* viewer, UnsavedChanges unsaved_changes);
+
     void on_external_edit_document(); // edit with external viewer
 
     // Check if the given document is open in any window and return its viewer

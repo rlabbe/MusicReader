@@ -27,14 +27,14 @@ void CreateBookDialog::setup_ui()
 
     const ConfigFile& config = main_window_->config();
 
-    spec_edit_ = new QLineEdit(this);
-    spec_edit_->setPlaceholderText("Path to a book .mrb file");
+    mrb_edit_ = new QLineEdit(this);
+    mrb_edit_->setPlaceholderText("Path to a book .mrb file");
 
     browse_button_ = new QPushButton("&Browse...", this);
 
     auto* file_row = new QHBoxLayout;
     file_row->addWidget(new QLabel("Book file:", this));
-    file_row->addWidget(spec_edit_, 1);
+    file_row->addWidget(mrb_edit_, 1);
     file_row->addWidget(browse_button_);
 
     overwrite_checkbox_ = new QCheckBox("Overwrite without asking", this);
@@ -70,8 +70,8 @@ void CreateBookDialog::setup_ui()
     connect(browse_button_, &QPushButton::clicked, this, &CreateBookDialog::on_browse);
     connect(create_button_, &QPushButton::clicked, this, &CreateBookDialog::on_create);
     connect(cancel_button_, &QPushButton::clicked, this, &CreateBookDialog::reject);
-    connect(spec_edit_, &QLineEdit::textChanged, this, [this]() {
-        create_button_->setEnabled(!building_ && !spec_edit_->text().isEmpty());
+    connect(mrb_edit_, &QLineEdit::textChanged, this, [this]() {
+        create_button_->setEnabled(!building_ && !mrb_edit_->text().isEmpty());
     });
 
     // Saved as the user toggles them, so the choice survives a cancel.
@@ -110,11 +110,11 @@ void CreateBookDialog::on_browse()
     if (start_directory.empty())
         start_directory = std::filesystem::path(QDir::homePath().toStdU16String());
 
-    const QString filename =
+    QString filename =
         QFileDialog::getOpenFileName(this, "Select a Book File", to_qstring(start_directory), "Book Files (*.mrb)");
 
     if (!filename.isEmpty()) {
-        spec_edit_->setText(filename);
+        mrb_edit_->setText(filename);
         last_directory = std::filesystem::path(filename.toStdU16String()).parent_path();
         create_button_->setFocus();
     }
@@ -124,15 +124,15 @@ void CreateBookDialog::on_create()
 {
     TRACE_FUNCTION;
 
-    const std::filesystem::path spec_file(spec_edit_->text().toStdU16String());
-    if (!std::filesystem::exists(spec_file)) {
-        report_failure("File not found:\n" + spec_edit_->text());
+    std::filesystem::path mrb_path(mrb_edit_->text().toStdU16String());
+    if (!std::filesystem::exists(mrb_path)) {
+        report_failure("File not found:\n" + mrb_edit_->text());
         return;
     }
 
-    BookSpec spec;
+    MRBSpecification mrb;
     std::string error;
-    if (!parse_book_spec(spec_file, spec, error)) {
+    if (!read_mrb(mrb_path, mrb, error)) {
         report_failure(QString::fromStdString(error));
         return;
     }
@@ -140,19 +140,19 @@ void CreateBookDialog::on_create()
     // A book made only of PDFs needs no MuseScore. The path is checked here
     // rather than at startup, so a program on a drive that is offline right now
     // is not mistaken for an uninstalled one.
-    const std::filesystem::path musescore = main_window_->config().musescore_path();
-    const bool converts = std::ranges::any_of(spec.entries, &BookEntry::convert_to_pdf);
+    std::filesystem::path musescore = main_window_->config().musescore_path();
+    bool converts = std::ranges::any_of(mrb.entries, &BookEntry::convert_to_pdf);
     if (converts && (musescore.empty() || !std::filesystem::exists(musescore))) {
         report_failure("MuseScore program not found. Set its path in File, Settings.");
         return;
     }
 
-    const bool overwrite = overwrite_checkbox_->isChecked();
-    const BookConfirmFn confirm = [this, overwrite](const std::vector<std::filesystem::path>& existing_files) {
+    bool overwrite = overwrite_checkbox_->isChecked();
+    BookConfirmFn confirm = [this, overwrite](const std::vector<std::filesystem::path>& existing_files) {
         if (overwrite)
             return true;
 
-        const size_t maximum_shown = 12;
+        size_t maximum_shown = 12;
 
         std::string text = "These files already exist and will be replaced:\n\n";
         size_t shown = 0;
@@ -177,7 +177,7 @@ void CreateBookDialog::on_create()
     // overwrite confirmation.
     std::unique_ptr<QProgressDialog> progress;
 
-    const BookProgressFn report = [this, &progress](int current, int total, const std::string& status) {
+    BookProgressFn report = [this, &progress](int current, int total, const std::string& status) {
         if (!progress) {
             progress = std::make_unique<QProgressDialog>("Building the book...", QString(), 0, total, this);
             progress->setWindowTitle("Create Book");
@@ -195,7 +195,9 @@ void CreateBookDialog::on_create()
 
     set_busy(true);
     status_label_->setText("Building...");
-    const bool built = build_book(spec, musescore, save_exports_checkbox_->isChecked(), confirm, report, error);
+    std::vector<std::filesystem::path> saved_exports;
+    bool save_exports = save_exports_checkbox_->isChecked();
+    bool built = build_book(mrb, musescore, save_exports, confirm, report, saved_exports, error);
     set_busy(false);
     if (progress)
         progress->close();
@@ -208,10 +210,16 @@ void CreateBookDialog::on_create()
     }
 
     status_label_->clear();
-    logger::info("Created book {}", path_to_utf8(spec.output_path));
+    logger::info("Created book {}", path_to_utf8(mrb.book_path));
 
+    // Open tabs of the replaced files are reloaded to show the new files.
+    for (const std::filesystem::path& path : saved_exports)
+        main_window_->reload_open_pdf(path);
+    main_window_->reload_open_pdf(mrb.book_path);
+
+    // Opens the book, or brings its tab to the front when it is open.
     if (open_after_checkbox_->isChecked())
-        main_window_->reload_or_open_pdf_in_tab(spec.output_path);
+        main_window_->open_pdf_in_tab(mrb.book_path);
 
     accept();
 }
@@ -220,13 +228,13 @@ void CreateBookDialog::set_busy(bool busy)
 {
     building_ = busy;
 
-    spec_edit_->setEnabled(!busy);
+    mrb_edit_->setEnabled(!busy);
     browse_button_->setEnabled(!busy);
     overwrite_checkbox_->setEnabled(!busy);
     open_after_checkbox_->setEnabled(!busy);
     save_exports_checkbox_->setEnabled(!busy);
     cancel_button_->setEnabled(!busy);
-    create_button_->setEnabled(!busy && !spec_edit_->text().isEmpty());
+    create_button_->setEnabled(!busy && !mrb_edit_->text().isEmpty());
 
     if (busy) {
         setCursor(Qt::BusyCursor);

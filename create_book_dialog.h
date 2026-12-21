@@ -32,7 +32,7 @@ private:
     void report_failure(const QString& message);
 
     MusicReader* main_window_;
-    QLineEdit* spec_edit_ = nullptr;
+    QLineEdit* mrb_edit_ = nullptr;
     QPushButton* browse_button_ = nullptr;
     QCheckBox* overwrite_checkbox_ = nullptr;
     QCheckBox* open_after_checkbox_ = nullptr;

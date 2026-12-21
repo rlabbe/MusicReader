@@ -27,7 +27,7 @@
 
 namespace {
 
-// Splits on the separator without any escaping, which is why the spec uses '|':
+// Splits on the separator without any escaping, which is why the .mrb uses '|':
 // Windows does not allow it in a file name.
 std::vector<std::string> split_fields(const std::string& line, char separator)
 {
@@ -117,7 +117,7 @@ bool resolve_document_path(const std::filesystem::path& directory,
         if (!entry.is_regular_file(ignored) || !is_document(entry.path()))
             continue;
 
-        // The spec spelling with this entry's extension. equivalent() asks the
+        // The .mrb spelling with this entry's extension. equivalent() asks the
         // volume whether that name is this entry, so its case rules decide.
         std::filesystem::path spelled = search_directory / (wanted.native() + entry.path().extension().native());
         if (!std::filesystem::equivalent(spelled, entry.path(), ignored))
@@ -161,7 +161,7 @@ bool resolve_document_path(const std::filesystem::path& directory,
 
 
 // Converts every entry that is not already a PDF, and calls progress for every
-// entry in spec order.
+// entry in .mrb order.
 //
 // Up to max_parallel_exports MuseScore processes run at the same time, each
 // writing the PDF of one score. The next document starts as soon as any process
@@ -261,7 +261,7 @@ bool export_entries(const std::filesystem::path& musescore,
 
     int max_parallel_exports = std::max(static_cast<int>(std::thread::hardware_concurrency()), 2);
 
-    // Reports the entries that are next in spec order and starts the documents
+    // Reports the entries that are next in .mrb order and starts the documents
     // that fit in the free slots.
     start_pending = [&]() {
         while (!failed && running < max_parallel_exports && next_entry < entries.size()) {
@@ -515,7 +515,7 @@ bool merge_pdfs(const std::vector<BookEntry>& entries,
 
 
 // Converts the scores, merges every PDF into the book and adds the outline.
-bool write_book(const BookSpec& spec,
+bool write_book(const MRBSpecification& mrb,
                 const std::filesystem::path& musescore,
                 const std::vector<BookEntry>& entries,
                 const BookProgressFn& progress,
@@ -525,27 +525,30 @@ bool write_book(const BookSpec& spec,
     if (!export_entries(musescore, entries, progress, error))
         return false;
 
-    if (spec.has_toc)
-        logger::warning("The table of contents is not built yet, creating the book without it");
-
     int total = static_cast<int>(entries.size());
     progress(total, total, "Merging");
 
-    if (!merge_pdfs(entries, spec.output_path, bookmarks, error))
+    if (!merge_pdfs(entries, mrb.book_path, bookmarks, error))
         return false;
 
-    if (spec.do_outline) {
-        BookmarkResult result = add_bookmarks_to_pdf(spec.output_path, bookmarks);
-        if (result != BookmarkResult::Success) {
-            error = std::format("Cannot write the PDF bookmarks, error {}", static_cast<int>(result));
-            return false;
-        }
+    // Without an outline the book has no bookmarks at all. Any left for the
+    // .mrd would be loaded into the PDF the next time it is reloaded.
+    if (!mrb.do_outline) {
+        bookmarks.clear();
+        return true;
+    }
+
+    BookmarkResult result = add_bookmarks_to_pdf(mrb.book_path, bookmarks);
+    if (result != BookmarkResult::Success) {
+        error = std::format("Cannot write the PDF bookmarks, error {}", static_cast<int>(result));
+        return false;
     }
     return true;
 }
 
 
-// Writes the bookmarks into the book's .mrd and keeps its other sections.
+// Writes the bookmarks into the book's .mrd and keeps its other sections. No
+// bookmarks removes the ones the .mrd has.
 bool write_mrd(const std::filesystem::path& book_path, const std::vector<Bookmark>& bookmarks, std::string& error)
 {
     if (document_info::write_bookmarks(book_path, bookmarks))
@@ -558,18 +561,19 @@ bool write_mrd(const std::filesystem::path& book_path, const std::vector<Bookmar
 } // namespace
 
 
-bool parse_book_spec(const std::filesystem::path& spec_file, BookSpec& spec, std::string& error)
+bool read_mrb(const std::filesystem::path& mrb_path, MRBSpecification& mrb, std::string& error)
 {
-    spec = BookSpec {};
-    spec.source_path = spec_file;
+    error = "";
+    mrb = MRBSpecification {};
+    mrb.mrb_path = mrb_path;
 
-    std::ifstream file(spec_file);
+    std::ifstream file(mrb_path);
     if (!file.is_open()) {
-        error = std::format("Cannot open {}", path_to_utf8(spec_file));
+        error = std::format("Cannot open {}", path_to_utf8(mrb_path));
         return false;
     }
 
-    std::filesystem::path directory = spec_file.parent_path();
+    std::filesystem::path directory = mrb_path.parent_path();
     std::string output_name;
 
     std::string line;
@@ -588,17 +592,10 @@ bool parse_book_spec(const std::filesystem::path& spec_file, BookSpec& spec, std
             if (key == "output") {
                 output_name = value;
             } else if (key == "outline") {
-                if (!parse_on_off(value, spec.do_outline)) {
+                if (!parse_on_off(value, mrb.do_outline)) {
                     error = std::format("line {}: outline must be on or off, not '{}'", line_number, value);
                     return false;
                 }
-            } else if (key == "toc") {
-                if (!parse_on_off(value, spec.has_toc)) {
-                    error = std::format("line {}: toc must be on or off, not '{}'", line_number, value);
-                    return false;
-                }
-            } else if (key == "toc_title") {
-                spec.toc_title = value;
             } else {
                 error = std::format("line {}: unknown setting '{}'", line_number, key);
                 return false;
@@ -607,6 +604,10 @@ bool parse_book_spec(const std::filesystem::path& spec_file, BookSpec& spec, std
         }
 
         std::vector<std::string> fields = split_fields(line, '|');
+        if (fields.size() > 2) {
+            error = std::format("line {}: a document has only a file name and a bookmark", line_number);
+            return false;
+        }
 
         std::string name = trim(fields[0]);
         if (name.empty()) {
@@ -628,36 +629,34 @@ bool parse_book_spec(const std::filesystem::path& spec_file, BookSpec& spec, std
         if (entry.bookmark_text.empty())
             entry.bookmark_text = path_to_utf8(entry.score_path.stem());
 
-        if (fields.size() > 2)
-            entry.toc_text = trim(fields[2]);
-        if (entry.toc_text.empty())
-            entry.toc_text = entry.bookmark_text;
-
-        spec.entries.push_back(entry);
+        mrb.entries.push_back(entry);
     }
 
-    if (spec.entries.empty()) {
-        error = std::format("No documents in {}", path_to_utf8(spec_file));
+    if (mrb.entries.empty()) {
+        error = std::format("No documents in {}", path_to_utf8(mrb_path));
         return false;
     }
 
     if (output_name.empty()) {
-        spec.output_path = spec_file;
-        spec.output_path.replace_extension(".pdf");
+        mrb.book_path = mrb_path;
+        mrb.book_path.replace_extension(".pdf");
     } else {
-        spec.output_path = directory / path_from_utf8(output_name);
+        mrb.book_path = directory / path_from_utf8(output_name);
     }
     return true;
 }
 
 
-bool build_book(const BookSpec& spec,
+bool build_book(const MRBSpecification& mrb,
                 const std::filesystem::path& musescore,
                 bool save_exports,
                 const BookConfirmFn& confirm_overwrite,
                 const BookProgressFn& progress,
+                std::vector<std::filesystem::path>& saved_exports,
                 std::string& error)
 {
+    error = "";
+
     // Callers must always pass both callbacks; an empty one is a bug in the caller.
     if (!confirm_overwrite || !progress) {
         error = std::format("build_book called without a callback:{}{}", confirm_overwrite ? "" : " confirm_overwrite",
@@ -665,15 +664,15 @@ bool build_book(const BookSpec& spec,
         return false;
     }
 
-    int total = static_cast<int>(spec.entries.size());
+    int total = static_cast<int>(mrb.entries.size());
     if (total == 0) {
         error = "The book has no documents";
         return false;
     }
 
-    std::filesystem::path work_directory = new_work_directory_path(spec.output_path);
-    std::vector<BookEntry> entries = spec.entries;
-    std::vector<Output> outputs = plan_outputs(spec.output_path, entries, work_directory, save_exports);
+    std::filesystem::path work_directory = new_work_directory_path(mrb.book_path);
+    std::vector<BookEntry> entries = mrb.entries;
+    std::vector<Output> outputs = plan_outputs(mrb.book_path, entries, work_directory, save_exports);
 
     std::vector<std::filesystem::path> existing_files;
     for (const Output& output : outputs) {
@@ -703,7 +702,7 @@ bool build_book(const BookSpec& spec,
     }
     temporary_files.paths.push_back(work_directory);
 
-    if (!write_journal(spec.output_path, work_directory)) {
+    if (!write_journal(mrb.book_path, work_directory)) {
         error = std::format("Cannot write {}", path_to_utf8(journal_path));
         return false;
     }
@@ -711,8 +710,8 @@ bool build_book(const BookSpec& spec,
     // The files already there are renamed to .bak files and the new ones are
     // written in their place. On a failure the .bak files are renamed back.
     std::vector<Bookmark> bookmarks;
-    if (!back_up_outputs(outputs, error) || !write_book(spec, musescore, entries, progress, bookmarks, error) ||
-        !write_mrd(spec.output_path, bookmarks, error)) {
+    if (!back_up_outputs(outputs, error) || !write_book(mrb, musescore, entries, progress, bookmarks, error) ||
+        !write_mrd(mrb.book_path, bookmarks, error)) {
         if (!restore_outputs(outputs)) {
             // Kept, so the next start offers to delete the .bak files.
             std::erase(temporary_files.paths, journal_path);
@@ -732,8 +731,14 @@ bool build_book(const BookSpec& spec,
         }
     }
 
-    progress(total, total, "Done");
+    if (save_exports) {
+        for (const BookEntry& entry : entries) {
+            if (entry.convert_to_pdf)
+                saved_exports.push_back(entry.pdf_path);
+        }
+    }
 
+    progress(total, total, "Done");
     return true;
 }
 

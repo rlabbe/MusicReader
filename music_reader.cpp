@@ -190,7 +190,7 @@ void MusicReader::on_reload_document()
     if (!viewer)
         return;
 
-    reload_viewer(viewer);
+    reload_viewer(viewer, UnsavedChanges::Save);
 
     // The tab probably didn't change, but this ensures everything gets redrawn (page numbers, bookmarks, etc)
     on_tab_current_changed();
@@ -207,14 +207,32 @@ void MusicReader::reload_or_open_pdf_in_tab(const std::filesystem::path& filenam
         return;
     }
 
-    reload_viewer(viewer);
+    reload_viewer(viewer, UnsavedChanges::Save);
     focus_viewer(viewer);
 
     // The tab was probably already current, so no tab change redrew the UI.
     on_tab_current_changed();
 }
 
-void MusicReader::reload_viewer(PDFViewer* viewer)
+void MusicReader::reload_open_pdf(const std::filesystem::path& filename)
+{
+    SAFE_METHOD;
+    TRACE_FUNCTION;
+
+    PDFViewer* viewer = open_viewer(filename);
+    if (!viewer)
+        return;
+
+    reload_viewer(viewer, UnsavedChanges::Discard);
+
+    // Reloading does not switch tabs, so the window is not updated for the new
+    // document unless this is called. A tab in the background is updated when
+    // the user switches to it.
+    if (viewer == current_viewer())
+        on_tab_current_changed();
+}
+
+void MusicReader::reload_viewer(PDFViewer* viewer, UnsavedChanges unsaved_changes)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -225,8 +243,11 @@ void MusicReader::reload_viewer(PDFViewer* viewer)
 
     int page_num = viewer->current_page();
 
-    // Ensure any pending changes are saved to disk before reloading
-    if (doc->is_modified()) {
+    // Saved or dropped now, because the old document saves its changes when it
+    // is destroyed, which would write them over the file loaded below.
+    if (unsaved_changes == UnsavedChanges::Discard) {
+        doc->discard_changes();
+    } else if (doc->is_modified()) {
         doc->save();
         doc->wait_for_save();
     }
