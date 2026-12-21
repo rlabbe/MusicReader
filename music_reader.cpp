@@ -63,12 +63,6 @@ MusicReader::MusicReader(QWidget* parent)
     : QMainWindow(parent)
     , config_(ConfigFile::instance())
 {
-#if !defined(NDEBUG)
-    logger::initialize(true, config_, 1024);
-#else
-    logger::initialize(true, config_, 1024);
-#endif
-
     update_logging_level();
     setup_UI();
 }

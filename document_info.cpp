@@ -1,6 +1,7 @@
 #include "document_info.h"
 #include "json.hpp"
 #include "logger.h"
+#include "utils.h"
 #include <fstream>
 
 
@@ -20,7 +21,7 @@ nlohmann::json read_info_file(const std::filesystem::path& pdf_path)
 
     std::ifstream file(path);
     if (!file.is_open()) {
-        logger::error("Failed to open info file: {}", path.string());
+        logger::error("Failed to open info file: {}", path_to_utf8(path));
         return nlohmann::json::object();
     }
 
@@ -30,7 +31,7 @@ nlohmann::json read_info_file(const std::filesystem::path& pdf_path)
         if (j.is_object())
             return j;
     } catch (const std::exception& e) {
-        logger::error("Failed to parse info file {}: {}", path.string(), e.what());
+        logger::error("Failed to parse info file {}: {}", path_to_utf8(path), e.what());
     }
     return nlohmann::json::object();
 }
@@ -55,7 +56,7 @@ bool write_info_file(const std::filesystem::path& pdf_path, nlohmann::json& j)
 
     std::ofstream file(path);
     if (!file.is_open()) {
-        logger::error("Failed to write info file: {}", path.string());
+        logger::error("Failed to write info file: {}", path_to_utf8(path));
         return false;
     }
     file << j.dump(4) << "\n";
@@ -109,7 +110,7 @@ PerformanceData document_info::read_performance(const std::filesystem::path& pdf
         if (auto metro = section->find("metronome"); metro != section->end() && metro->is_string())
             performance.set_metronome_state(metro->get<std::string>());
     } catch (const std::exception& e) {
-        logger::error("Malformed performance section in {}: {}", path_for(pdf_path).string(), e.what());
+        logger::error("Malformed performance section in {}: {}", path_to_utf8(path_for(pdf_path)), e.what());
     }
 
     return performance;
@@ -188,7 +189,7 @@ bool document_info::write_bookmarks(const std::filesystem::path& pdf_path, const
     try {
         j["bookmarks"] = to_json(bookmarks);
     } catch (const std::exception& e) {
-        logger::error("Failed to serialize bookmarks for {}: {}", path_for(pdf_path).string(), e.what());
+        logger::error("Failed to serialize bookmarks for {}: {}", path_to_utf8(path_for(pdf_path)), e.what());
         return false;
     }
     return write_info_file(pdf_path, j);

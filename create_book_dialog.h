@@ -7,7 +7,7 @@ class MusicReader;
 // Dialog to create a book from musescore files
 //
 // The user picks an .mrb file, which names the documents and the output PDF.
-// Create exports every document with MuseScore, merges them, and writes the
+// Create exports every score with MuseScore, merges them, and writes the
 // outline and the .mrd sidecar. Both checkboxes are stored in ConfigFile, so
 // the next open of the dialog starts with the same choices.
 class CreateBookDialog : public QDialog {
@@ -29,7 +29,6 @@ private slots:
 private:
     void setup_ui();
     void set_busy(bool busy);
-    void disable_for_missing_program(const QString& status, const QString& message);
     void report_failure(const QString& message);
 
     MusicReader* main_window_;

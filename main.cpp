@@ -1,5 +1,8 @@
 #include "music_reader.h"
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QMessageBox>
+#include "book.h"
+#include "qt_utils.h"
 #include "logger.h"
 #include <iostream>
 #include "fitz_utils.h"
@@ -675,6 +678,9 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[])
 
     int result = 0;
     {
+        // Started first, so everything before the main window is logged too.
+        logger::initialize(true, ConfigFile::instance(), 1024);
+
         QApplication app(argc, argv);
 
         // Route Qt's qInfo/qDebug/qWarning/qCritical (used by WakeDpiFixer and
@@ -696,6 +702,26 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[])
         app.setStyle("fusion");
         QStyleHints* hints = QGuiApplication::styleHints();
         hints->setColorScheme(Qt::ColorScheme::Dark);
+
+        // Before the window opens any document, because an open file cannot be
+        // deleted.
+        std::filesystem::path book_path;
+        std::vector<std::filesystem::path> leftover_files;
+        QMessageBox::StandardButton answer = QMessageBox::No;
+        if (find_unfinished_build(book_path, leftover_files)) {
+            QString text = "The last build of " + to_qstring(book_path) + " did not finish.";
+            if (leftover_files.empty()) {
+                QMessageBox::warning(nullptr, "Create Book", text + "\n\nIt left no files behind.");
+            } else {
+                text += "\n\nIt left these files behind:\n";
+                for (const std::filesystem::path& file : leftover_files)
+                    text += to_qstring(file) + "\n";
+                text += "\nDelete them?";
+                answer = QMessageBox::warning(nullptr, "Create Book", text, QMessageBox::Yes | QMessageBox::No,
+                                              QMessageBox::No);
+            }
+        }
+        clear_unfinished_build(answer == QMessageBox::Yes);
 
         MusicReader w;
         w.show();

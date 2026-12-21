@@ -1,6 +1,7 @@
 #include "create_book_dialog.h"
 
-#include <QTimer>
+#include <algorithm>
+#include <memory>
 
 #include "book.h"
 #include "config_file.h"
@@ -18,19 +19,6 @@ CreateBookDialog::CreateBookDialog(MusicReader* parent)
     setWindowTitle("Create Book");
     setModal(true);
     setup_ui();
-
-    // The path is checked here rather than at startup, so a program on a drive
-    // that is offline right now is not mistaken for an uninstalled one.
-    const std::filesystem::path program = main_window_->config().musescore_path();
-    if (program.empty()) {
-        disable_for_missing_program("No MuseScore program is set. Set its path in File, Settings.",
-                                    "No MuseScore program is set.\n\nSet its path in File, Settings, then try again.");
-    } else if (!std::filesystem::exists(program)) {
-        logger::warning("MuseScore program not found: " + program.string());
-        disable_for_missing_program("MuseScore program not found. Set its path in File, Settings.",
-                                    "The MuseScore program was not found:\n\n" + to_qstring(program) +
-                                        "\n\nSet its path in File, Settings, then try again.");
-    }
 }
 
 void CreateBookDialog::setup_ui()
@@ -149,8 +137,12 @@ void CreateBookDialog::on_create()
         return;
     }
 
+    // A book made only of PDFs needs no MuseScore. The path is checked here
+    // rather than at startup, so a program on a drive that is offline right now
+    // is not mistaken for an uninstalled one.
     const std::filesystem::path musescore = main_window_->config().musescore_path();
-    if (musescore.empty() || !std::filesystem::exists(musescore)) {
+    const bool converts = std::ranges::any_of(spec.entries, &BookEntry::convert_to_pdf);
+    if (converts && (musescore.empty() || !std::filesystem::exists(musescore))) {
         report_failure("MuseScore program not found. Set its path in File, Settings.");
         return;
     }
@@ -181,26 +173,32 @@ void CreateBookDialog::on_create()
         return false;
     };
 
-    // Not shown until the first progress report, so the confirmation above is
-    // not buried under it.
-    QProgressDialog progress("Building the book...", QString(), 0, static_cast<int>(spec.entries.size()), this);
-    progress.setWindowTitle("Create Book");
-    progress.setWindowModality(Qt::WindowModal);
-    progress.setMinimumDuration(0);
-    progress.setAutoClose(false);
-    progress.setAutoReset(false);
+    // Created on the first progress report, so it cannot appear over the
+    // overwrite confirmation.
+    std::unique_ptr<QProgressDialog> progress;
 
-    const BookProgressFn report = [&progress](int current, int total, const std::string& status) {
-        progress.setLabelText(QString::fromStdString(status));
-        progress.setMaximum(total);
-        progress.setValue(current);
+    const BookProgressFn report = [this, &progress](int current, int total, const std::string& status) {
+        if (!progress) {
+            progress = std::make_unique<QProgressDialog>("Building the book...", QString(), 0, total, this);
+            progress->setWindowTitle("Create Book");
+            progress->setWindowModality(Qt::WindowModal);
+            progress->setMinimumDuration(0);
+            progress->setAutoClose(false);
+            progress->setAutoReset(false);
+            progress->show();
+        }
+
+        progress->setLabelText(QString::fromStdString(status));
+        progress->setMaximum(total);
+        progress->setValue(current);
     };
 
     set_busy(true);
     status_label_->setText("Building...");
     const bool built = build_book(spec, musescore, save_exports_checkbox_->isChecked(), confirm, report, error);
     set_busy(false);
-    progress.close();
+    if (progress)
+        progress->close();
 
     if (!built) {
         status_label_->clear();
@@ -210,7 +208,7 @@ void CreateBookDialog::on_create()
     }
 
     status_label_->clear();
-    logger::info("Created book {}", spec.output_path.string());
+    logger::info("Created book {}", path_to_utf8(spec.output_path));
 
     if (open_after_checkbox_->isChecked())
         main_window_->reload_or_open_pdf_in_tab(spec.output_path);
@@ -235,22 +233,6 @@ void CreateBookDialog::set_busy(bool busy)
     } else {
         unsetCursor();
     }
-}
-
-void CreateBookDialog::disable_for_missing_program(const QString& status, const QString& message)
-{
-    spec_edit_->setEnabled(false);
-    browse_button_->setEnabled(false);
-    overwrite_checkbox_->setEnabled(false);
-    open_after_checkbox_->setEnabled(false);
-    save_exports_checkbox_->setEnabled(false);
-    create_button_->setEnabled(false);
-    status_label_->setText(status);
-
-    // Shown after the dialog is on screen, so the box is not orphaned.
-    QTimer::singleShot(0, this, [this, message]() {
-        QMessageBox::warning(this, "Create Book", message);
-    });
 }
 
 void CreateBookDialog::report_failure(const QString& message)

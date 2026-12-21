@@ -3,6 +3,7 @@
 #include <QTimer>
 
 #include "config_file.h"
+#include "file_utils.h"
 #include "logger.h"
 #include "music_reader.h"
 #include "qt_utils.h"
@@ -72,7 +73,7 @@ void ExportMuseScoreDialog::setup_ui()
     const ConfigFile& config = main_window_->config();
 
     path_edit_ = new QLineEdit(this);
-    path_edit_->setPlaceholderText("Path to a MuseScore .mscz file");
+    path_edit_->setPlaceholderText("Path to a MuseScore or MusicXML file");
 
     browse_button_ = new QPushButton("&Browse...", this);
 
@@ -144,8 +145,13 @@ void ExportMuseScoreDialog::on_browse()
     if (start_directory.empty())
         start_directory = std::filesystem::path(QDir::homePath().toStdU16String());
 
-    const QString filename = QFileDialog::getOpenFileName(this, "Select a MuseScore File", to_qstring(start_directory),
-                                                          "MuseScore Files (*.mscz *.mscx)");
+    QStringList patterns;
+    for (std::string_view extension : score_extensions)
+        patterns << "*" + QString::fromUtf8(extension.data(), extension.size());
+    QString filter = "Scores (" + patterns.join(' ') + ")";
+
+    const QString filename =
+        QFileDialog::getOpenFileName(this, "Select a MuseScore File", to_qstring(start_directory), filter);
 
     if (!filename.isEmpty()) {
         path_edit_->setText(filename);
@@ -160,6 +166,10 @@ void ExportMuseScoreDialog::on_export()
     const std::filesystem::path input(path_edit_->text().toStdU16String());
     if (!std::filesystem::exists(input)) {
         report_failure("File not found:\n" + path_edit_->text());
+        return;
+    }
+    if (!is_score(input)) {
+        report_failure("Not a MuseScore or MusicXML file:\n" + path_edit_->text());
         return;
     }
 

@@ -16,6 +16,16 @@ bool has_extension(const std::filesystem::path& path, std::string_view extension
 }
 
 
+bool is_score(const std::filesystem::path& path)
+{
+    for (std::string_view extension : score_extensions) {
+        if (has_extension(path, extension))
+            return true;
+    }
+    return false;
+}
+
+
 std::string trim(const std::string& text)
 {
     size_t first = text.find_first_not_of(" \t\r");

@@ -29,9 +29,11 @@ inline std::filesystem::path path_from_utf8(const std::string& str)
 }
 
 
+// Converts a path to UTF-8 text with '/' separators, so every path the app
+// logs, shows or saves looks the same as the ones Qt gives it.
 inline std::string path_to_utf8(const std::filesystem::path& path)
 {
-    return wide_to_utf8(path.wstring());
+    return wide_to_utf8(path.generic_wstring());
 }
 
 

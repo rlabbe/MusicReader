@@ -24,6 +24,14 @@ struct TemporaryFiles {
 bool has_extension(const std::filesystem::path& path, std::string_view extension);
 
 
+// The extensions of the scores MuseScore converts to PDF.
+inline constexpr std::string_view score_extensions[] = {".mscz", ".mscx", ".musicxml"};
+
+
+// True when path has one of score_extensions, ignoring ASCII case.
+bool is_score(const std::filesystem::path& path);
+
+
 // Removes leading and trailing spaces, tabs and carriage returns.
 std::string trim(const std::string& text);
 

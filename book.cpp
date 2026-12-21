@@ -1,9 +1,12 @@
 #include "book.h"
 
+#include <algorithm>
 #include <format>
 #include <fstream>
 #include <memory>
+#include <random>
 #include <set>
+#include <string_view>
 #include <thread>
 
 #include <QEventLoop>
@@ -63,11 +66,20 @@ bool is_pdf(const std::filesystem::path& path)
 }
 
 
+// True when the path has the extension of a file a book can hold: a score or a
+// PDF. Every check of what a document may be goes through this.
+bool is_document(const std::filesystem::path& path)
+{
+    return is_score(path) || has_extension(path, ".pdf");
+}
+
+
 // Resolves the name of a document to a file in directory.
 //
-// A name written with an extension is taken as written. A bare name matches any
-// file with that stem, which is how "one" finds one.mscz, one.musicxml or
-// one.pdf. Two files with the same stem are ambiguous and reported as an error.
+// A name written with a score or PDF extension is taken as written. A bare name
+// matches a score or PDF with that stem, which is how "one" finds one.mscz,
+// one.musicxml or one.pdf. Two scores with the same stem are ambiguous and
+// reported as an error.
 bool resolve_document_path(const std::filesystem::path& directory,
                            const std::string& name,
                            std::filesystem::path& result,
@@ -79,18 +91,14 @@ bool resolve_document_path(const std::filesystem::path& directory,
     // results are not examined.
     std::error_code ignored;
 
-    if (!candidate.extension().empty()) {
+    // Only a score or PDF extension counts, so a dot inside a bare name, as in
+    // "Op. 17", does not make it look like a name with an extension.
+    if (is_document(candidate)) {
         if (!std::filesystem::is_regular_file(candidate, ignored)) {
             error = std::format("file not found: {}", path_to_utf8(candidate));
             return false;
         }
 
-        result = candidate;
-        return true;
-    }
-
-    // A file with no extension at all is taken as it is.
-    if (std::filesystem::is_regular_file(candidate, ignored)) {
         result = candidate;
         return true;
     }
@@ -106,7 +114,7 @@ bool resolve_document_path(const std::filesystem::path& directory,
 
     std::error_code iterate_error;
     for (const auto& entry : std::filesystem::directory_iterator(search_directory, iterate_error)) {
-        if (!entry.is_regular_file(ignored))
+        if (!entry.is_regular_file(ignored) || !is_document(entry.path()))
             continue;
 
         // The spec spelling with this entry's extension. equivalent() asks the
@@ -115,10 +123,10 @@ bool resolve_document_path(const std::filesystem::path& directory,
         if (!std::filesystem::equivalent(spelled, entry.path(), ignored))
             continue;
 
-        if (is_pdf(entry.path()))
-            pdfs.push_back(entry.path());
-        else
+        if (is_score(entry.path()))
             sources.push_back(entry.path());
+        else
+            pdfs.push_back(entry.path());
     }
 
     if (iterate_error) {
@@ -165,7 +173,9 @@ bool export_entries(const std::filesystem::path& musescore,
                     const BookProgressFn& progress,
                     std::string& error)
 {
-    if (!std::filesystem::exists(musescore)) {
+    // A book made only of PDFs needs no MuseScore.
+    bool converts = std::ranges::any_of(entries, &BookEntry::convert_to_pdf);
+    if (converts && !std::filesystem::exists(musescore)) {
         error = std::format("MuseScore program not found: {}", path_to_utf8(musescore));
         return false;
     }
@@ -283,17 +293,95 @@ bool export_entries(const std::filesystem::path& musescore,
 }
 
 
-// Sets the PDF path of every entry. A PDF entry is used as it is. A converted
-// entry goes to the work directory, or with save_exports to the output
-// directory, named after the source. The book's own path is claimed first, so
-// a document with the same name cannot overwrite it.
-void plan_pdf_paths(std::vector<BookEntry>& entries,
-                    const std::filesystem::path& output_path,
-                    const std::filesystem::path& work_directory,
-                    bool save_exports)
+// One file the build writes into the book's directory.
+struct Output {
+    std::filesystem::path path;
+    bool existed = false;   // the build replaces a file that is already there
+    bool updated = false;   // the build changes the file rather than replacing it
+    bool backed_up = false; // that file was renamed or, when updated, copied to its .bak file
+};
+
+
+// Picks a name for the directory the converted scores go to, a subdirectory of
+// the book's directory that does not exist yet. The name ends in a random
+// number, so it never collides with a directory of the user's. Converted
+// scores never go next to the sources.
+std::filesystem::path new_work_directory_path(const std::filesystem::path& output_path)
 {
+    std::random_device random;
+    std::error_code ignored;
+    std::filesystem::path path;
+    do
+        path = output_path.parent_path() / std::format("MusicReaderBook-{:08x}", random());
+    while (std::filesystem::exists(path, ignored));
+    return path;
+}
+
+
+// The file an output is renamed to while the build writes its new version.
+std::filesystem::path backup_path(const std::filesystem::path& path)
+{
+    return join(path.parent_path(), path.filename(), ".bak");
+}
+
+
+// The journal holds the path of the book on its first line and the directory
+// of the converted scores on its second. It exists while a build runs, and
+// stays behind when the build is interrupted or leaves .bak files it could not
+// delete, so the next start can find them. It is beside MusicReader.config, so
+// it is found without knowing which book was built.
+const std::filesystem::path journal_path("MusicReader.book.journal");
+
+
+bool write_journal(const std::filesystem::path& book_path, const std::filesystem::path& work_directory)
+{
+    std::ofstream file(journal_path, std::ios::binary | std::ios::trunc);
+    file << path_to_utf8(book_path) << '\n' << path_to_utf8(work_directory) << '\n';
+    file.close();
+    return !file.fail();
+}
+
+
+// Returns false when there is no journal or it holds no book path.
+bool read_journal(std::filesystem::path& book_path, std::filesystem::path& work_directory)
+{
+    std::ifstream file(journal_path, std::ios::binary);
+    if (!file.is_open())
+        return false;
+
+    std::string line;
+    std::getline(file, line);
+    book_path = path_from_utf8(line);
+    std::getline(file, line);
+    work_directory = path_from_utf8(line);
+    return !book_path.empty();
+}
+
+
+// Plans every file the build writes into the book's directory: the book, and
+// with save_exports a PDF for every converted score, named after the score.
+// Sets the PDF path of every entry: a PDF entry is used as it is, a converted
+// one is its output with save_exports, otherwise a file in work_directory.
+std::vector<Output> plan_outputs(const std::filesystem::path& output_path,
+                                 std::vector<BookEntry>& entries,
+                                 const std::filesystem::path& work_directory,
+                                 bool save_exports)
+{
+    // The .mrd holds data that cannot be rebuilt, such as page breaks, and only
+    // its bookmarks are rewritten.
+    std::vector<Output> outputs {
+        {.path = output_path},
+        {.path = document_info::path_for(output_path), .updated = true}
+    };
+
+    // The book and its .mrd are claimed first, so a score with the same name
+    // cannot overwrite them. Names are compared without case, because on a
+    // filesystem that ignores case "One.pdf" and "one.pdf" are the same file.
     std::filesystem::path output_directory = output_path.parent_path();
-    std::set<std::filesystem::path> export_paths {output_path};
+    auto key = [](const std::filesystem::path& path) {
+        return to_lower(path_to_utf8(path));
+    };
+    std::set<std::string> export_paths {key(output_path), key(document_info::path_for(output_path))};
 
     for (size_t i = 0; i < entries.size(); ++i) {
         BookEntry& entry = entries[i];
@@ -303,42 +391,73 @@ void plan_pdf_paths(std::vector<BookEntry>& entries,
         }
 
         std::filesystem::path stem = entry.score_path.stem();
-
         if (!save_exports) {
             entry.pdf_path = join(work_directory, stem, std::format("_{}.pdf", i + 1));
             continue;
         }
 
         std::filesystem::path export_path = join(output_directory, stem, ".pdf");
-        for (int suffix = 2; export_paths.contains(export_path); ++suffix)
+        for (int suffix = 2; export_paths.contains(key(export_path)); ++suffix)
             export_path = join(output_directory, stem, std::format("_{}.pdf", suffix));
 
-        export_paths.insert(export_path);
+        export_paths.insert(key(export_path));
         entry.pdf_path = export_path;
+        outputs.push_back({.path = export_path});
     }
+
+    // A file that cannot be checked is taken as missing.
+    std::error_code ignored;
+    for (Output& output : outputs)
+        output.existed = std::filesystem::exists(output.path, ignored);
+
+    return outputs;
 }
 
 
-// Returns the files the build would replace: the book, and with save_exports
-// the exported PDFs.
-std::vector<std::filesystem::path>
-existing_outputs(const std::filesystem::path& output_path, const std::vector<BookEntry>& entries, bool save_exports)
+// Renames every output that is already there to its .bak file, or copies it
+// when the build updates it. Stops at the first failure.
+bool back_up_outputs(std::vector<Output>& outputs, std::string& error)
 {
-    std::vector<std::filesystem::path> existing_files;
+    for (Output& output : outputs) {
+        if (!output.existed)
+            continue;
 
-    // A file that cannot be checked is not reported.
-    std::error_code ignored;
+        std::error_code backup_error;
+        if (output.updated)
+            std::filesystem::copy_file(output.path, backup_path(output.path),
+                                       std::filesystem::copy_options::overwrite_existing, backup_error);
+        else
+            std::filesystem::rename(output.path, backup_path(output.path), backup_error);
+        if (backup_error) {
+            error = std::format("Cannot back up {}: {}", path_to_utf8(output.path), backup_error.message());
+            return false;
+        }
+        output.backed_up = true;
+    }
+    return true;
+}
 
-    if (std::filesystem::exists(output_path, ignored))
-        existing_files.push_back(output_path);
 
-    if (save_exports) {
-        for (const BookEntry& entry : entries) {
-            if (entry.convert_to_pdf && std::filesystem::exists(entry.pdf_path, ignored))
-                existing_files.push_back(entry.pdf_path);
+// Renames every .bak file back to its output, and deletes the outputs that
+// were not there before the build. Returns false when a file could not be
+// put back.
+bool restore_outputs(const std::vector<Output>& outputs)
+{
+    bool restored = true;
+    for (const Output& output : outputs) {
+        // An output that was there but not renamed yet is still the old file.
+        std::error_code error;
+        if (output.backed_up)
+            std::filesystem::rename(backup_path(output.path), output.path, error);
+        else if (!output.existed)
+            std::filesystem::remove(output.path, error);
+
+        if (error) {
+            logger::error("Cannot restore {}: {}", path_to_utf8(output.path), error.message());
+            restored = false;
         }
     }
-    return existing_files;
+    return restored;
 }
 
 
@@ -392,6 +511,48 @@ bool merge_pdfs(const std::vector<BookEntry>& entries,
     pdf_drop_document(ctx, merged);
     fz_drop_context(ctx);
     return true;
+}
+
+
+// Converts the scores, merges every PDF into the book and adds the outline.
+bool write_book(const BookSpec& spec,
+                const std::filesystem::path& musescore,
+                const std::vector<BookEntry>& entries,
+                const BookProgressFn& progress,
+                std::vector<Bookmark>& bookmarks,
+                std::string& error)
+{
+    if (!export_entries(musescore, entries, progress, error))
+        return false;
+
+    if (spec.has_toc)
+        logger::warning("The table of contents is not built yet, creating the book without it");
+
+    int total = static_cast<int>(entries.size());
+    progress(total, total, "Merging");
+
+    if (!merge_pdfs(entries, spec.output_path, bookmarks, error))
+        return false;
+
+    if (spec.do_outline) {
+        BookmarkResult result = add_bookmarks_to_pdf(spec.output_path, bookmarks);
+        if (result != BookmarkResult::Success) {
+            error = std::format("Cannot write the PDF bookmarks, error {}", static_cast<int>(result));
+            return false;
+        }
+    }
+    return true;
+}
+
+
+// Writes the bookmarks into the book's .mrd and keeps its other sections.
+bool write_mrd(const std::filesystem::path& book_path, const std::vector<Bookmark>& bookmarks, std::string& error)
+{
+    if (document_info::write_bookmarks(book_path, bookmarks))
+        return true;
+
+    error = std::format("Cannot write {}", path_to_utf8(document_info::path_for(book_path)));
+    return false;
 }
 
 } // namespace
@@ -510,75 +671,124 @@ bool build_book(const BookSpec& spec,
         return false;
     }
 
-    // Converted scores go to the temp directory, never next to the sources.
-    std::error_code directory_error;
-    std::filesystem::path work_directory = std::filesystem::temp_directory_path(directory_error) / "MusicReaderBook";
-    if (directory_error) {
-        error = "Cannot find the temporary directory";
-        return false;
-    }
-    std::filesystem::create_directories(work_directory, directory_error);
-    if (directory_error) {
-        error = std::format("Cannot create {}: {}", path_to_utf8(work_directory), directory_error.message());
-        return false;
-    }
-
+    std::filesystem::path work_directory = new_work_directory_path(spec.output_path);
     std::vector<BookEntry> entries = spec.entries;
-    plan_pdf_paths(entries, spec.output_path, work_directory, save_exports);
+    std::vector<Output> outputs = plan_outputs(spec.output_path, entries, work_directory, save_exports);
 
-    // Every temporary file the build creates is removed whatever the result.
-    // Saved exports are files the user asked for, so they are not temporary.
-    TemporaryFiles temporary_files;
-    for (const BookEntry& entry : entries) {
-        if (entry.convert_to_pdf && !save_exports)
-            temporary_files.paths.push_back(entry.pdf_path);
+    std::vector<std::filesystem::path> existing_files;
+    for (const Output& output : outputs) {
+        if (output.existed && !output.updated)
+            existing_files.push_back(output.path);
     }
-
-    std::vector<std::filesystem::path> existing_files = existing_outputs(spec.output_path, entries, save_exports);
     if (!existing_files.empty() && !confirm_overwrite(existing_files)) {
         error = "Overwrite declined";
         return false;
     }
 
-    if (!export_entries(musescore, entries, progress, error))
+    // Deleted whatever the result, in this order, so the work directory is
+    // empty when it is deleted.
+    TemporaryFiles temporary_files;
+    for (const BookEntry& entry : entries) {
+        if (entry.convert_to_pdf && !save_exports)
+            temporary_files.paths.push_back(entry.pdf_path);
+    }
+    temporary_files.paths.push_back(journal_path);
+
+    // create_directory returns false when the directory already exists, so a
+    // directory of the user's is never used.
+    std::error_code directory_error;
+    if (!std::filesystem::create_directory(work_directory, directory_error)) {
+        error = std::format("Cannot create {}: {}", path_to_utf8(work_directory), directory_error.message());
         return false;
+    }
+    temporary_files.paths.push_back(work_directory);
 
-    if (spec.has_toc)
-        logger::warning("The table of contents is not built yet, creating the book without it");
+    if (!write_journal(spec.output_path, work_directory)) {
+        error = std::format("Cannot write {}", path_to_utf8(journal_path));
+        return false;
+    }
 
-    progress(total, total, "Merging");
-
-    // Written next to the output and renamed over it at the end, so a failure
-    // leaves the previous book in place.
-    std::filesystem::path temporary = spec.output_path;
-    temporary.replace_extension(".tmp.pdf");
-    temporary_files.paths.push_back(temporary);
-
+    // The files already there are renamed to .bak files and the new ones are
+    // written in their place. On a failure the .bak files are renamed back.
     std::vector<Bookmark> bookmarks;
-    if (!merge_pdfs(entries, temporary, bookmarks, error))
+    if (!back_up_outputs(outputs, error) || !write_book(spec, musescore, entries, progress, bookmarks, error) ||
+        !write_mrd(spec.output_path, bookmarks, error)) {
+        if (!restore_outputs(outputs)) {
+            // Kept, so the next start offers to delete the .bak files.
+            std::erase(temporary_files.paths, journal_path);
+            error += ". Not every file could be put back, see the .bak files";
+        }
         return false;
+    }
 
-    if (spec.do_outline) {
-        BookmarkResult result = add_bookmarks_to_pdf(temporary, bookmarks);
-        if (result != BookmarkResult::Success) {
-            error = std::format("Cannot write the PDF bookmarks, error {}", static_cast<int>(result));
-            return false;
+    for (const Output& output : outputs) {
+        std::error_code remove_error;
+        if (output.backed_up)
+            std::filesystem::remove(backup_path(output.path), remove_error);
+        if (remove_error) {
+            // Kept, so the next start offers to delete the .bak file.
+            std::erase(temporary_files.paths, journal_path);
+            logger::warning("Cannot delete {}: {}", path_to_utf8(backup_path(output.path)), remove_error.message());
         }
     }
-
-    std::error_code rename_error;
-    std::filesystem::rename(temporary, spec.output_path, rename_error);
-    if (rename_error) {
-        error = std::format("Cannot replace {}: {}", path_to_utf8(spec.output_path), rename_error.message());
-        return false;
-    }
-
-    if (!document_info::write_bookmarks(spec.output_path, bookmarks))
-        logger::error("Cannot write the .mrd file for {}", path_to_utf8(spec.output_path));
 
     progress(total, total, "Done");
 
     return true;
+}
+
+
+bool find_unfinished_build(std::filesystem::path& book_path, std::vector<std::filesystem::path>& leftover_files)
+{
+    std::filesystem::path work_directory;
+    if (!read_journal(book_path, work_directory))
+        return false;
+
+    // A directory or file that cannot be read is skipped.
+    std::error_code ignored;
+    for (const auto& entry : std::filesystem::directory_iterator(book_path.parent_path(), ignored)) {
+        if (entry.is_regular_file(ignored) && has_extension(entry.path(), ".bak"))
+            leftover_files.push_back(entry.path());
+    }
+    return true;
+}
+
+
+void clear_unfinished_build(bool delete_leftover_files)
+{
+    std::filesystem::path book_path;
+    std::vector<std::filesystem::path> leftover_files;
+    if (find_unfinished_build(book_path, leftover_files)) {
+        logger::warning("The last build of {} did not finish", path_to_utf8(book_path));
+
+        if (delete_leftover_files) {
+            for (const std::filesystem::path& file : leftover_files) {
+                std::error_code error;
+                std::filesystem::remove(file, error);
+                if (error)
+                    logger::error("Cannot delete {}: {}", path_to_utf8(file), error.message());
+                else
+                    logger::info("Deleted {}", path_to_utf8(file));
+            }
+        }
+
+        // Holds the converted scores the build left behind. The build created
+        // it with a name of its own, so nothing of the user's is in it.
+        std::filesystem::path work_directory;
+        read_journal(book_path, work_directory);
+        std::error_code error;
+        if (!work_directory.empty())
+            std::filesystem::remove_all(work_directory, error);
+        if (error)
+            logger::error("Cannot delete {}: {}", path_to_utf8(work_directory), error.message());
+    }
+
+    // Deleted even when it holds no book path, so a journal that cannot be
+    // read is never reported again.
+    std::error_code error;
+    std::filesystem::remove(journal_path, error);
+    if (error)
+        logger::error("Cannot delete {}: {}", path_to_utf8(journal_path), error.message());
 }
 
 
