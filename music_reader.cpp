@@ -333,6 +333,7 @@ shared_ptr<Document> MusicReader::open_pdf_document(const fs::path& filename, in
 
         auto doc = make_shared<Document>(filename, config_.dpi(), page_num);
         if (!doc->is_valid()) {
+            // document logs the error, so just display to the user
             display_error_message(format("Cannot open {}", path_to_utf8(filename)));
             return {};
         }

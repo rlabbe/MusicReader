@@ -88,6 +88,7 @@ Page Document::get_page(int page_num, bool is_current, int width_px) const
     auto count = page_count();
 
     if (page_num < 1 || page_num > count) {
+        // this should never happen
         logger::error(format("Invalid page number: {} for {}", page_num, name()));
         if (count == 0)
             return Page(page_num);
@@ -95,12 +96,7 @@ Page Document::get_page(int page_num, bool is_current, int width_px) const
             page_num = 1;
     }
 
-    bool have_size = page_num - 1 < static_cast<int>(page_info_.size());
-    float width_points = have_size ? page_info_[page_num - 1].width_points : 0.0f;
-    if (width_px <= 0 || width_points <= 0.0f) {
-        logger::error("Cannot render page {} at width {}", page_num, width_px);
-        return Page(page_num);
-    }
+    float width_points = page_info_[page_num - 1].width_points;
     int render_dpi = static_cast<int>(static_cast<float>(width_px) * 72.0f / width_points + 0.5f);
 
     auto [ctx, doc] = open_fitz(filename_);
