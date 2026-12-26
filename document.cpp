@@ -233,25 +233,16 @@ bool Document::reparent_bookmark(const BookmarkHandle& handle, const BookmarkHan
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    auto* bookmark = find_bookmark(handle);
-    if (!bookmark)
-        return false;
-    return reparent_bookmark(*bookmark, new_parent_handle, false);
-}
-
-
-bool Document::reparent_bookmark(Bookmark bookmark, const BookmarkHandle& new_parent_handle, bool internal_call)
-{
-    SAFE_METHOD;
-    TRACE_CALL;
-
     lock_guard<recursive_mutex> lock(bookmark_mutex_);
-    if (bookmarks_.empty())
+
+    auto* found = find_bookmark(handle);
+    if (!found)
         return false;
 
-    if (!internal_call) {
-        undo_stack_.push_back(bookmarks_);
-    }
+    undo_stack_.push_back(bookmarks_);
+
+    // Copied because the original is removed from the tree below
+    Bookmark bookmark = *found;
 
     // Remove from current parent if it had one
     if (bookmark.parent_handle_) {

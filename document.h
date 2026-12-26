@@ -132,7 +132,6 @@ private:
     static std::vector<Annotation> load_annotations_from_pdf(fz_context* ctx, fz_document* doc);
     void reload_annotations();
     BookmarkHandle find_deepest_parent_for_page(int page_num, const std::vector<Bookmark>& bookmarks);
-    bool reparent_bookmark(Bookmark bookmark, const BookmarkHandle& new_parent_handle, bool internal_call);
     Bookmark* find_bookmark(const BookmarkHandle& handle);
     Annotation* find_annotation(const AnnotationHandle& handle);
 
