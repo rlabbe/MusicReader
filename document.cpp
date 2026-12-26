@@ -143,19 +143,15 @@ void Document::initialize_document()
     }
 
     int total_pages = 0;
-    fz_outline* outline = nullptr;
 
     fz_try(ctx)
     {
         total_pages = fz_count_pages(ctx, doc);
-        outline = fz_load_outline(ctx, doc);
+        fz_outline* outline = fz_load_outline(ctx, doc);
         if (outline)
             bookmarks_ = convert_outline_to_bookmarks(outline);
-        annotations_ = load_annotations_from_pdf(ctx, doc);
-    }
-    fz_always(ctx)
-    {
         fz_drop_outline(ctx, outline);
+        annotations_ = load_annotations_from_pdf(ctx, doc);
     }
     fz_catch(ctx)
     {
