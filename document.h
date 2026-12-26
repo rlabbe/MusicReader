@@ -26,6 +26,9 @@ public:
     Document(std::filesystem::path filename, int dpi, int start_page);
     ~Document();
 
+    // False when the PDF could not be opened or has no pages.
+    bool is_valid() const { return page_count() > 0; }
+
     void set_is_temporary(bool is_temporary) { is_temporary_ = is_temporary; }
     bool is_temporary() const { return is_temporary_; }
 

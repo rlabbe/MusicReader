@@ -147,6 +147,21 @@ void Document::initialize_document()
     fz_try(ctx)
     {
         total_pages = fz_count_pages(ctx, doc);
+    }
+    fz_catch(ctx)
+    {
+        logger::error("MuPDF exception while counting pages {}: {}", name(), fz_caught_message(ctx));
+        total_pages = 0;
+    }
+
+    if (total_pages == 0) {
+        logger::debug("Document has no pages: {}", name());
+        close_fitz(ctx, doc);
+        return;
+    }
+
+    fz_try(ctx)
+    {
         fz_outline* outline = fz_load_outline(ctx, doc);
         if (outline)
             bookmarks_ = convert_outline_to_bookmarks(outline);
@@ -158,12 +173,6 @@ void Document::initialize_document()
         logger::error("MuPDF exception while loading bookmarks {}: {}", name(), string(fz_caught_message(ctx)));
         bookmarks_.clear();
         modified_ = true; // this will make it save the bookmarks changes at the end of this function
-    }
-
-    if (total_pages == 0) {
-        logger::debug("Document has no pages: {}", name());
-        close_fitz(ctx, doc);
-        return;
     }
 
     page_info_.resize(total_pages);

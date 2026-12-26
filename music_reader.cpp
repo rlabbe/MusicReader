@@ -322,22 +322,30 @@ shared_ptr<Document> MusicReader::open_pdf_document(const fs::path& filename, in
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
-    try {
 
+    try {
         if (!file_exists(filename)) {
-            logger::debug(path_to_utf8(filename.filename()) + " doesn't exist");
+            auto message = format("Cannot open {}: the file does not exist", path_to_utf8(filename));
+            logger::debug(message);
+            display_error_message(message);
             return {};
         }
 
         auto doc = make_shared<Document>(filename, config_.dpi(), page_num);
+        if (!doc->is_valid()) {
+            display_error_message(format("Cannot open {}", path_to_utf8(filename)));
+            return {};
+        }
+
         connect(doc.get(), &Document::bookmarks_loaded, this, [this]() {
             bookmark_panel_->populate();
             update_background();
         });
         return doc;
     } catch (const exception& e) {
-        logger::error("Error opening document {}: {}", path_to_utf8(filename.filename()), e.what());
-        display_error_message("Error opening document " + path_to_utf8(filename) + ": " + string(e.what()));
+        auto message = format("Cannot open {}: {}", path_to_utf8(filename), e.what());
+        logger::error(message);
+        display_error_message(message);
         return {};
     }
 }
