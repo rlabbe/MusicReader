@@ -23,9 +23,6 @@ struct fz_document;
 class Document : public QObject {
     Q_OBJECT
 public:
-    static int inline unique_id_ = 0;
-    int id_;
-
     Document(std::filesystem::path filename, int dpi, int start_page);
     ~Document();
 
@@ -33,6 +30,10 @@ public:
     bool is_temporary() const { return is_temporary_; }
 
     const std::filesystem::path& filename() const { return filename_; }
+
+    // The file name without its directory, as UTF-8. Log messages identify the
+    // document by it.
+    std::string name() const;
 
     int page_count() const { return static_cast<int>(page_info_.size()); }
 

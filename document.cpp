@@ -31,10 +31,7 @@ Document::Document(fs::path filename, int dpi, int start_page)
     , dpi_(dpi)
     , current_page_(start_page)
 {
-    ++unique_id_;
-    id_ = unique_id_;
-
-    TRACE_FUNCTION_MSG("document({})", id_);
+    TRACE_FUNCTION_MSG("{}", name());
 
     initialize_document();
 }
@@ -42,7 +39,7 @@ Document::Document(fs::path filename, int dpi, int start_page)
 
 Document::~Document()
 {
-    TRACE_FUNCTION_MSG("document({})", id_);
+    TRACE_FUNCTION_MSG("{}", name());
 
     if (is_temporary()) {
         fs::remove(filename_);
@@ -74,11 +71,16 @@ Document::~Document()
 }
 
 
+string Document::name() const
+{
+    return path_to_utf8(filename_.filename());
+}
+
+
 Page Document::get_page(int page_num, bool is_current, int width_px) const
 {
     SAFE_METHOD;
-    TRACE_FUNCTION_MSG("Document({}) Requesting page {} of {}, is_current={}, width={}", id_, page_num,
-                       path_to_utf8(filename_), is_current, width_px);
+    TRACE_FUNCTION_MSG("Requesting page {} of {}, is_current={}, width={}", page_num, name(), is_current, width_px);
 
     if (is_current)
         current_page_ = page_num;
@@ -86,7 +88,7 @@ Page Document::get_page(int page_num, bool is_current, int width_px) const
     auto count = page_count();
 
     if (page_num < 1 || page_num > count) {
-        logger::error(format("Invalid page number: {} for {}", page_num, path_to_utf8(filename_)));
+        logger::error(format("Invalid page number: {} for {}", page_num, name()));
         if (count == 0)
             return Page(page_num);
         else
@@ -130,13 +132,13 @@ Page Document::get_page(int page_num, bool is_current, int width_px) const
 void Document::initialize_document()
 {
     SAFE_METHOD;
-    TRACE_FUNCTION_MSG("Document({}) Initializing", id_);
+    TRACE_FUNCTION_MSG("Initializing {}", name());
 
     modified_ = false;
 
     auto [ctx, doc] = open_fitz(filename_);
     if (!ctx || !doc) {
-        logger::error("Failed to open document({}): {}", id_, path_to_utf8(filename_));
+        logger::error("Failed to open document: {}", name());
         return;
     }
 
@@ -151,16 +153,19 @@ void Document::initialize_document()
             bookmarks_ = convert_outline_to_bookmarks(outline);
         annotations_ = load_annotations_from_pdf(ctx, doc);
     }
+    fz_always(ctx)
+    {
+        fz_drop_outline(ctx, outline);
+    }
     fz_catch(ctx)
     {
-        logger::error("MuPDF exception while loading bookmarks{}: {}", path_to_utf8(filename_),
-                      string(fz_caught_message(ctx)));
+        logger::error("MuPDF exception while loading bookmarks {}: {}", name(), string(fz_caught_message(ctx)));
         bookmarks_.clear();
         modified_ = true; // this will make it save the bookmarks changes at the end of this function
     }
 
     if (total_pages == 0) {
-        logger::debug("Document({}) has no pages: {}", id_, path_to_utf8(filename_));
+        logger::debug("Document has no pages: {}", name());
         close_fitz(ctx, doc);
         return;
     }
@@ -540,8 +545,7 @@ bool Document::save()
     bool success = (bookmark_result == BookmarkResult::Success);
 
     if (!success) {
-        logger::error("Failed to save bookmarks to {}: error code {}", path_to_utf8(filename_),
-                      static_cast<int>(bookmark_result));
+        logger::error("Failed to save bookmarks to {}: error code {}", name(), static_cast<int>(bookmark_result));
     }
 
     // Save performance data (independent of PDF save success)
@@ -1413,7 +1417,7 @@ void Document::reload_annotations()
 
     auto [ctx, doc] = open_fitz(filename_);
     if (!ctx || !doc) {
-        logger::error("Failed to open document for annotation reload: {}", path_to_utf8(filename_));
+        logger::error("Failed to open document for annotation reload: {}", name());
         return;
     }
 
@@ -1434,13 +1438,13 @@ bool Document::add_annotation_to_pdf(Annotation& ann)
 
     auto [ctx, doc] = open_fitz(filename_);
     if (!ctx || !doc) {
-        logger::error("Failed to open document for adding annotation: {}", path_to_utf8(filename_));
+        logger::error("Failed to open document for adding annotation: {}", name());
         return false;
     }
 
     pdf_document* pdf = pdf_specifics(ctx, doc);
     if (!pdf) {
-        logger::error("Not a PDF document: {}", path_to_utf8(filename_));
+        logger::error("Not a PDF document: {}", name());
         close_fitz(ctx, doc);
         return false;
     }
@@ -1589,13 +1593,13 @@ bool Document::delete_annotation_from_pdf(const Annotation& ann)
 
     auto [ctx, doc] = open_fitz(filename_);
     if (!ctx || !doc) {
-        logger::error("Failed to open document for deleting annotation: {}", path_to_utf8(filename_));
+        logger::error("Failed to open document for deleting annotation: {}", name());
         return false;
     }
 
     pdf_document* pdf = pdf_specifics(ctx, doc);
     if (!pdf) {
-        logger::error("Not a PDF document: {}", path_to_utf8(filename_));
+        logger::error("Not a PDF document: {}", name());
         close_fitz(ctx, doc);
         return false;
     }
@@ -1671,13 +1675,13 @@ bool Document::update_annotation_in_pdf(const Annotation& old_ann, const Annotat
 
     auto [ctx, doc] = open_fitz(filename_);
     if (!ctx || !doc) {
-        logger::error("Failed to open document for updating annotation: {}", path_to_utf8(filename_));
+        logger::error("Failed to open document for updating annotation: {}", name());
         return false;
     }
 
     pdf_document* pdf = pdf_specifics(ctx, doc);
     if (!pdf) {
-        logger::error("Not a PDF document: {}", path_to_utf8(filename_));
+        logger::error("Not a PDF document: {}", name());
         close_fitz(ctx, doc);
         return false;
     }
@@ -1786,11 +1790,11 @@ bool Document::set_bookmarks_from_file()
     try {
         loaded = document_info::read_bookmarks(filename_);
     } catch (const exception& e) {
-        logger::error("Failed to read bookmarks from info file for {}: {}", path_to_utf8(filename_), e.what());
+        logger::error("Failed to read bookmarks from info file for {}: {}", name(), e.what());
         return false;
     }
     if (loaded.empty()) {
-        logger::warning("No bookmarks found in info file for {}", path_to_utf8(filename_));
+        logger::warning("No bookmarks found in info file for {}", name());
         return false;
     }
 
@@ -1806,7 +1810,7 @@ bool Document::set_bookmarks_from_file()
         return true;
     };
     if (!pages_in_range(loaded)) {
-        logger::error("Info file bookmarks for {} reference pages outside the document", path_to_utf8(filename_));
+        logger::error("Info file bookmarks for {} reference pages outside the document", name());
         return false;
     }
 
@@ -1815,7 +1819,7 @@ bool Document::set_bookmarks_from_file()
     bookmarks_ = move(loaded);
     modified_ = true;
     emit bookmarks_loaded();
-    logger::info("Loaded bookmarks from info file for {}", path_to_utf8(filename_));
+    logger::info("Loaded bookmarks from info file for {}", name());
     return true;
 }
 

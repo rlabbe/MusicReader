@@ -334,29 +334,30 @@ TextResult add_text_to_pdf(const fs::path& pdf_filename,
     pdf_document* pdf = nullptr;
 
     ctx = fz_new_context(nullptr, nullptr, FZ_STORE_UNLIMITED);
-    fz_set_aa_level(ctx, 0);
     if (!ctx) {
         logger::error("Failed to create MuPDF context");
         return TextResult::ContextCreationFailed;
     }
+    fz_set_aa_level(ctx, 0);
 
     fz_register_document_handlers(ctx);
 
     // Open document
     auto utf8_filename = path_to_utf8(pdf_filename);
+    auto document_name = path_to_utf8(pdf_filename.filename()); // for log messages
     fz_try(ctx)
     {
         fz_doc = fz_open_document(ctx, utf8_filename.c_str());
     }
     fz_catch(ctx)
     {
-        logger::error("Failed to open PDF document '{}': {}", utf8_filename, fz_caught_message(ctx));
+        logger::error("Failed to open PDF document '{}': {}", document_name, fz_caught_message(ctx));
         fz_drop_context(ctx);
         return TextResult::DocumentOpenFailed;
     }
 
     if (!fz_doc) {
-        logger::error("Document handle is null after opening '{}'", utf8_filename);
+        logger::error("Document handle is null after opening '{}'", document_name);
         fz_drop_context(ctx);
         return TextResult::DocumentOpenFailed;
     }
@@ -368,14 +369,14 @@ TextResult add_text_to_pdf(const fs::path& pdf_filename,
     }
     fz_catch(ctx)
     {
-        logger::error("Failed to get PDF specifics for '{}': {}", utf8_filename, fz_caught_message(ctx));
+        logger::error("Failed to get PDF specifics for '{}': {}", document_name, fz_caught_message(ctx));
         fz_drop_document(ctx, fz_doc);
         fz_drop_context(ctx);
         return TextResult::MuPdfException;
     }
 
     if (!pdf) {
-        logger::error("Document '{}' is not a valid PDF", utf8_filename);
+        logger::error("Document '{}' is not a valid PDF", document_name);
         fz_drop_document(ctx, fz_doc);
         fz_drop_context(ctx);
         return TextResult::NotPdfDocument;
@@ -389,14 +390,14 @@ TextResult add_text_to_pdf(const fs::path& pdf_filename,
     }
     fz_catch(ctx)
     {
-        logger::error("Failed to count pages in '{}': {}", utf8_filename, fz_caught_message(ctx));
+        logger::error("Failed to count pages in '{}': {}", document_name, fz_caught_message(ctx));
         fz_drop_document(ctx, fz_doc);
         fz_drop_context(ctx);
         return TextResult::MuPdfException;
     }
 
     if (page_num < 1 || page_num > page_count) {
-        logger::error("Page {} not found in '{}' (document has {} pages)", page_num, utf8_filename, page_count);
+        logger::error("Page {} not found in '{}' (document has {} pages)", page_num, document_name, page_count);
         fz_drop_document(ctx, fz_doc);
         fz_drop_context(ctx);
         return TextResult::PageNotFound;
@@ -410,14 +411,14 @@ TextResult add_text_to_pdf(const fs::path& pdf_filename,
     }
     fz_catch(ctx)
     {
-        logger::error("Failed to lookup page {} in '{}': {}", page_num, utf8_filename, fz_caught_message(ctx));
+        logger::error("Failed to lookup page {} in '{}': {}", page_num, document_name, fz_caught_message(ctx));
         fz_drop_document(ctx, fz_doc);
         fz_drop_context(ctx);
         return TextResult::MuPdfException;
     }
 
     if (!page_obj) {
-        logger::error("Page object {} is null in '{}'", page_num, utf8_filename);
+        logger::error("Page object {} is null in '{}'", page_num, document_name);
         fz_drop_document(ctx, fz_doc);
         fz_drop_context(ctx);
         return TextResult::PageNotFound;
@@ -486,14 +487,14 @@ TextResult add_text_to_pdf(const fs::path& pdf_filename,
     }
     fz_catch(ctx)
     {
-        logger::error("Failed to add text annotation '{}' to page {} of '{}': {}", text, page_num, utf8_filename,
+        logger::error("Failed to add text annotation '{}' to page {} of '{}': {}", text, page_num, document_name,
                       fz_caught_message(ctx));
         fz_drop_document(ctx, fz_doc);
         fz_drop_context(ctx);
         return TextResult::MuPdfException;
     }
 
-    logger::info("Successfully added text '{}' to page {} of '{}'", text, page_num, utf8_filename);
+    logger::info("Successfully added text '{}' to page {} of '{}'", text, page_num, document_name);
     fz_drop_document(ctx, fz_doc);
     fz_drop_context(ctx);
     return TextResult::Success;
@@ -587,6 +588,7 @@ TextResult add_freetext_with_custom_font(const fs::path& pdf_filename,
     fz_buffer* buf = nullptr;
 
     auto utf8_filename = path_to_utf8(pdf_filename);
+    auto document_name = path_to_utf8(pdf_filename.filename()); // for log messages
     auto utf8_font_file = path_to_utf8(font_file);
 
     // Internal name for the font inside the Form XObject's resource dict.
@@ -695,7 +697,7 @@ TextResult add_freetext_with_custom_font(const fs::path& pdf_filename,
     }
     fz_catch(ctx)
     {
-        logger::error("Failed to add custom font annotation to '{}': {}", utf8_filename, fz_caught_message(ctx));
+        logger::error("Failed to add custom font annotation to '{}': {}", document_name, fz_caught_message(ctx));
         if (annot)
             pdf_drop_annot(ctx, annot);
         if (page)

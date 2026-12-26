@@ -285,7 +285,7 @@ PDFViewer* MusicReader::open_pdf_in_tab(const fs::path& filename, int page, PDFV
 
     doc->set_is_temporary(is_temporary);
 
-    logger::info("Opened " + path_to_utf8(doc->filename()));
+    logger::info("Opened " + doc->name());
 
     if (!viewer) {
         QWidget* tab = new QWidget();
@@ -325,7 +325,7 @@ shared_ptr<Document> MusicReader::open_pdf_document(const fs::path& filename, in
     try {
 
         if (!file_exists(filename)) {
-            logger::debug(path_to_utf8(filename) + " doesn't exist");
+            logger::debug(path_to_utf8(filename.filename()) + " doesn't exist");
             return {};
         }
 
@@ -336,8 +336,8 @@ shared_ptr<Document> MusicReader::open_pdf_document(const fs::path& filename, in
         });
         return doc;
     } catch (const exception& e) {
-        logger::error("Error opening document {}: {}", filename.string(), e.what());
-        display_error_message("Error opening document " + filename.string() + ": " + string(e.what()));
+        logger::error("Error opening document {}: {}", path_to_utf8(filename.filename()), e.what());
+        display_error_message("Error opening document " + path_to_utf8(filename) + ": " + string(e.what()));
         return {};
     }
 }
@@ -409,11 +409,11 @@ void MusicReader::restore_open_documents()
         vector<shared_ptr<Document>> documents;
 
         for (auto doc_info : sorted_docs) {
-            logger::debug("restoring document {} at page {} with tab_order {}", path_to_utf8(doc_info.filename),
-                          doc_info.page, doc_info.tab_order);
+            logger::debug("restoring document {} at page {} with tab_order {}",
+                          path_to_utf8(doc_info.filename.filename()), doc_info.page, doc_info.tab_order);
             auto doc = open_pdf_document(doc_info.filename, doc_info.page);
             if (!doc) {
-                logger::info("Failed to reopen document: {}", path_to_utf8(doc_info.filename));
+                logger::info("Failed to reopen document: {}", path_to_utf8(doc_info.filename.filename()));
                 continue;
             }
             documents.push_back(doc);
@@ -1022,7 +1022,7 @@ void MusicReader::on_tab_current_changed()
 {
     SAFE_METHOD;
     auto viewer = current_viewer();
-    TRACE_FUNCTION_MSG("{}", viewer ? path_to_utf8(viewer->document()->filename()) : "no tabs");
+    TRACE_FUNCTION_MSG("{}", viewer ? viewer->document()->name() : "no tabs");
 
     // Clear annotation selection when switching tabs
     if (viewer)
