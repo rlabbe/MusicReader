@@ -107,11 +107,10 @@ Page Document::get_page(int page_num, bool is_current, int width_px) const
     if (!ctx || !doc)
         return Page(page_num);
 
-    atomic<bool> quit_now {false};
     QImage img;
     fz_try(ctx)
     {
-        img = render_page(ctx, doc, page_num - 1, render_dpi, quit_now);
+        img = render_page(ctx, doc, page_num - 1, render_dpi);
     }
     fz_catch(ctx)
     {

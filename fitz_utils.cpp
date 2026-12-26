@@ -38,20 +38,18 @@ fz_locks_context get_locks_context()
 }
 
 
-PixmapData render_page_seh(fz_context* ctx, fz_document* doc, int page_num, int dpi, atomic<bool>& quit_now)
+PixmapData render_page_seh(fz_context* ctx, fz_document* doc, int page_num, int dpi)
 {
     PixmapData result {
         .ctx = ctx, .data = nullptr, .width = 0, .height = 0, .stride = 0, .depth = 0, .size = 0, .success = false};
 
-    if (quit_now || !ctx || !doc)
+    if (!ctx || !doc)
         return result;
 
     __try {
         fz_matrix transform = fz_scale(dpi / 72.0f, dpi / 72.0f);
         result.data = fz_new_pixmap_from_page_number(ctx, doc, page_num, transform, fz_device_rgb(ctx), 0);
         if (!result.data)
-            return result;
-        if (quit_now)
             return result;
 
         result.width = fz_pixmap_width(ctx, result.data);
@@ -749,9 +747,9 @@ QImage qimage_from_pixmapdata(const PixmapData& data)
 }
 
 
-QImage render_page(fz_context* ctx, fz_document* doc, int page_num, int dpi, atomic<bool>& quit_now)
+QImage render_page(fz_context* ctx, fz_document* doc, int page_num, int dpi)
 {
-    PixmapData data = render_page_seh(ctx, doc, page_num, dpi, quit_now);
+    PixmapData data = render_page_seh(ctx, doc, page_num, dpi);
     if (!data.success)
         return QImage();
 

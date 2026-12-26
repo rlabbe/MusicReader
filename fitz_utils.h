@@ -5,7 +5,6 @@
 #pragma warning(pop)
 #include <utility>
 #include <string>
-#include <atomic>
 #include <vector>
 #include <QImage>
 #include "bookmark.h"
@@ -29,11 +28,9 @@ struct PixmapData {
 std::pair<fz_context*, fz_document*> open_fitz(const std::filesystem::path& filename);
 void close_fitz(fz_context* ctx, fz_document* doc);
 
-// Render a page from a document to a QPixmap. quit_now may change value if the
-// read thread is prematurely shut down (e.g. app close). Function tries to
-// exit as soon as possible to make ui as fast as possible.
+// Render a page from a document to a QPixmap.
 QImage::Format image_format(const PixmapData& data);
-PixmapData render_page_seh(fz_context* ctx, fz_document* doc, int page_num, int dpi, std::atomic<bool>& quit_now);
+PixmapData render_page_seh(fz_context* ctx, fz_document* doc, int page_num, int dpi);
 
 
 enum class BookmarkResult {
@@ -107,4 +104,4 @@ TextResult add_freetext_with_custom_font(const std::filesystem::path& pdf_filena
                                          int b);
 
 QImage qimage_from_pixmapdata(const PixmapData& data);
-QImage render_page(fz_context* ctx, fz_document* doc, int page_num, int dpi, std::atomic<bool>& quit_now);
+QImage render_page(fz_context* ctx, fz_document* doc, int page_num, int dpi);
