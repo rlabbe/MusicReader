@@ -59,14 +59,11 @@ public:
     bool bookmarks_file_exists() const;
 
     bool reparent_bookmark(const BookmarkHandle& handle, const BookmarkHandle& new_parent_handle);
-    bool indent_bookmark(const BookmarkHandle& handle);
     bool unindent_bookmark(const BookmarkHandle& handle);
     bool rename_bookmark(const BookmarkHandle& handle, const std::string& title);
     bool remove_bookmark(const BookmarkHandle& handle);
 
     std::pair<BookmarkHandle, bool> add_bookmark(const std::string& title, int page_num);
-    std::pair<BookmarkHandle, bool>
-    add_bookmark(const std::string& title, int page_num, const BookmarkHandle& parent_handle);
 
     // Import/export bookmarks via the document's .mrd info file.
     bool set_bookmarks_from_file();

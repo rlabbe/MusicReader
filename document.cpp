@@ -282,58 +282,6 @@ bool Document::reparent_bookmark(Bookmark bookmark, const BookmarkHandle& new_pa
     return true;
 }
 
-
-bool Document::indent_bookmark(const BookmarkHandle& handle)
-{
-    SAFE_METHOD;
-    TRACE_FUNCTION;
-
-    lock_guard<recursive_mutex> lock(bookmark_mutex_);
-    if (bookmarks_.empty())
-        return false;
-
-    undo_stack_.push_back(bookmarks_);
-
-    auto bookmark = find_bookmark(handle);
-    if (!bookmark)
-        return false;
-
-    // make a copy before we start deleting things!
-    Bookmark bookmark_copy = *bookmark;
-
-    assert(handle == bookmark->handle_);
-
-    // If the bookmark is already top level, find its previous sibling
-    if (!bookmark->parent_handle_) {
-        auto it = find_if(bookmarks_.begin(), bookmarks_.end(), [&](const Bookmark& b) {
-            return b.handle_ == handle;
-        });
-        if (it == bookmarks_.begin())
-            return false; // Cannot indent first item (no previous sibling)
-
-        auto new_parent = prev(it); // Move under previous sibling
-        bookmarks_.erase(it);       // Remove from top level list before reparenting
-        return reparent_bookmark(bookmark_copy, new_parent->handle_, true);
-    } else {
-        // Find the current parent and locate the previous sibling within that parent
-        auto parent = find_bookmark(bookmark->parent_handle_);
-        if (!parent)
-            return false; // Parent not found (shouldn't happen)
-
-        auto it = find_if(parent->children_.begin(), parent->children_.end(), [&](const Bookmark& b) {
-            return b.handle_ == handle;
-        });
-        if (it == parent->children_.begin())
-            return false; // Cannot indent first child (no previous sibling)
-
-        auto new_parent = prev(it);  // Move under previous sibling
-        parent->children_.erase(it); // Remove from old parent before reparenting
-        return reparent_bookmark(bookmark_copy, new_parent->handle_, true);
-    }
-    return false;
-}
-
-
 bool Document::unindent_bookmark(const BookmarkHandle& handle)
 {
     SAFE_METHOD;
@@ -446,13 +394,6 @@ bool Document::remove_bookmark(const BookmarkHandle& handle)
 
 pair<BookmarkHandle, bool> Document::add_bookmark(const string& title, int page_num)
 {
-    return add_bookmark(title, page_num, BookmarkHandle());
-}
-
-
-pair<BookmarkHandle, bool>
-Document::add_bookmark(const string& title, int page_num, const BookmarkHandle& parent_handle)
-{
     SAFE_METHOD;
     TRACE_FUNCTION;
 
@@ -460,36 +401,23 @@ Document::add_bookmark(const string& title, int page_num, const BookmarkHandle& 
 
     Bookmark new_bookmark(title, page_num);
 
-    if (parent_handle) {
-        // If explicit parent specified, just add there
-        new_bookmark.parent_handle_ = parent_handle;
-        auto parent = find_bookmark(parent_handle);
-        if (parent) {
-            auto insert_pos =
-                upper_bound(parent->children_.begin(), parent->children_.end(), new_bookmark, bookmark_sort);
-            parent->children_.insert(insert_pos, new_bookmark);
-        }
-    } else {
-        // Find deepest appropriate parent in hierarchy
-        BookmarkHandle best_parent = find_deepest_parent_for_page(page_num, bookmarks_);
+    // Find deepest appropriate parent in hierarchy
+    BookmarkHandle best_parent = find_deepest_parent_for_page(page_num, bookmarks_);
 
-        if (best_parent) {
-            new_bookmark.parent_handle_ = best_parent;
-            auto parent = find_bookmark(best_parent);
-            auto insert_pos =
-                upper_bound(parent->children_.begin(), parent->children_.end(), new_bookmark, bookmark_sort);
-            parent->children_.insert(insert_pos, new_bookmark);
-        } else {
-            // Add to top level
-            auto insert_pos = upper_bound(bookmarks_.begin(), bookmarks_.end(), new_bookmark, bookmark_sort);
-            bookmarks_.insert(insert_pos, new_bookmark);
-        }
+    if (best_parent) {
+        new_bookmark.parent_handle_ = best_parent;
+        auto parent = find_bookmark(best_parent);
+        auto insert_pos = upper_bound(parent->children_.begin(), parent->children_.end(), new_bookmark, bookmark_sort);
+        parent->children_.insert(insert_pos, new_bookmark);
+    } else {
+        // Add to top level
+        auto insert_pos = upper_bound(bookmarks_.begin(), bookmarks_.end(), new_bookmark, bookmark_sort);
+        bookmarks_.insert(insert_pos, new_bookmark);
     }
 
     modified_ = true;
     return {new_bookmark.handle_, true};
 }
-
 
 BookmarkHandle Document::find_deepest_parent_for_page(int page_num, const vector<Bookmark>& bookmarks)
 {
