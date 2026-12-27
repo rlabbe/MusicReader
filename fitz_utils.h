@@ -82,6 +82,23 @@ struct GlyphMetrics {
 GlyphMetrics
 measure_glyph(const std::filesystem::path& font_file, const std::string& font_family, int codepoint, float font_size);
 
+// Measures a glyph of the font a music symbol in the PDF is drawn with: the copy of font_family that an existing
+// symbol embeds, or the installed font_file when no symbol embeds one. Use this, not the font_file overload, to size
+// a symbol for that PDF.
+GlyphMetrics measure_glyph(const std::filesystem::path& pdf_filename,
+                           const std::filesystem::path& font_file,
+                           const std::string& font_family,
+                           int codepoint,
+                           float font_size);
+
+// The same, for a PDF that is already open.
+GlyphMetrics measure_glyph(fz_context* ctx,
+                           pdf_document* pdf,
+                           const std::filesystem::path& font_file,
+                           const std::string& font_family,
+                           int codepoint,
+                           float font_size);
+
 // Add a FreeText annotation that uses an embedded CID font (e.g. Bravura SMuFL).
 // MuPDF's own appearance writer hardcodes Base-14 fonts and silently rewrites
 // unknown DA font names to Helvetica (see pdf-appearance.c full_font_name()).

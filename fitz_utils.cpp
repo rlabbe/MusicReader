@@ -521,6 +521,113 @@ string codepoint_to_utf8(int cp)
 }
 
 
+// Internal name for the font inside a music symbol's Form XObject resource dict.
+// Scope is only the appearance stream, so a fixed short name is fine.
+constexpr const char* form_font_name = "F1";
+
+
+// The font an annotation's appearance uses under form_font_name, as the indirect reference stored there. Null when
+// there is none.
+static pdf_obj* annotation_font(fz_context* ctx, pdf_obj* annot)
+{
+    pdf_obj* appearance = pdf_dict_get(ctx, pdf_dict_get(ctx, annot, PDF_NAME(AP)), PDF_NAME(N));
+    pdf_obj* fonts = pdf_dict_get(ctx, pdf_dict_get(ctx, appearance, PDF_NAME(Resources)), PDF_NAME(Font));
+    return pdf_dict_gets(ctx, fonts, form_font_name);
+}
+
+
+static bool is_cid_font(fz_context* ctx, pdf_obj* font, const string& font_family)
+{
+    return pdf_name_eq(ctx, pdf_dict_get(ctx, font, PDF_NAME(Subtype)), PDF_NAME(Type0)) &&
+           font_family == pdf_to_name(ctx, pdf_dict_get(ctx, font, PDF_NAME(BaseFont)));
+}
+
+
+// pdf_add_cid_font embeds the whole font file again in every newly opened document, so each symbol would carry
+// its own copy. This returns the copy an existing symbol already embeds, or null.
+static pdf_obj* find_embedded_font(fz_context* ctx, pdf_document* pdf, const string& font_family)
+{
+    int page_count = pdf_count_pages(ctx, pdf);
+    for (int i = 0; i < page_count; ++i) {
+        pdf_obj* annots = pdf_dict_get(ctx, pdf_lookup_page_obj(ctx, pdf, i), PDF_NAME(Annots));
+        int annot_count = pdf_array_len(ctx, annots);
+        for (int j = 0; j < annot_count; ++j) {
+            pdf_obj* font = annotation_font(ctx, pdf_array_get(ctx, annots, j));
+            if (is_cid_font(ctx, font, font_family))
+                return font;
+        }
+    }
+    return nullptr;
+}
+
+
+// Loads the font file that a Type0 font object embeds. Null when it embeds none or the file cannot be loaded.
+static fz_font* load_embedded_font(fz_context* ctx, pdf_obj* font, const string& font_family)
+{
+    pdf_obj* descendant = pdf_array_get(ctx, pdf_dict_get(ctx, font, PDF_NAME(DescendantFonts)), 0);
+    pdf_obj* descriptor = pdf_dict_get(ctx, descendant, PDF_NAME(FontDescriptor));
+    pdf_obj* font_file = pdf_dict_get(ctx, descriptor, PDF_NAME(FontFile3));
+    if (!font_file)
+        font_file = pdf_dict_get(ctx, descriptor, PDF_NAME(FontFile2));
+    if (!font_file)
+        return nullptr;
+
+    fz_buffer* buffer = pdf_load_stream(ctx, font_file);
+    fz_font* loaded = nullptr;
+    fz_try(ctx)
+    {
+        loaded = fz_new_font_from_buffer(ctx, font_family.c_str(), buffer, 0, 1);
+    }
+    fz_always(ctx)
+    {
+        fz_drop_buffer(ctx, buffer);
+    }
+    fz_catch(ctx)
+    {
+        logger::warning("Cannot load the embedded {} font: {}", font_family, fz_caught_message(ctx));
+        loaded = nullptr;
+    }
+    return loaded;
+}
+
+
+// The font a new music symbol in pdf is drawn with. Glyph indices are only valid for the font they came from, so
+// when an existing symbol embeds a copy of font_family, the new symbol uses that copy, which is returned in
+// embedded. Otherwise the font comes from the installed font_file and embedded is null.
+static fz_font* load_symbol_font(fz_context* ctx,
+                                 pdf_document* pdf,
+                                 const string& font_family,
+                                 const fs::path& font_file,
+                                 pdf_obj** embedded)
+{
+    *embedded = find_embedded_font(ctx, pdf, font_family);
+    if (*embedded) {
+        if (fz_font* font = load_embedded_font(ctx, *embedded, font_family))
+            return font;
+        *embedded = nullptr;
+    }
+    return fz_new_font_from_file(ctx, font_family.c_str(), path_to_utf8(font_file).c_str(), 0, 1);
+}
+
+
+static GlyphMetrics glyph_metrics(fz_context* ctx, fz_font* font, int codepoint, float font_size)
+{
+    GlyphMetrics m {0.0f, 0.0f, 0.0f, 0.0f};
+    int gid = fz_encode_character(ctx, font, codepoint);
+    float advance = fz_advance_glyph(ctx, font, gid, 0);
+
+    // Per-glyph ink box, not the whole font bbox. SMuFL fonts have a huge
+    // font_bbox covering the largest possible glyph (8va lines, brackets);
+    // a single flat or sharp occupies a tiny fraction of that.
+    fz_rect gb = fz_bound_glyph(ctx, font, gid, fz_identity);
+    m.width = advance * font_size;
+    m.ascent = gb.y1 * font_size;
+    m.descent = -gb.y0 * font_size;
+    m.height = m.ascent + m.descent;
+    return m;
+}
+
+
 GlyphMetrics measure_glyph(const fs::path& font_file, const string& font_family, int codepoint, float font_size)
 {
     GlyphMetrics m {0.0f, 0.0f, 0.0f, 0.0f};
@@ -534,16 +641,7 @@ GlyphMetrics measure_glyph(const fs::path& font_file, const string& font_family,
     fz_try(ctx)
     {
         font = fz_new_font_from_file(ctx, font_family.c_str(), utf8_font_file.c_str(), 0, 1);
-        int gid = fz_encode_character(ctx, font, codepoint);
-        float advance = fz_advance_glyph(ctx, font, gid, 0);
-        // Per-glyph ink box, not the whole font bbox. SMuFL fonts have a huge
-        // font_bbox covering the largest possible glyph (8va lines, brackets);
-        // a single flat or sharp occupies a tiny fraction of that.
-        fz_rect gb = fz_bound_glyph(ctx, font, gid, fz_identity);
-        m.width = advance * font_size;
-        m.ascent = gb.y1 * font_size;
-        m.descent = -gb.y0 * font_size;
-        m.height = m.ascent + m.descent;
+        m = glyph_metrics(ctx, font, codepoint, font_size);
     }
     fz_catch(ctx)
     {
@@ -553,6 +651,53 @@ GlyphMetrics measure_glyph(const fs::path& font_file, const string& font_family,
     if (font)
         fz_drop_font(ctx, font);
     fz_drop_context(ctx);
+    return m;
+}
+
+
+GlyphMetrics measure_glyph(fz_context* ctx,
+                           pdf_document* pdf,
+                           const fs::path& font_file,
+                           const string& font_family,
+                           int codepoint,
+                           float font_size)
+{
+    GlyphMetrics m {0.0f, 0.0f, 0.0f, 0.0f};
+    fz_font* font = nullptr;
+    fz_try(ctx)
+    {
+        pdf_obj* embedded = nullptr;
+        font = load_symbol_font(ctx, pdf, font_family, font_file, &embedded);
+        m = glyph_metrics(ctx, font, codepoint, font_size);
+    }
+    fz_always(ctx)
+    {
+        fz_drop_font(ctx, font);
+    }
+    fz_catch(ctx)
+    {
+        logger::error("measure_glyph failed for U+{:04X} in '{}': {}", codepoint, font_family, fz_caught_message(ctx));
+    }
+    return m;
+}
+
+
+GlyphMetrics measure_glyph(const fs::path& pdf_filename,
+                           const fs::path& font_file,
+                           const string& font_family,
+                           int codepoint,
+                           float font_size)
+{
+    auto [ctx, doc] = open_fitz(pdf_filename);
+    if (!ctx || !doc) {
+        close_fitz(ctx, doc);
+        return {0.0f, 0.0f, 0.0f, 0.0f};
+    }
+
+    pdf_document* pdf = pdf_specifics(ctx, doc);
+    GlyphMetrics m = pdf ? measure_glyph(ctx, pdf, font_file, font_family, codepoint, font_size)
+                         : GlyphMetrics {0.0f, 0.0f, 0.0f, 0.0f};
+    close_fitz(ctx, doc);
     return m;
 }
 
@@ -587,11 +732,6 @@ TextResult add_freetext_with_custom_font(const fs::path& pdf_filename,
 
     auto utf8_filename = path_to_utf8(pdf_filename);
     auto document_name = path_to_utf8(pdf_filename.filename()); // for log messages
-    auto utf8_font_file = path_to_utf8(font_file);
-
-    // Internal name for the font inside the Form XObject's resource dict.
-    // Scope is only the appearance stream, so a fixed short name is fine.
-    constexpr const char* form_font_name = "F1";
 
     fz_try(ctx)
     {
@@ -606,13 +746,20 @@ TextResult add_freetext_with_custom_font(const fs::path& pdf_filename,
 
         page = pdf_load_page(ctx, pdf, page_num - 1);
 
-        fz_font_obj = fz_new_font_from_file(ctx, font_family.c_str(), utf8_font_file.c_str(), 0, 1);
+        pdf_obj* embedded_font = nullptr;
+        fz_font_obj = load_symbol_font(ctx, pdf, font_family, font_file, &embedded_font);
 
         // Form XObject's own resource dict carries the embedded CID font so
         // viewers that don't consult page /Resources for annotation APs still resolve it.
         res = pdf_new_dict(ctx, pdf, 1);
         pdf_obj* res_font = pdf_dict_put_dict(ctx, res, PDF_NAME(Font), 1);
-        pdf_dict_puts_drop(ctx, res_font, form_font_name, pdf_add_cid_font(ctx, pdf, fz_font_obj));
+
+        // The embedded font holds the whole font file and the glyph indices come from it, so one copy serves every
+        // symbol.
+        if (embedded_font)
+            pdf_dict_puts(ctx, res_font, form_font_name, embedded_font);
+        else
+            pdf_dict_puts_drop(ctx, res_font, form_font_name, pdf_add_cid_font(ctx, pdf, fz_font_obj));
 
         // SMuFL fonts have a huge bbox for the whole font. For tight rects (a single
         // sharp shouldn't be sized like an 8va bracket), walk the actual text
@@ -691,6 +838,9 @@ TextResult add_freetext_with_custom_font(const fs::path& pdf_filename,
 
         pdf_write_options opts = pdf_default_write_options;
         opts.do_incremental = 1;
+
+        // Without this the first symbol stores the whole font file uncompressed.
+        opts.do_compress_fonts = 1;
         pdf_save_document(ctx, pdf, utf8_filename.c_str(), &opts);
     }
     fz_catch(ctx)

@@ -38,6 +38,7 @@ EXPORTS
     fz_new_base14_font
     fz_new_buffer
     fz_new_context_imp
+    fz_new_font_from_buffer
     fz_new_font_from_file
     fz_new_pixmap_from_page
     fz_new_pixmap_from_page_number
@@ -71,6 +72,7 @@ EXPORTS
     pdf_delete_annot
     pdf_dict_del
     pdf_dict_get
+    pdf_dict_gets
     pdf_dict_put
     pdf_dict_put_dict
     pdf_dict_put_int
@@ -87,6 +89,7 @@ EXPORTS
     pdf_graft_page
     pdf_insert_page
     pdf_load_page
+    pdf_load_stream
     pdf_lookup_page_obj
     pdf_name_eq
     pdf_new_array

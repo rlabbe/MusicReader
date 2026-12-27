@@ -602,7 +602,7 @@ bool Document::add_music_symbol_annotation(int page_num,
         return false;
     }
 
-    GlyphMetrics m = measure_glyph(*bravura, "Bravura", symbol_codepoint, font_size);
+    GlyphMetrics m = measure_glyph(filename_, *bravura, "Bravura", symbol_codepoint, font_size);
     if (m.width <= 0.0f || m.height <= 0.0f) {
         logger::error("Glyph U+{:04X} has zero metrics in Bravura", static_cast<int>(symbol_codepoint));
         return false;
@@ -704,7 +704,7 @@ bool Document::change_annotation_font(const AnnotationHandle& handle, const Font
         return false;
     }
 
-    GlyphMetrics m = measure_glyph(*bravura, "Bravura", codepoint, new_font.size);
+    GlyphMetrics m = measure_glyph(filename_, *bravura, "Bravura", codepoint, new_font.size);
     if (m.width <= 0.0f || m.height <= 0.0f)
         return false;
 
@@ -1255,7 +1255,8 @@ vector<Annotation> Document::load_annotations_from_pdf(fz_context* ctx, fz_docum
                             if (is_music) {
                                 auto bravura = lookup_font_file("Bravura");
                                 if (bravura && recovered_codepoint != 0) {
-                                    GlyphMetrics m = measure_glyph(*bravura, "Bravura", recovered_codepoint, font_size);
+                                    GlyphMetrics m =
+                                        measure_glyph(ctx, pdf, *bravura, "Bravura", recovered_codepoint, font_size);
                                     baseline_y = y1 - m.ascent;
                                 } else {
                                     baseline_y = coords.rect_top_to_baseline_pdf(y1, font_size);
