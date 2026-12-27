@@ -24,18 +24,27 @@ public:
     void on_file_changed(const QString& path)
     {
         if (path.endsWith(file_ending_))
-            start_timer();
+            add_directory(QFileInfo(path).path());
     }
 
-    void on_directory_changed() { start_timer(); }
+    void on_directory_changed(const QString& path) { add_directory(path); }
 
 signals:
-    void file_changed_signal();
+
+    // The directories whose contents changed during the debounce time.
+    void file_changed_signal(const QStringList& directories);
 
 private:
-    void start_timer() { timer_.start(debounce_time_); }
-    void emit_signal() { emit file_changed_signal(); }
+    void add_directory(const QString& directory)
+    {
+        if (!directories_.contains(directory))
+            directories_.append(directory);
+        timer_.start(debounce_time_);
+    }
 
+    void emit_signal() { emit file_changed_signal(std::exchange(directories_, {})); }
+
+    QStringList directories_;
     QString file_ending_;
     QTimer timer_;
     int debounce_time_;
@@ -63,9 +72,11 @@ public:
             return;
 
         stop();
-        directory_ = directory;
-        if (!directory.isEmpty()) {
-            add_directories_recursively(directory);
+
+        // The changed directories are compared as strings, so the root uses the form QDirIterator gives subdirectories.
+        directory_ = QDir::cleanPath(directory);
+        if (!directory_.isEmpty()) {
+            add_directories_recursively(directory_);
             connect(&watcher_, &QFileSystemWatcher::directoryChanged, this, &DirectoryWatcher::on_directory_changed);
             connect(&watcher_, &QFileSystemWatcher::fileChanged, event_handler_, &EventHandler::on_file_changed);
         }
@@ -83,7 +94,9 @@ public:
     }
 
 signals:
-    void file_changed();
+
+    // The directories whose contents changed. A directory's subdirectories may have changed too.
+    void file_changed(const QStringList& directories);
 
 private:
     void add_directories_recursively(const QString& directory)
@@ -95,18 +108,36 @@ private:
             watcher_.addPath(it.next());
     }
 
-    void on_directory_changed()
+    void on_directory_changed(const QString& path)
     {
         if (!supported_ || !event_handler_)
             return;
 
-        // Rescan the entire tree to handle new/deleted directories
-        if (!directory_.isEmpty()) {
-            QStringList current_dirs = watcher_.directories();
-            watcher_.removePaths(current_dirs);
-            add_directories_recursively(directory_);
+        // Only the subdirectories of path can have been added, deleted or renamed.
+        QStringList children;
+        for (const auto& name : QDir(path).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+            children.append(path + '/' + name);
+
+        QStringList watched = watcher_.directories();
+        QString prefix = path + '/';
+        QStringList removed;
+        for (const auto& dir : watched) {
+            if (!dir.startsWith(prefix))
+                continue;
+
+            // The child of path that holds dir. A deleted or renamed child takes all its subdirectories with it.
+            QString child = dir.left(dir.indexOf('/', prefix.size()));
+            if (!children.contains(child))
+                removed.append(dir);
         }
-        event_handler_->on_directory_changed();
+        if (!removed.isEmpty())
+            watcher_.removePaths(removed);
+
+        for (const auto& child : children)
+            if (!watched.contains(child))
+                add_directories_recursively(child);
+
+        event_handler_->on_directory_changed(path);
     }
 
     bool supported_;

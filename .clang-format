@@ -13,6 +13,7 @@ AllowShortBlocksOnASingleLine : false
 AllowShortLambdasOnASingleLine : false
 BinPackParameters: false
 BreakConstructorInitializers: BeforeComma
+EmptyLineAfterAccessModifier: Leave
 SortIncludes: false
 ColumnLimit: 120
 IndentCaseLabels: true

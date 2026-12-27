@@ -52,7 +52,9 @@ public:
     static void initialize_data(const std::filesystem::path& directory);
 
     static void directory_changed(const std::filesystem::path& new_search_path, FastFileSearchDialog* self = nullptr);
-    static void class_file_changed();
+
+    // Rescans the changed directories, with their subdirectories, and updates the file list.
+    static void class_file_changed(const QStringList& directories);
 
     void show_dialog();
 
@@ -79,6 +81,20 @@ private slots:
     void show_help();
 
 private:
+
+    // The columns of a file's row that are read from the file system.
+    struct FileDetails {
+        QDateTime modified;
+        qint64 size = 0;
+        bool favorite = false;
+    };
+
+    static FileDetails read_details(const QString& file);
+
+    // Reads the details of files on a worker thread, stores them in details_ on the UI thread, then emits
+    // files_updated. With replace, details_ then holds only these files.
+    static void read_details_async(const QStringList& files, bool replace);
+
     void set_title();
     void init_ui(const QRect& size);
     void display_files(const QStringList& file_paths, bool resize = false);
@@ -91,6 +107,7 @@ private:
 
     static inline std::filesystem::path path_;
     static inline QStringList files_;
+    static inline QHash<QString, FileDetails> details_; // keyed by the paths in files_
     static inline std::mutex files_mutex_;
     static inline std::condition_variable files_cv_;
     static inline bool files_ready_ = false;
@@ -111,4 +128,5 @@ private:
     static inline FastFileSearchDialog* instance_ = nullptr;
     const ConfigFile& config_;
     bool positioned_ = false;
+    bool table_stale_ = false; // files_ changed while the dialog was hidden
 };

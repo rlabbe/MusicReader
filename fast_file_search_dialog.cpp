@@ -7,6 +7,7 @@
 #include "document_info.h"
 #include "utils.h"
 #include <QPainter>
+#include <QtConcurrent/QtConcurrent>
 
 #include <windows.h>
 #include <shlobj.h>
@@ -148,7 +149,8 @@ FastFileSearchDialog::FastFileSearchDialog(QWidget* parent, const ConfigFile& co
 
     display_files(files_);
 
-    connect(&UpdateSignal::instance(), &UpdateSignal::files_updated, this, &FastFileSearchDialog::update_files);
+    connect(&UpdateSignal::instance(), &UpdateSignal::files_updated, this,
+            &FastFileSearchDialog::instance_update_files);
 }
 
 
@@ -255,9 +257,13 @@ void FastFileSearchDialog::initialize_data(const fs::path& directory)
 
     std::thread([] {
         auto files = find_files(FastFileSearchDialog::path_, FastFileSearchDialog::file_ending_);
+        QHash<QString, FileDetails> details;
+        for (const auto& file : files)
+            details.insert(file, read_details(file));
         {
             lock_guard lk(files_mutex_);
             files_ = std::move(files);
+            details_ = std::move(details);
             files_ready_ = true;
         }
         files_cv_.notify_one();
@@ -277,7 +283,14 @@ void FastFileSearchDialog::show_dialog()
     }
 
     file_table_->clearSelection();
+
+    // Clearing a search term displays every file, so the table is rebuilt only when there was none.
+    bool searching = search_term_entered();
     search_field_->clear();
+    if (table_stale_ && !searching)
+        display_files(files_, true);
+    table_stale_ = false;
+
     search_field_->setFocus();
 
     show();
@@ -322,18 +335,22 @@ void FastFileSearchDialog::display_files(const QStringList& file_paths, bool res
     auto base_dir = to_qstring(path_);
 
     for (int i = 0; i < file_paths.size(); ++i) {
-        QFileInfo file_info(file_paths[i]);
-        QString relative_path = QDir(base_dir).relativeFilePath(file_paths[i]); // Strip directory
-        QString date_text = QLocale().toString(file_info.lastModified(), QLocale::ShortFormat);
-        QString size_text = QString::fromStdString(format_byte_size(file_info.size()));
+        // A file found since the last worker read has no details yet, so they are read here.
+        auto it = details_.constFind(file_paths[i]);
+        if (it == details_.cend())
+            it = details_.insert(file_paths[i], read_details(file_paths[i]));
+        const FileDetails& details = *it;
 
-        bool favorite = document_info::is_favorite(path_from_qstring(file_paths[i]));
+        QString relative_path = QDir(base_dir).relativeFilePath(file_paths[i]); // Strip directory
+        QString date_text = QLocale().toString(details.modified, QLocale::ShortFormat);
+        QString size_text = QString::fromStdString(format_byte_size(details.size));
+        bool favorite = details.favorite;
 
         // Name sorts by text, date/size by their numeric value. Every item
         // also carries the favorite flag so favorites sort to the top.
         auto* path_item = new SortableTableWidgetItem(relative_path, favorite);
-        auto* date_item = new SortableTableWidgetItem(file_info.lastModified().toSecsSinceEpoch(), date_text, favorite);
-        auto* size_item = new SortableTableWidgetItem(file_info.size(), size_text, favorite);
+        auto* date_item = new SortableTableWidgetItem(details.modified.toSecsSinceEpoch(), date_text, favorite);
+        auto* size_item = new SortableTableWidgetItem(details.size, size_text, favorite);
 
         // Favorite star: a yellow star icon for favorites, an empty cell
         // otherwise. An icon keeps its colour even when the row is selected.
@@ -384,16 +401,75 @@ void FastFileSearchDialog::display_files(const QStringList& file_paths, bool res
 }
 
 
-void FastFileSearchDialog::class_file_changed()
+void FastFileSearchDialog::class_file_changed(const QStringList& directories)
 {
-    instance_->files_ = instance_->find_files(path_, file_ending_);
-    emit UpdateSignal::instance().files_updated();
+    // The scan of a directory includes its subdirectories, so it finds the files of a subdirectory that was added
+    // or renamed, and drops those of one that was deleted.
+    QStringList found_files;
+    for (const auto& directory : directories) {
+        QString prefix = directory + '/';
+        bool inside_other = any_of(directories.begin(), directories.end(), [&](const QString& other) {
+            return other != directory && prefix.startsWith(other + '/');
+        });
+        if (inside_other)
+            continue;
+
+        files_.removeIf([&](const QString& file) {
+            if (!file.startsWith(prefix))
+                return false;
+            details_.remove(file);
+            return true;
+        });
+        found_files.append(find_files(path_from_qstring(directory), file_ending_));
+    }
+    files_.append(found_files);
+
+    // A change to a .mrd file also calls this, so the favorites of every file in the changed directories are read
+    // again.
+    read_details_async(found_files, false);
+}
+
+
+FastFileSearchDialog::FileDetails FastFileSearchDialog::read_details(const QString& file)
+{
+    QFileInfo file_info(file);
+    return {file_info.lastModified(), file_info.size(), document_info::is_favorite(path_from_qstring(file))};
+}
+
+
+void FastFileSearchDialog::read_details_async(const QStringList& files, bool replace)
+{
+    // One thread, so the results are stored in the order the reads were started.
+    static QThreadPool pool;
+    [[maybe_unused]] static bool one_thread = (pool.setMaxThreadCount(1), true);
+
+    (void)QtConcurrent::run(&pool, [files] {
+        QHash<QString, FileDetails> details;
+        for (const auto& file : files)
+            details.insert(file, read_details(file));
+        return details;
+    }).then(&UpdateSignal::instance(), [replace](const QHash<QString, FileDetails>& details) {
+        if (replace)
+            details_ = details;
+        else
+            details_.insert(details);
+        emit UpdateSignal::instance().files_updated();
+    });
 }
 
 
 void FastFileSearchDialog::instance_update_files()
 {
-    display_files(files_, true);
+    // A hidden dialog rebuilds its table when it is next shown.
+    if (!isVisible()) {
+        table_stale_ = true;
+        return;
+    }
+
+    if (search_term_entered())
+        on_search();
+    else
+        display_files(files_, true);
 }
 
 
@@ -406,6 +482,10 @@ bool FastFileSearchDialog::search_term_entered() const
 void FastFileSearchDialog::update_files()
 {
     files_ = find_files(path_, file_ending_);
+
+    // The table shows the details already read, and is rebuilt when the new ones are stored.
+    read_details_async(files_, true);
+
     display_files(files_, true);
     if (search_term_entered())
         on_search(); // Reapply search if a term is entered
@@ -483,7 +563,12 @@ void FastFileSearchDialog::on_favorite_clicked(int row, int column)
         return;
 
     auto file = path_ / path_from_qstring(name_item->text());
-    document_info::set_favorite(file, !document_info::is_favorite(file));
+    bool favorite = !document_info::is_favorite(file);
+    document_info::set_favorite(file, favorite);
+
+    // The rebuild reads the favorite flag from details_. The key is the path as find_files gives it.
+    if (auto it = details_.find(QDir(to_qstring(path_)).filePath(name_item->text())); it != details_.end())
+        it->favorite = favorite;
 
     // Rebuild so the toggled row moves into or out of the favorites group
     // and the single favorite auto selection is reapplied.
