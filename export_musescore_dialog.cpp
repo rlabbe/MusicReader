@@ -127,6 +127,9 @@ void ExportMuseScoreDialog::setup_ui()
         main_window_->config().set_musescore_export_open_after(checked);
     });
 
+    // Set after the textChanged connection, so a remembered file enables Export.
+    path_edit_->setText(to_qstring(last_file_));
+
     resize(600, 180);
 }
 
@@ -144,7 +147,9 @@ void ExportMuseScoreDialog::on_browse()
 {
     TRACE_FUNCTION;
 
-    fs::path start_directory = main_window_->config().music_directory();
+    fs::path start_directory = path_from_qstring(path_edit_->text()).parent_path();
+    if (start_directory.empty())
+        start_directory = main_window_->config().music_directory();
     if (start_directory.empty())
         start_directory = path_from_qstring(QDir::homePath());
 
@@ -175,6 +180,7 @@ void ExportMuseScoreDialog::on_export()
         report_failure("Not a MuseScore or MusicXML file:\n" + path_edit_->text());
         return;
     }
+    last_file_ = input;
 
     auto output = input;
     output.replace_extension(".pdf");

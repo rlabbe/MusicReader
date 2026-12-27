@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QtWidgets>
+#include <filesystem>
 
 class MusicReader;
 
@@ -21,8 +22,8 @@ protected:
 
 private slots:
 
-    // Opens the book file browser. The first open starts at the music
-    // directory; later opens start at the folder of the file chosen last.
+    // Opens the book file browser in the folder of the file in the path edit,
+    // or in the music directory when the edit is empty.
     void on_browse();
     void on_create();
 
@@ -46,4 +47,7 @@ private:
 
     // True while build_book runs, so reject can ignore Escape.
     bool building_ = false;
+
+    // The book file of the last Create, filled into the path edit when the dialog opens. Kept while the app runs.
+    static inline std::filesystem::path last_file_;
 };

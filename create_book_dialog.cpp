@@ -89,6 +89,9 @@ void CreateBookDialog::setup_ui()
         main_window_->config().set_book_save_exports(checked);
     });
 
+    // Set after the textChanged connection, so a remembered file enables Create.
+    mrb_edit_->setText(to_qstring(last_file_));
+
     resize(600, 180);
 }
 
@@ -104,11 +107,7 @@ void CreateBookDialog::on_browse()
 {
     TRACE_FUNCTION;
 
-    // Remember where we browsed last time so the user does not
-    // have to traverse the file system again.
-    static fs::path last_directory;
-
-    fs::path start_directory = last_directory;
+    fs::path start_directory = path_from_qstring(mrb_edit_->text()).parent_path();
     if (start_directory.empty())
         start_directory = main_window_->config().music_directory();
     if (start_directory.empty())
@@ -120,7 +119,6 @@ void CreateBookDialog::on_browse()
     if (!filename.isEmpty()) {
         auto mrb_path = path_from_qstring(filename);
         mrb_edit_->setText(to_qstring(mrb_path));
-        last_directory = mrb_path.parent_path();
         create_button_->setFocus();
     }
 }
@@ -134,6 +132,7 @@ void CreateBookDialog::on_create()
         report_failure("File not found:\n" + mrb_edit_->text());
         return;
     }
+    last_file_ = mrb_path;
 
     MRBSpecification mrb;
     string error;

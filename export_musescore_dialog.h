@@ -27,6 +27,9 @@ protected:
     void reject() override;
 
 private slots:
+
+    // Opens the score browser in the folder of the file in the path edit,
+    // or in the music directory when the edit is empty.
     void on_browse();
     void on_export();
     void on_process_finished(int exit_code, QProcess::ExitStatus status);
@@ -52,4 +55,7 @@ private:
 
     // Output path of the running conversion, needed by the "open after" step.
     std::filesystem::path pending_output_;
+
+    // The score of the last Export, filled into the path edit when the dialog opens. Kept while the app runs.
+    static inline std::filesystem::path last_file_;
 };
