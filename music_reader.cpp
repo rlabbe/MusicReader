@@ -1037,6 +1037,8 @@ void MusicReader::on_tab_current_changed()
     if (viewer)
         viewer->clear_selection();
 
+    end_text_annotation_mode();
+
     update_title();
     update_bookmark_panel();
     show_page_count();
@@ -1228,7 +1230,10 @@ DetachedWindow* MusicReader::create_detached_window()
 
         window->setWindowTitle(current_tabs->tabText(current_tabs->currentIndex()));
 
+        // A tab moved here from the main window may still be in annotation mode.
         auto* viewer = page->findChild<PDFViewer*>();
+        if (viewer)
+            viewer->set_text_annotation_mode(false);
         window->status_bar()->set_read_only(viewer && viewer->document()->is_read_only());
     });
 
@@ -1727,6 +1732,17 @@ void MusicReader::toggle_text_annotation_mode()
         viewer->set_text_annotation_mode(text_annotation_mode_);
 
     update_music_palette_visibility(text_annotation_mode_);
+}
+
+void MusicReader::end_text_annotation_mode()
+{
+    SAFE_METHOD;
+    TRACE_FUNCTION;
+
+    if (auto* viewer = current_viewer())
+        viewer->set_text_annotation_mode(false);
+    if (text_annotation_mode_)
+        on_annotation_mode_changed(false);
 }
 
 
@@ -2532,7 +2548,11 @@ void MusicReader::setup_UI()
     setup_tab_drag(tab_widget_);
 
     connect(tab_widget_, &QTabWidget::tabCloseRequested, this, &MusicReader::on_close_tab);
-    connect(tab_widget_, &QTabWidget::currentChanged, this, &MusicReader::on_tab_current_changed);
+    // Annotation mode ends when another tab becomes current
+    connect(tab_widget_, &QTabWidget::currentChanged, this, [this](int) {
+        end_text_annotation_mode();
+        on_tab_current_changed();
+    });
     connect(tab_widget_, &QTabWidget::customContextMenuRequested, this, &MusicReader::show_context_menu);
 
     // repaint the tab bar when a tab is moved, plus save the new order to config
@@ -2758,15 +2778,17 @@ void MusicReader::create_edit_menu(auto* menu_bar)
         edit_menu_->addAction(text_annotation_action_);
     }
 
-    connect(edit_menu_, &QMenu::aboutToShow, this, [this, set_bookmarks_action, save_bookmarks_action]() {
-        auto doc = current_document().get();
-        undo_action_->setEnabled(doc && doc->can_undo());
-        redo_action_->setEnabled(doc && doc->can_redo());
+    connect(edit_menu_, &QMenu::aboutToShow, this,
+            [this, set_bookmarks_action, save_bookmarks_action, select_font_action]() {
+                auto doc = current_document().get();
+                undo_action_->setEnabled(doc && doc->can_undo());
+                redo_action_->setEnabled(doc && doc->can_redo());
 
-        // keep it safe, only enable if the action is possible
-        set_bookmarks_action->setEnabled(doc && !doc->is_read_only() && doc->bookmarks_file_exists());
-        save_bookmarks_action->setEnabled(doc && doc->bookmarks().size() > 0);
-    });
+                // keep it safe, only enable if the action is possible
+                set_bookmarks_action->setEnabled(doc && !doc->is_read_only() && doc->bookmarks_file_exists());
+                save_bookmarks_action->setEnabled(doc && doc->bookmarks().size() > 0);
+                select_font_action->setEnabled(!doc || !doc->is_read_only());
+            });
 }
 
 void MusicReader::create_view_menu(auto* menu_bar)

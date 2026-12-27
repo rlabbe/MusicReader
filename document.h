@@ -77,6 +77,7 @@ public:
     std::vector<Annotation>& annotations() { return annotations_; }
 
     bool add_annotation(const Annotation& annotation);
+
     // Place a single SMuFL music glyph (Bravura) as a FreeText annotation with
     // a hand built appearance stream. baseline_x/y are click coordinates: x in
     // PDF points, y as baseline in PDF Y-up coords.
@@ -140,6 +141,7 @@ private:
     // Each PDF annotation operation opens the PDF, modifies one annotation and saves it
     bool add_annotation_to_pdf(Annotation& ann); // Updates ann with final rect from PDF
     bool delete_annotation_from_pdf(const Annotation& ann);
+
     // preserve_appearance=true skips /AP regeneration so an existing appearance
     // stream (e.g. from Foxit) survives a move. Use false when text/font/color
     // actually changed.

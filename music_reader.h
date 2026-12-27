@@ -165,6 +165,7 @@ private:
     void toggle_page_step();
 
     void toggle_text_annotation_mode();
+    void end_text_annotation_mode();
     void toggle_performance_mode();
     void toggle_page_break_edit_mode();
 
