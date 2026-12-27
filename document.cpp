@@ -452,12 +452,12 @@ bool Document::save()
 
     // Don't allow save if we're being destroyed or not modified
     if (being_destroyed_ || !modified_)
-        return false;
+        return true;
 
     {
         lock_guard<mutex> lock(save_state_mutex_);
         if (is_saving_ || !modified_)
-            return false;
+            return true;
         is_saving_ = true;
     }
     TRACE_FUNCTION;

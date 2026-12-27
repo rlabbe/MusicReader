@@ -44,6 +44,9 @@ public:
     // was replaced. Changes not saved yet are dropped.
     void reload_open_pdf(const std::filesystem::path& filename);
 
+    // Reloads filename and tells the user that a change to it was not saved.
+    void on_save_failed(const std::filesystem::path& filename);
+
     void display_error_message(const std::string& msg);
     bool display_query(const std::string& msg);
 

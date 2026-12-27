@@ -235,6 +235,21 @@ void MusicReader::reload_open_pdf(const fs::path& filename)
         on_tab_current_changed();
 }
 
+void MusicReader::on_save_failed(const fs::path& filename)
+{
+    SAFE_METHOD;
+    TRACE_FUNCTION;
+
+    // Queued, so the reload does not run inside the edit that failed.
+    QMetaObject::invokeMethod(
+        this,
+        [this, filename]() {
+            reload_open_pdf(filename);
+            display_error_message("The document could not be saved, so the changes were discarded.");
+        },
+        Qt::QueuedConnection);
+}
+
 void MusicReader::reload_viewer(PDFViewer* viewer, UnsavedChanges unsaved_changes)
 {
     SAFE_METHOD;
@@ -2613,10 +2628,16 @@ void MusicReader::setup_UI()
                 }
             }
 
+            // The failures are reported on the UI thread.
             (void)QtConcurrent::run([documents]() {
-                for (auto& doc : documents) {
-                    doc->save();
-                }
+                vector<fs::path> failed;
+                for (auto& doc : documents)
+                    if (!doc->save())
+                        failed.push_back(doc->filename());
+                return failed;
+            }).then(this, [this](const vector<fs::path>& failed) {
+                for (const auto& filename : failed)
+                    on_save_failed(filename);
             });
         });
 

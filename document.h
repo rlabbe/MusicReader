@@ -41,6 +41,7 @@ public:
     int page_count() const { return static_cast<int>(page_info_.size()); }
 
     Page get_page(int page_num, bool is_current, int width_px) const;
+    // Writes the bookmarks to the PDF when they changed. False when the write failed.
     bool save();
     void wait_for_save();
 

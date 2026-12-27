@@ -111,6 +111,7 @@ signals:
     void page_break_edit_mode_changed(bool enabled);
     void page_break_sub_mode_changed(PageBreakSubMode mode);
     void page_changed(int page_num);
+    void save_failed(const std::filesystem::path& filename);
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
@@ -133,6 +134,7 @@ private:
     void select_annotation(const AnnotationHandle& handle);
     void move_selected_annotation(int dx_pixels, int dy_pixels);
     void flush_pending_annotation_move();
+    void report_save_failure();
 
 
     struct ClickTarget {

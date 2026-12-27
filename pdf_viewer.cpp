@@ -84,6 +84,7 @@ PDFViewer::PDFViewer(shared_ptr<Document> document,
     get_page(renderer_.current_index());
 
     connect(this, &PDFViewer::annotation_mode_changed, reader, &MusicReader::on_annotation_mode_changed);
+    connect(this, &PDFViewer::save_failed, reader, &MusicReader::on_save_failed);
 }
 
 
@@ -243,11 +244,11 @@ void PDFViewer::keyPressEvent(QKeyEvent* event)
 
     if (key == Qt::Key_Delete || key == Qt::Key_Backspace) {
         if (selected_annotation_) {
-            bool removed = document_->remove_annotation(selected_annotation_);
-            if (removed) {
+            if (document_->remove_annotation(selected_annotation_)) {
                 clear_selection();
                 get_page(renderer_.current_index());
-            }
+            } else
+                report_save_failure();
             event->accept();
             return;
         }
@@ -321,8 +322,10 @@ void PDFViewer::keyPressEvent(QKeyEvent* event)
                     FontInfo new_font = current->font_info_;
                     new_font.size = next_standard_font_size(new_font.size, larger);
                     if (new_font.size != current->font_info_.size) {
-                        document_->change_annotation_font(selected_annotation_, new_font);
-                        get_page(renderer_.current_index());
+                        if (document_->change_annotation_font(selected_annotation_, new_font))
+                            get_page(renderer_.current_index());
+                        else
+                            report_save_failure();
                     }
                 }
                 event->accept();
@@ -475,13 +478,15 @@ void PDFViewer::delete_shortcut()
     if (selected_annotation_ && document_) {
         // If annotation was moved, save the move first so we delete at the correct PDF position
         flush_pending_annotation_move();
+        if (!selected_annotation_) // the move was not saved
+            return;
 
         logger::debug("Deleting annotation with handle {}", static_cast<int>(selected_annotation_));
         if (document_->remove_annotation(selected_annotation_)) {
             clear_selection();
             get_page(renderer_.current_index());
         } else
-            logger::error("Failed to remove annotation with handle {}", static_cast<int>(selected_annotation_));
+            report_save_failure();
     } else {
         logger::debug("delete_shortcut called but no selection");
     }
@@ -1628,8 +1633,9 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
             ClickTarget raw = get_click_target(event);
             const FontInfo& fi = config_->annotation_font();
             auto [cr, cg, cb] = fi.color;
-            document_->add_music_symbol_annotation(raw.page_num, raw.points_x, raw.points_y, pending_music_symbol_,
-                                                   fi.size, cr, cg, cb);
+            if (!document_->add_music_symbol_annotation(raw.page_num, raw.points_x, raw.points_y, pending_music_symbol_,
+                                                        fi.size, cr, cg, cb))
+                report_save_failure();
             // Redraw so the new symbol appears now rather than on the next page change.
             get_page(renderer_.current_index());
             // Stay in this mode so consecutive clicks place more of the same glyph.
@@ -1879,8 +1885,10 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
             if (current) {
                 auto picked = MusicReader::show_font_picker(this, current->font_info_);
                 if (picked) {
-                    document_->change_annotation_font(selected_annotation_, *picked);
-                    get_page(renderer_.current_index());
+                    if (document_->change_annotation_font(selected_annotation_, *picked))
+                        get_page(renderer_.current_index());
+                    else
+                        report_save_failure();
                 }
             }
             event->accept();
@@ -2080,8 +2088,10 @@ void PDFViewer::on_annotation_text_finished(const QString& text)
 
         Annotation annotation(text.toStdString(), last_click_target_.page_num, last_click_target_.points_x,
                               last_click_target_.points_y, width_points, height_points, font_info);
-        document_->add_annotation(annotation);
-        get_page(renderer_.current_index());
+        if (document_->add_annotation(annotation))
+            get_page(renderer_.current_index());
+        else
+            report_save_failure();
 
         // Save text for debug rendering
         last_annotation_text_ = text;
@@ -2770,13 +2780,26 @@ void PDFViewer::flush_pending_annotation_move()
         }
     }
 
-    document_->save_moved_annotation(selected_annotation_, selected_annotation_original_x_,
-                                     selected_annotation_original_y_);
+    bool saved = document_->save_moved_annotation(selected_annotation_, selected_annotation_original_x_,
+                                                  selected_annotation_original_y_);
     selected_annotation_moved_ = false;
+    if (!saved) {
+        report_save_failure();
+        return;
+    }
 
     // Reload page so annotation renders in new position
     if (page_num > 0)
         get_page(renderer_.current_index());
+}
+
+
+void PDFViewer::report_save_failure()
+{
+    // The reload replaces the annotations, so the selection is dropped.
+    selected_annotation_.clear();
+    selected_annotation_moved_ = false;
+    emit save_failed(document_->filename());
 }
 
 
