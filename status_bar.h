@@ -15,12 +15,16 @@ public:
             return label;
         };
 
+        read_only_ = make_label();
+        addPermanentWidget(read_only_);
+
         memory_usage_ = make_label();
         addPermanentWidget(memory_usage_);
     }
 
 
     void set_memory_usage(const std::string& msg) { memory_usage_->setText(QString::fromStdString(msg)); }
+    void set_read_only(bool read_only) { read_only_->setText(read_only ? "Read only" : ""); }
 
 
     void update_style()
@@ -40,5 +44,6 @@ public:
         memory_usage_->setStyleSheet(label_style);
     }
 
+    QLabel* read_only_;
     QLabel* memory_usage_;
 };

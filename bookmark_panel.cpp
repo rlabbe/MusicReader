@@ -168,6 +168,11 @@ void BookmarkPanel::show_context_menu(const QPoint& position)
 {
     SAFE_METHOD;
 
+    // Don't allow the user to edit bookmarks of a read only document
+    auto doc = document();
+    if (!doc || doc->is_read_only())
+        return;
+
     QMenu menu(tree_widget_);
     auto* add_action = menu.addAction("Create Bookmark");
     auto* add_nested_action = menu.addAction("Create Nested Bookmark");
@@ -226,6 +231,13 @@ void BookmarkPanel::populate()
 
     tree_widget_->clear();
     auto doc = document();
+
+    // The bookmarks of a read-only PDF cannot be edited.
+    bool editable = doc && !doc->is_read_only();
+    button_bar_->setEnabled(editable);
+    tree_widget_->setEditTriggers(editable ? QAbstractItemView::DoubleClicked : QAbstractItemView::NoEditTriggers);
+    tree_widget_->setDragEnabled(editable);
+
     if (!doc || doc->bookmarks().empty())
         return;
 
@@ -310,8 +322,10 @@ void BookmarkPanel::add_bookmark()
 {
     SAFE_METHOD;
 
+    // The Ctrl+D and B shortcuts reach here even when the add button is disabled,
+    // so we need to check if the document is read only and not perform the add.
     auto doc = document();
-    if (!doc)
+    if (!doc || doc->is_read_only())
         return;
 
     auto [page_num, valid] = main_window_->current_page();

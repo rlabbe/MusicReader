@@ -2552,7 +2552,9 @@ AnnotationHandle PDFViewer::find_annotation_at_point(QMouseEvent* event) const
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    if (!document_)
+    // The annotations of a read-only PDF cannot be selected, so they cannot be
+    // moved, deleted or given a new font.
+    if (!document_ || document_->is_read_only())
         return AnnotationHandle();
 
     // Use get_click_target to convert click to PDF points (handles zoom, alignment, etc.)

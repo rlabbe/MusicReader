@@ -131,6 +131,9 @@ void Document::initialize_document()
 
     modified_ = false;
 
+    // Opening for append writes nothing; it fails when this process cannot write the file.
+    read_only_ = !ofstream(filename_, ios::app).is_open();
+
     auto [ctx, doc] = open_fitz(filename_);
     if (!ctx || !doc) {
         logger::error("Failed to open document: {}", name());
@@ -167,7 +170,7 @@ void Document::initialize_document()
     {
         logger::error("MuPDF exception while loading bookmarks {}: {}", name(), string(fz_caught_message(ctx)));
         bookmarks_.clear();
-        modified_ = true; // this will make it save the bookmarks changes at the end of this function
+        modified_ = !read_only_; // this will make it save the bookmarks changes at the end of this function
     }
 
     page_info_.resize(total_pages);
@@ -233,6 +236,9 @@ bool Document::reparent_bookmark(const BookmarkHandle& handle, const BookmarkHan
     SAFE_METHOD;
     TRACE_FUNCTION;
 
+    if (read_only_)
+        return false;
+
     lock_guard<recursive_mutex> lock(bookmark_mutex_);
 
     auto* found = find_bookmark(handle);
@@ -279,7 +285,7 @@ bool Document::unindent_bookmark(const BookmarkHandle& handle)
     TRACE_FUNCTION;
 
     lock_guard<recursive_mutex> lock(bookmark_mutex_);
-    if (bookmarks_.empty())
+    if (read_only_ || bookmarks_.empty())
         return false;
 
     auto bookmark_ptr = find_bookmark(handle);
@@ -343,7 +349,7 @@ bool Document::rename_bookmark(const BookmarkHandle& handle, const string& title
     TRACE_FUNCTION;
 
     lock_guard<recursive_mutex> lock(bookmark_mutex_);
-    if (bookmarks_.empty())
+    if (read_only_ || bookmarks_.empty())
         return false;
 
     auto bookmark = find_bookmark(handle);
@@ -363,7 +369,7 @@ bool Document::remove_bookmark(const BookmarkHandle& handle)
     TRACE_FUNCTION;
 
     lock_guard<recursive_mutex> lock(bookmark_mutex_);
-    if (bookmarks_.empty())
+    if (read_only_ || bookmarks_.empty())
         return false;
 
     for (auto it = bookmarks_.begin(); it != bookmarks_.end(); ++it) {
@@ -387,6 +393,9 @@ pair<BookmarkHandle, bool> Document::add_bookmark(const string& title, int page_
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
+
+    if (read_only_)
+        return {BookmarkHandle(), false};
 
     undo_stack_.push_back(bookmarks_);
 
@@ -1655,6 +1664,9 @@ bool Document::set_bookmarks_from_file()
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
+
+    if (read_only_)
+        return false;
 
     vector<Bookmark> loaded;
     try {

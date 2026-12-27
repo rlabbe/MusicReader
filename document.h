@@ -49,6 +49,10 @@ public:
 
     bool is_modified() const { return modified_; }
 
+    // True when this process cannot write the PDF file. The bookmarks and
+    // annotations of a read-only document cannot be changed.
+    bool is_read_only() const { return read_only_; }
+
     std::pair<float, float> get_page_dimensions_points(int page_num) const;
 
     bool can_undo() const;
@@ -149,6 +153,7 @@ private:
     int dpi_;
     mutable int current_page_;
     bool modified_ = false;
+    bool read_only_ = false;
     bool is_temporary_ = false;
 
     std::mutex save_state_mutex_;

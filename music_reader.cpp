@@ -1040,6 +1040,7 @@ void MusicReader::on_tab_current_changed()
     update_title();
     update_bookmark_panel();
     show_page_count();
+    status_bar_->set_read_only(viewer && viewer->document()->is_read_only());
     if (!viewer)
         return;
 
@@ -1047,6 +1048,7 @@ void MusicReader::on_tab_current_changed()
 
     // Update page break edit button state based on current viewer
     page_break_edit_action_->setChecked(viewer->in_page_break_edit_mode());
+    text_annotation_action_->setEnabled(!viewer->document()->is_read_only());
 
     if (!restoring_documents_) {
         auto doc = current_document();
@@ -1225,6 +1227,9 @@ DetachedWindow* MusicReader::create_detached_window()
             return;
 
         window->setWindowTitle(current_tabs->tabText(current_tabs->currentIndex()));
+
+        auto* viewer = page->findChild<PDFViewer*>();
+        window->status_bar()->set_read_only(viewer && viewer->document()->is_read_only());
     });
 
     connect(tabs, &QTabWidget::tabCloseRequested, this, [this, window](int index) {
@@ -1709,10 +1714,15 @@ void MusicReader::toggle_text_annotation_mode()
     SAFE_METHOD;
     TRACE_FUNCTION;
 
+    // The A shortcut calls this directly, so the disabled action alone does not
+    // keep a read-only PDF out of annotation mode.
+    auto viewer = current_viewer();
+    if (!text_annotation_mode_ && viewer && viewer->document()->is_read_only())
+        return;
+
     text_annotation_mode_ = !text_annotation_mode_;
     text_annotation_action_->setChecked(text_annotation_mode_);
 
-    auto viewer = current_viewer();
     if (viewer)
         viewer->set_text_annotation_mode(text_annotation_mode_);
 
@@ -2754,7 +2764,7 @@ void MusicReader::create_edit_menu(auto* menu_bar)
         redo_action_->setEnabled(doc && doc->can_redo());
 
         // keep it safe, only enable if the action is possible
-        set_bookmarks_action->setEnabled(doc && doc->bookmarks_file_exists());
+        set_bookmarks_action->setEnabled(doc && !doc->is_read_only() && doc->bookmarks_file_exists());
         save_bookmarks_action->setEnabled(doc && doc->bookmarks().size() > 0);
     });
 }
