@@ -773,55 +773,6 @@ bool Document::remove_annotation(const AnnotationHandle& handle)
     return save_success;
 }
 
-bool Document::edit_text_annotation(const AnnotationHandle& handle, const string& new_text)
-{
-    SAFE_METHOD;
-    TRACE_FUNCTION;
-
-    optional<Annotation> old_ann;
-    optional<Annotation> new_ann;
-    {
-        lock_guard<recursive_mutex> lock(bookmark_mutex_);
-
-        auto* annotation = find_annotation(handle);
-        if (!annotation)
-            return false;
-
-        old_ann = *annotation;
-        annotation->text_ = new_text;
-        new_ann = *annotation;
-    }
-
-    bool save_success = update_annotation_in_pdf(*old_ann, *new_ann);
-    return save_success;
-}
-
-
-bool Document::move_annotation(const AnnotationHandle& handle, float new_x, float new_y)
-{
-    SAFE_METHOD;
-    TRACE_FUNCTION;
-
-    optional<Annotation> old_ann;
-    optional<Annotation> new_ann;
-    {
-        lock_guard<recursive_mutex> lock(bookmark_mutex_);
-
-        auto* annotation = find_annotation(handle);
-        if (!annotation)
-            return false;
-
-        old_ann = *annotation;
-        annotation->x_ = new_x;
-        annotation->y_ = new_y;
-        new_ann = *annotation;
-    }
-
-    bool save_success = update_annotation_in_pdf(*old_ann, *new_ann, /*preserve_appearance=*/true);
-    return save_success;
-}
-
-
 void Document::move_annotation_in_memory(const AnnotationHandle& handle, float new_x, float new_y)
 {
     SAFE_METHOD;

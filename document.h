@@ -90,8 +90,6 @@ public:
     // The in memory handle is preserved so callers don't lose the selection.
     bool change_annotation_font(const AnnotationHandle& handle, const FontInfo& new_font);
     bool remove_annotation(const AnnotationHandle& handle);
-    bool edit_text_annotation(const AnnotationHandle& handle, const std::string& new_text);
-    bool move_annotation(const AnnotationHandle& handle, float new_x, float new_y);
     void move_annotation_in_memory(const AnnotationHandle& handle, float new_x, float new_y);
     bool save_moved_annotation(const AnnotationHandle& handle, float original_x, float original_y);
 
