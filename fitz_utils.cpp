@@ -40,8 +40,15 @@ fz_locks_context get_locks_context()
 
 PixmapData render_page_seh(fz_context* ctx, fz_document* doc, int page_num, int dpi)
 {
-    PixmapData result {
-        .ctx = ctx, .data = nullptr, .width = 0, .height = 0, .stride = 0, .depth = 0, .size = 0, .success = false};
+    PixmapData result {.ctx = ctx,
+                       .data = nullptr,
+                       .width = 0,
+                       .height = 0,
+                       .stride = 0,
+                       .depth = 0,
+                       .size = 0,
+                       .success = false,
+                       .seh_code = 0};
 
     if (!ctx || !doc)
         return result;
@@ -60,7 +67,7 @@ PixmapData render_page_seh(fz_context* ctx, fz_document* doc, int page_num, int 
         result.success = true;
 
     } __except (EXCEPTION_EXECUTE_HANDLER) {
-        // logger::error("Access violation while rendering page " + to_string(page_num));
+        result.seh_code = GetExceptionCode();
     }
 
     return result;
@@ -83,10 +90,13 @@ void close_fitz(fz_context* ctx, fz_document* doc)
 
 pair<fz_context*, fz_document*> open_fitz(const fs::path& filename)
 {
+    auto utf8_filename = path_to_utf8(filename);
     fz_locks_context locks = get_locks_context();
     fz_context* ctx = fz_new_context(nullptr, &locks, FZ_STORE_DEFAULT);
-    if (!ctx)
+    if (!ctx) {
+        logger::error("Cannot create a MuPDF context to open {}", utf8_filename);
         return {nullptr, nullptr};
+    }
     fz_try(ctx)
     {
         // Pages are now rendered at the size they are displayed at, so nothing
@@ -96,17 +106,19 @@ pair<fz_context*, fz_document*> open_fitz(const fs::path& filename)
     }
     fz_catch(ctx)
     {
+        // The message is stored in the context, so it is logged before the context is dropped.
+        logger::error("Cannot set up MuPDF to open {}: {}", utf8_filename, fz_caught_message(ctx));
         close_fitz(ctx, nullptr);
         return {nullptr, nullptr};
     }
     fz_document* doc = nullptr;
-    auto utf8_filename = path_to_utf8(filename);
     fz_try(ctx)
     {
         doc = fz_open_document(ctx, utf8_filename.c_str());
     }
     fz_catch(ctx)
     {
+        logger::error("Cannot open {}: {}", utf8_filename, fz_caught_message(ctx));
         close_fitz(ctx, doc);
         return {nullptr, nullptr};
     }
@@ -900,8 +912,13 @@ QImage qimage_from_pixmapdata(const PixmapData& data)
 QImage render_page(fz_context* ctx, fz_document* doc, int page_num, int dpi)
 {
     PixmapData data = render_page_seh(ctx, doc, page_num, dpi);
-    if (!data.success)
+    if (!data.success) {
+        if (data.seh_code)
+            logger::error("Exception {:#010x} while rendering page {} at {} dpi", data.seh_code, page_num + 1, dpi);
+        else
+            logger::error("Rendering page {} at {} dpi produced no image", page_num + 1, dpi);
         return QImage();
+    }
 
     QImage img = qimage_from_pixmapdata(data);
     fz_drop_pixmap(ctx, data.data);

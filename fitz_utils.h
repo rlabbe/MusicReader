@@ -23,6 +23,10 @@ struct PixmapData {
     int depth; // size / width
     int size;
     bool success;
+
+    // The SEH exception code render_page_seh caught, or 0. Logged by the caller, because a function with __try
+    // cannot hold the objects the logger creates.
+    unsigned long seh_code;
 };
 
 std::pair<fz_context*, fz_document*> open_fitz(const std::filesystem::path& filename);
