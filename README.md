@@ -4,6 +4,8 @@ I wrote this program to solve specific issues I have with viewing PDFs while pla
 
 These may not match your concerns or needs. Oh well, this is for me, I'm just releasing it because I'm sure at least some people have these concerns. 
 
+## WARNING
+I do not want to deal with UI while playing piano and using this program. So, if you edit a PDF it is saved nearly instantly. The code is robust, but not perfect. If you lose power, unplug an external drive that the file lives on, etc, the file may be corrupted, I do not try to journal everything. And, I didn't write the PDF software, I am using a 3rd party muPDF, which will have its own bugs. KEEP BACKUPS. Seriously.
 
 ## Scores displayed full page and as big as possible
 
@@ -34,9 +36,10 @@ I don't like apps that put my files in a proprietary storage system. I also don'
 
 It is blazingly fast, and lets you type incomplete names. For example, if you want to find Bach's prelude 934, but don't quite remember what how you named, you can type 'bac 934' and it will match any file that has those characters in the name. So 'bac' will match 'Bach', and '934 will match 'bwv-934', 'prelude_934.pdf', etc. Search is applied to folder and file names, so sheet_music\bach\934-my-homework.pdf will match 'bach 934' as well, even though 'bach' is in the folder name and 934 is in the file name. 
 
-## IMSLP Integration
+## Musescore Integration
 
-You can quickly search IMSLP for a piece by pressing I, and then download sheet music to your computer by double clicking its thumbnail. It is opened in MusicReader and also saved to your hard drive, defaulting to your music collection location used by the Fast File Search. 
+If you have MuseScore you can either export it to an pdf from this program, or even create a book from many musescore files. The latter is poorly documented in documentation\mrb_format.md. I'll be adding the ability to open a MuseScore file directly w/o exporting very soon. Go to settings if MuseScore is installed but this app doesn't find it, you can give it the path to MuseScore4.exe (the current version at the moment of writing, but you can use any version you want). 
+
 
 ## Future Plans
 
