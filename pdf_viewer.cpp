@@ -2142,6 +2142,8 @@ void PDFViewer::on_annotation_text_changed(const QString& text)
         document_->render_page_with_preview_annotation(last_click_target_.page_num, preview_annotation);
 
     if (!preview_image.isNull()) {
+        bool is_section = false;
+
         // Crop for performance mode segmentation
         if (PerformanceMode::is_performance()) {
             PageRenderer::Position pos = renderer_.index_to_position(renderer_.current_index());
@@ -2163,8 +2165,10 @@ void PDFViewer::on_annotation_text_changed(const QString& text)
                 int top_pixel = static_cast<int>(top_normalized * height);
                 int bottom_pixel = static_cast<int>(bottom_normalized * height);
                 int crop_height = bottom_pixel - top_pixel;
-                if (crop_height > 0)
+                if (crop_height > 0) {
                     preview_image = preview_image.copy(0, top_pixel, preview_image.width(), crop_height);
+                    is_section = true;
+                }
             }
         }
 
@@ -2173,6 +2177,10 @@ void PDFViewer::on_annotation_text_changed(const QString& text)
         if (config_->zoom_to_content() && in_single_page_view()) {
             // Detect borders on the (possibly segment cropped) image
             Border segment_border = find_content_edges(preview_image);
+
+            // Matches the border Document::get_page stores for a whole page.
+            if (!is_section)
+                segment_border = zoom_border(segment_border, preview_image.width(), preview_image.height());
             preview_image = resize_by_border(preview_image, segment_border, config_->border_margin());
         }
         preview_page_image_ = preview_image;

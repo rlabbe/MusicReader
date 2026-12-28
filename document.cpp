@@ -120,7 +120,7 @@ Page Document::get_page(int page_num, bool is_current, int width_px) const
     if (img.isNull())
         return Page(page_num);
 
-    return Page(img, find_content_edges(img), page_num, false);
+    return Page(img, zoom_border(find_content_edges(img), img.width(), img.height()), page_num, false);
 }
 
 

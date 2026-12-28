@@ -114,3 +114,25 @@ Border find_content_edges(const QImage& img, int black_pixel_threshold)
 
     return Border {.top = top, .bottom = bottom, .left = left, .right = right};
 }
+
+
+Border zoom_border(const Border& ink, int width, int height)
+{
+    // Music systems span the page, so ink this wide is music and only the side margins are trimmed. Narrower ink,
+    // such as a short last system, a title or a photo, keeps the whole width.
+    constexpr double min_width_share = 0.75;
+
+    // Cropping away more than half the height would enlarge a page that holds a system or two far past its neighbors.
+    constexpr double min_height_share = 0.5;
+
+    Border result = ink;
+    if (ink.right - ink.left < min_width_share * width) {
+        result.left = 0;
+        result.right = width;
+    }
+    if (ink.bottom - ink.top < min_height_share * height) {
+        result.top = 0;
+        result.bottom = height;
+    }
+    return result;
+}
