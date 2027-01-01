@@ -7,3 +7,9 @@
 [submodule "extern/mupdf"]
 	path = extern/mupdf
 	url = git://git.ghostscript.com/mupdf.git
+[submodule "extern/spdlog"]
+	path = extern/spdlog
+	url = https://github.com/gabime/spdlog.git
+[submodule "extern/nlohmann_json"]
+	path = extern/nlohmann_json
+	url = https://github.com/nlohmann/json.git

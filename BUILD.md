@@ -19,11 +19,15 @@ at two different paths, MSBuild builds both and the output files collide.
 
 ## extern/ is read-only
 
-The extern/ directory contains three git submodules:
+The extern/ directory contains five git submodules:
 
   mupdf            read-only mirror of the MuPDF source
   PolyMetronome    upstream is the metronome repo (D:\dev\metronome)
   QtWakeDpiFixer   upstream is the DPI fixer repo (D:\dev\QtWakeDpiFixer)
+  spdlog           spdlog v1.17.0, header-only, used by logger.cpp
+  nlohmann_json    nlohmann/json v3.12.0, header-only
+
+Both solutions use spdlog and nlohmann_json from extern/.
 
 Change nothing under extern/, including project files and platform toolsets. The
 next submodule update either refuses to run or overwrites the edit.
