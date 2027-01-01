@@ -21,7 +21,7 @@ struct PixmapData {
     int width;
     int height;
     int stride;
-    int depth; // size / width
+    int depth; // bytes per pixel
     int size;
     bool success;
 

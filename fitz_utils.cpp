@@ -19,19 +19,19 @@ namespace fs = std::filesystem;
 static mutex mupdf_mutexes[FZ_LOCK_MAX];
 
 
-void lock_mutex(void* user, int lock)
+static void lock_mutex(void* user, int lock)
 {
     static_cast<mutex*>(user)[lock].lock();
 }
 
 
-void unlock_mutex(void* user, int lock)
+static void unlock_mutex(void* user, int lock)
 {
     static_cast<mutex*>(user)[lock].unlock();
 }
 
 
-fz_locks_context get_locks_context()
+static fz_locks_context get_locks_context()
 {
     static fz_locks_context locks = {.user = mupdf_mutexes, .lock = lock_mutex, .unlock = unlock_mutex};
     return locks;
@@ -61,9 +61,9 @@ PixmapData render_page_seh(fz_context* ctx, fz_document* doc, int page_num, int 
 
         result.width = fz_pixmap_width(ctx, result.data);
         result.height = fz_pixmap_height(ctx, result.data);
-        result.stride = fz_pixmap_components(ctx, result.data) * result.width;
+        result.stride = fz_pixmap_stride(ctx, result.data);
         result.size = result.stride * result.height;
-        result.depth = result.stride / result.width;
+        result.depth = fz_pixmap_components(ctx, result.data);
         result.success = true;
 
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -76,15 +76,13 @@ PixmapData render_page_seh(fz_context* ctx, fz_document* doc, int page_num, int 
 
 void close_fitz(fz_context* ctx, fz_document* doc)
 {
-    fz_flush_warnings(ctx);
-
     if (!ctx)
         return;
+
+    fz_flush_warnings(ctx);
     if (doc)
         fz_drop_document(ctx, doc);
-    doc = nullptr;
-    if (ctx)
-        fz_drop_context(ctx);
+    fz_drop_context(ctx);
 }
 
 
@@ -255,6 +253,7 @@ BookmarkResult add_bookmarks_to_pdf(const fs::path& pdf_filename, const vector<B
                             pdf_array_push(ctx, dest_array, PDF_NAME(Fit));
                             pdf_dict_put(ctx, item, PDF_NAME(Dest), dest_array);
                         }
+                        pdf_drop_obj(ctx, dest_array);
                     }
 
                     // Set parent
@@ -455,6 +454,7 @@ TextResult add_text_to_pdf(const fs::path& pdf_filename,
         pdf_array_push_real(ctx, rect, x + width);
         pdf_array_push_real(ctx, rect, y + height);
         pdf_dict_put(ctx, annot, PDF_NAME(Rect), rect);
+        pdf_drop_obj(ctx, rect);
 
         // Set content
         pdf_dict_put_text_string(ctx, annot, PDF_NAME(Contents), text.c_str());
@@ -469,10 +469,9 @@ TextResult add_text_to_pdf(const fs::path& pdf_filename,
         // The text color will be set in the DA string instead
 
         // Create default appearance string with text color only
-        char da_buf[256];
-        snprintf(da_buf, sizeof(da_buf), "/%s %.1f Tf %.3f %.3f %.3f rg", font_name.c_str(), font_size, r / 255.0f,
-                 g / 255.0f, b / 255.0f);
-        pdf_dict_put_text_string(ctx, annot, PDF_NAME(DA), da_buf);
+        string da =
+            format("/{} {:.1f} Tf {:.3f} {:.3f} {:.3f} rg", font_name, font_size, r / 255.0f, g / 255.0f, b / 255.0f);
+        pdf_dict_put_text_string(ctx, annot, PDF_NAME(DA), da.c_str());
 
         // Set quadding (text alignment). 0 = left, 1 = center, 2 = right
         pdf_dict_put_int(ctx, annot, PDF_NAME(Q), 0);
@@ -481,6 +480,7 @@ TextResult add_text_to_pdf(const fs::path& pdf_filename,
         pdf_obj* bs_dict = pdf_new_dict(ctx, pdf, 2);
         pdf_dict_put_int(ctx, bs_dict, PDF_NAME(W), 0); // Border width 0
         pdf_dict_put(ctx, annot, PDF_NAME(BS), bs_dict);
+        pdf_drop_obj(ctx, bs_dict);
 
         // Add annotation to page annotations array
         pdf_obj* annots = pdf_dict_get(ctx, page_obj, PDF_NAME(Annots));
@@ -893,10 +893,9 @@ TextResult add_freetext_with_custom_font(const fs::path& pdf_filename,
         // Write /DA so any future edit by Acrobat/Foxit has a font hint.
         // mupdf's own writer would map this back to Helvetica, but we override
         // its appearance below before that ever runs.
-        char da[96];
-        snprintf(da, sizeof(da), "/%s %.2f Tf %.3f %.3f %.3f rg", font_key.c_str(), font_size, r / 255.0f, g / 255.0f,
-                 b / 255.0f);
-        pdf_dict_put_string(ctx, pdf_annot_obj(ctx, annot), PDF_NAME(DA), da, strlen(da));
+        string da =
+            format("/{} {:.2f} Tf {:.3f} {:.3f} {:.3f} rg", font_key, font_size, r / 255.0f, g / 255.0f, b / 255.0f);
+        pdf_dict_put_string(ctx, pdf_annot_obj(ctx, annot), PDF_NAME(DA), da.c_str(), da.size());
 
         // Inject our hand built form. mupdf calls pdf_set_annot_resynthesised
         // internally so its appearance writer leaves us alone.

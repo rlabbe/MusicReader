@@ -1,11 +1,5 @@
 #include "annotation.h"
 #include <atomic>
-#include <QFontMetrics>
-#include <QFont>
-#pragma warning(push, 0)
-#include <mupdf/fitz.h>
-#include <mupdf/pdf.h>
-#pragma warning(pop)
 #include "logger.h"
 
 using namespace std;

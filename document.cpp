@@ -1430,10 +1430,9 @@ bool Document::add_annotation_to_pdf(Annotation& ann)
 
         // Write /DA for compatibility with other PDF editors
         float color[3] = {cr / 255.0f, cg / 255.0f, cb / 255.0f};
-        char da[128];
-        snprintf(da, sizeof(da), "/%s %.2f Tf %.3f %.3f %.3f rg", mupdf_font_name.c_str(), font_size, color[0],
-                 color[1], color[2]);
-        pdf_dict_put_string(ctx, pdf_annot_obj(ctx, annot), PDF_NAME(DA), da, strlen(da));
+        string da =
+            format("/{} {:.2f} Tf {:.3f} {:.3f} {:.3f} rg", mupdf_font_name, font_size, color[0], color[1], color[2]);
+        pdf_dict_put_string(ctx, pdf_annot_obj(ctx, annot), PDF_NAME(DA), da.c_str(), da.size());
 
         // Form origin at baseline - ink_ascent. Text baseline at form y=ink_descent
         // so the baseline maps to rect_y0 + ink_descent = baseline_screen.
