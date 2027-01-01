@@ -10,18 +10,34 @@
 #include <QScreen>
 #include <windows.h>
 #include <psapi.h>
-#include <pdh.h>
 #include <tlhelp32.h>
+#include <chrono>
+#include <optional>
 #include <thread>
 
 #pragma comment(lib, "psapi.lib")
-#pragma comment(lib, "pdh.lib")
 
 using namespace std;
 
 QString format_page_ranges(const vector<int>& pages);
 
 DevStatusDialog* DevStatusDialog::instance_ = nullptr;
+
+
+// Returns the CPU time this process has used, kernel plus user, and the steady clock time, both in 100 ns units.
+static optional<pair<uint64_t, uint64_t>> process_times()
+{
+    FILETIME creation_time, exit_time, kernel, user;
+    if (!GetProcessTimes(GetCurrentProcess(), &creation_time, &exit_time, &kernel, &user))
+        return nullopt;
+
+    auto to_uint64 = [](const FILETIME& time) {
+        return (static_cast<uint64_t>(time.dwHighDateTime) << 32) | time.dwLowDateTime;
+    };
+    using ticks = chrono::duration<uint64_t, ratio<1, 10'000'000>>;
+    uint64_t wall = chrono::duration_cast<ticks>(chrono::steady_clock::now().time_since_epoch()).count();
+    return pair {to_uint64(kernel) + to_uint64(user), wall};
+}
 
 
 void DevStatusDialog::show(ConfigFile& config, QWidget* parent)
@@ -53,18 +69,6 @@ DevStatusDialog::DevStatusDialog(ConfigFile& config, QWidget* parent)
 
     setup_ui();
 
-    // Initialize CPU monitoring for this process
-    wchar_t counter_path[512];
-    swprintf_s(counter_path, L"\\Process(MusicReader)\\%% Processor Time");
-
-    if (PdhOpenQuery(nullptr, 0, reinterpret_cast<PDH_HQUERY*>(&cpu_query_)) == ERROR_SUCCESS) {
-        if (PdhAddCounterW(reinterpret_cast<PDH_HQUERY>(cpu_query_), counter_path, 0,
-                           reinterpret_cast<PDH_HCOUNTER*>(&cpu_counter_)) == ERROR_SUCCESS) {
-            PdhCollectQueryData(reinterpret_cast<PDH_HQUERY>(cpu_query_));
-            cpu_initialized_ = true;
-        }
-    }
-
     update_timer_ = new QTimer(this);
     connect(update_timer_, &QTimer::timeout, this, &DevStatusDialog::update_status);
     update_timer_->start(update_interval_ms);
@@ -76,9 +80,6 @@ DevStatusDialog::DevStatusDialog(ConfigFile& config, QWidget* parent)
 DevStatusDialog::~DevStatusDialog()
 {
     instance_ = nullptr;
-
-    if (cpu_query_)
-        PdhCloseQuery(reinterpret_cast<PDH_HQUERY>(cpu_query_));
 }
 
 
@@ -139,16 +140,16 @@ DevStatusDialog::SystemStats DevStatusDialog::get_system_stats()
     if (GlobalMemoryStatusEx(&mem_status))
         stats.total_memory_bytes = mem_status.ullTotalPhys;
 
-    // Get CPU usage using PDH
-    if (cpu_initialized_) {
-        if (PdhCollectQueryData(reinterpret_cast<PDH_HQUERY>(cpu_query_)) == ERROR_SUCCESS) {
-            PDH_FMT_COUNTERVALUE counter_value;
-            if (PdhGetFormattedCounterValue(reinterpret_cast<PDH_HCOUNTER>(cpu_counter_), PDH_FMT_DOUBLE, nullptr,
-                                            &counter_value) == ERROR_SUCCESS) {
-                // Divide by number of cores to match Task Manager's per-core average
-                stats.cpu_percentage = counter_value.doubleValue / std::thread::hardware_concurrency();
-            }
+    // CPU use since the previous sample. Divided by the number of cores to match Task Manager's per-core average.
+    // The first sample only records the times, so it shows 0.
+    if (auto times = process_times()) {
+        auto [cpu_time, wall_time] = *times;
+        if (last_wall_time_ != 0 && wall_time > last_wall_time_) {
+            double elapsed = static_cast<double>(wall_time - last_wall_time_) * thread::hardware_concurrency();
+            stats.cpu_percentage = 100.0 * static_cast<double>(cpu_time - last_cpu_time_) / elapsed;
         }
+        last_cpu_time_ = cpu_time;
+        last_wall_time_ = wall_time;
     }
 
     // Get thread count

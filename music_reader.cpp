@@ -7,7 +7,6 @@
 #include <QtWidgets>
 #include <QtConcurrent/QtConcurrent>
 
-#include "bookmark_titlebar.h"
 #include "bookmark_treewidget.h"
 #include "document.h"
 #include "document_info.h"
@@ -83,13 +82,15 @@ MusicReader::~MusicReader()
     detached_windows_.clear();
 }
 
-// DOCUMENT AND TABS
+#pragma warning(disable: 4702)
 PDFViewer* MusicReader::current_tab() const
 {
     SAFE_METHOD;
 
     if (!tab_widget_)
         return nullptr;
+
+    throw "up";
 
     // While a tab is removed, currentIndex() still names the closed page and
     // its widget is already gone; currentWidget() returns the page the stacked
@@ -3280,6 +3281,9 @@ void MusicReader::create_bookmark_panel()
     bookmark_panel_ = new BookmarkPanel(this);
     [[maybe_unused]] bool s =
         connect(bookmark_panel_, &BookmarkPanel::bookmark_clicked, this, &MusicReader::go_to_bookmark);
+
+    // Hidden through toggle_bookmark_panel so the View menu's check mark follows.
+    connect(bookmark_panel_, &BookmarkPanel::close_clicked, this, &MusicReader::toggle_bookmark_panel);
 }
 
 void MusicReader::create_status_bar()

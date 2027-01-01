@@ -36,9 +36,10 @@ private:
     QTimer* update_timer_ = nullptr;
     ConfigFile& config_;
 
-    void* cpu_query_ = nullptr;
-    void* cpu_counter_ = nullptr;
-    bool cpu_initialized_ = false;
+    // The process CPU time and the steady clock time at the previous sample, in 100 ns units. 0 before the first
+    // sample.
+    std::uint64_t last_cpu_time_ = 0;
+    std::uint64_t last_wall_time_ = 0;
     QWidget* parent_widget_ = nullptr;
 
     static DevStatusDialog* instance_;

@@ -28,8 +28,10 @@ public:
     void select_page(int page_num);
 
 signals:
-    void bookmark_visibility_changed(bool visible);
     void bookmark_clicked(int page_num);
+
+    // Sent when the user clicks the X button in the title bar.
+    void close_clicked();
 
 public slots:
     void undo();
@@ -37,7 +39,6 @@ public slots:
 
     void add_bookmark(); // Adds a new bookmark at the current page.
     void delete_selected_bookmark();
-    void toggle_visibility();
 
     // Moves selected bookmarks one level deeper (into the previous bookmark)
     void indent_selected_bookmarks();
@@ -84,7 +85,6 @@ private:
     std::shared_ptr<Document> document() const;
 
     MusicReader* main_window_ = nullptr;
-    bool visible_ = false;
     BookmarkTitleBar* title_bar_ = nullptr;
     BookmarkTreeWidget* tree_widget_ = nullptr;
     QWidget* button_bar_ = nullptr;

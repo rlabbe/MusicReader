@@ -11,7 +11,6 @@ using namespace std;
 BookmarkPanel::BookmarkPanel(MusicReader* main_window)
     : QWidget(main_window)
     , main_window_(main_window)
-    , visible_(true)
 {
     init_ui();
 }
@@ -50,7 +49,8 @@ void BookmarkPanel::init_ui()
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
-    title_bar_ = new BookmarkTitleBar(main_window_, this);
+    title_bar_ = new BookmarkTitleBar(this);
+    connect(title_bar_, &BookmarkTitleBar::close_clicked, this, &BookmarkPanel::close_clicked);
     layout->addWidget(title_bar_);
 
     tree_widget_ = new BookmarkTreeWidget(this, main_window_);
@@ -151,16 +151,6 @@ void BookmarkPanel::setup_context_menu()
 
     tree_widget_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(tree_widget_, &QTreeWidget::customContextMenuRequested, this, &BookmarkPanel::show_context_menu);
-}
-
-
-void BookmarkPanel::toggle_visibility()
-{
-    SAFE_METHOD;
-
-    visible_ = !visible_;
-    setVisible(visible_);
-    emit bookmark_visibility_changed(visible_);
 }
 
 

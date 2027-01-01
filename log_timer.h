@@ -11,11 +11,13 @@
 
 class LogTimer {
 public:
-    explicit LogTimer(std::string label)
-        : label_(std::move(label))
-        , start_time_(std::chrono::steady_clock::now())
+    // The log line shows the label, then the location, separated by a space when both are given.
+    explicit LogTimer(const std::string& label, const std::string& location = "")
+        : label_(label.empty() || location.empty() ? label + location : label + " " + location)
         , stopped_(false)
     {
+        start_time_ = std::chrono::steady_clock::now();
+
     }
 
 
@@ -60,7 +62,6 @@ private:
             return std::to_string(duration_cast<milliseconds>(ns).count()) + " ms";
         else
             return std::format("{:.2f} s", duration_cast<duration<double>>(ns).count());
-        ;
     }
 };
 
@@ -70,19 +71,16 @@ private:
 #define STRINGIFY(x) #x
 #define TOSTRING(x) STRINGIFY(x)
 
+// LOG_TIMER() or LOG_TIMER("label"). "" __VA_ARGS__ is an empty label when no argument is given.
 #define LOG_TIMER(...)                                                                                                 \
-    LogTimer CONCATENATE(log_timer_,                                                                                   \
-                         __LINE__)(CONCATENATE_OPTIONAL(__VA_ARGS__) __FILE__ ":" TOSTRING(__LINE__) ":" __FUNCTION__)
-
-#define CONCATENATE_OPTIONAL(...) CONCATENATE_OPTIONAL_IMPL(__VA_ARGS__, "", "")
-#define CONCATENATE_OPTIONAL_IMPL(x, ...) x
+    LogTimer CONCATENATE(log_timer_, __LINE__)("" __VA_ARGS__, __FILE__ ":" TOSTRING(__LINE__) ":" __FUNCTION__)
 
 
 #else
 
 class LogTimer {
 public:
-    explicit LogTimer([[maybe_unused]] const std::string& label) {}
+    explicit LogTimer([[maybe_unused]] const std::string& label, [[maybe_unused]] const std::string& location = "") {}
     void stop() {}
     void start([[maybe_unused]] const std::string& label = "") {}
 };
