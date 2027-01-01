@@ -131,12 +131,6 @@ void BookmarkPanel::setup_shortcuts()
     auto* del_shortcut = new QShortcut(QKeySequence("Del"), this, SLOT(delete_selected_bookmark()));
     del_shortcut->setContext(Qt::WidgetWithChildrenShortcut);
 
-    auto* undo_shortcut = new QShortcut(QKeySequence("Ctrl+Z"), this, SLOT(undo()));
-    undo_shortcut->setContext(Qt::WidgetWithChildrenShortcut);
-
-    auto* redo_shortcut = new QShortcut(QKeySequence("Ctrl+Y"), this, SLOT(redo()));
-    redo_shortcut->setContext(Qt::WidgetWithChildrenShortcut);
-
     auto* unindent_shortcut = new QShortcut(QKeySequence("Ctrl+Left"), this, SLOT(unindent_selected_bookmarks()));
     unindent_shortcut->setContext(Qt::WidgetWithChildrenShortcut);
 

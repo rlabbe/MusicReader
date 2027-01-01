@@ -125,6 +125,9 @@ public:
 signals:
     void bookmarks_loaded();
 
+    // Sent when can_undo() or can_redo() may have changed.
+    void undo_state_changed();
+
 private:
     struct PageInfo {
         int page_num;
@@ -135,6 +138,9 @@ private:
     std::vector<PageInfo> page_info_;
 
     void initialize_document();
+
+    // Pushes the current bookmarks onto the undo stack, before a bookmark change.
+    void push_undo();
 
     // The DPI at which page page_num (1-based, valid) renders width_px pixels wide. Every render of a page uses it,
     // so a preview has the same pixel size as the displayed page.

@@ -29,6 +29,8 @@ public:
     std::pair<int, bool> current_page(const std::string& log_msg = "") const;
 
 
+    // Opens filename in a new tab, or in tab_to_use when given. A file already open in a tab is focused instead of
+    // opened again. Returns the viewer that shows the file, or nullptr when the file cannot be opened.
     PDFViewer* open_pdf_in_tab(const std::filesystem::path& filename,
                                int page = 1,
                                PDFViewer* tab_to_use = nullptr,
@@ -58,7 +60,6 @@ public slots:
 
 private slots:
     void show_titlebar_menu();
-    void update_bookmarks_for_doc();
     void on_browse_folder();
     void on_tab_current_changed();
     void copy_log_to_clipboard();
@@ -184,7 +185,11 @@ private:
     void rebind_viewer(QWidget* page, QTabWidget* target);
     StatusBar* status_bar_for(QTabWidget* tabs) const;
     void focus_viewer(PDFViewer* viewer);
-    void update_title(int index = 0);
+    void update_title();
+
+    // Enables the Undo and Redo actions when the current document can undo or redo. Disabled actions also disable
+    // their Ctrl+Z and Ctrl+Y shortcuts, so this runs whenever the current document or its undo state changes.
+    void update_undo_actions();
 
     QIcon create_double_icon();
     void on_toggle_view_mode();
@@ -237,6 +242,9 @@ private:
     QAction* bookmark_menu_action_ = nullptr;
     QToolBar* toolbar_ = nullptr;
     QComboBox* toolbar_page_selector_ = nullptr;
+
+    // The page labels toolbar_page_selector_ holds, so a page turn that keeps the same labels only moves the selection.
+    std::vector<std::string> toolbar_page_displays_;
     QLCDNumber* toolbar_clock_ = nullptr;
 
     QAction* view_toggle_action_ = nullptr;

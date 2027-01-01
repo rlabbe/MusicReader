@@ -288,7 +288,7 @@ PDFViewer* MusicReader::open_pdf_in_tab(const fs::path& filename, int page, PDFV
     if (!viewer) {
         if (auto* existing = open_viewer(filename)) {
             focus_viewer(existing);
-            return nullptr;
+            return existing;
         }
     }
 
@@ -319,6 +319,7 @@ PDFViewer* MusicReader::open_pdf_in_tab(const fs::path& filename, int page, PDFV
     } else {
         viewer->replace_document(doc, page);
         config_.update_document_access(filename);
+        update_undo_actions();
     }
 
     save_open_documents_to_config();
@@ -355,6 +356,7 @@ shared_ptr<Document> MusicReader::open_pdf_document(const fs::path& filename)
             bookmark_panel_->populate();
             update_background();
         });
+        connect(doc.get(), &Document::undo_state_changed, this, &MusicReader::update_undo_actions);
         return doc;
     } catch (const exception& e) {
         auto message = format("Cannot open {}: {}", path_to_utf8(filename), e.what());
@@ -793,13 +795,9 @@ void MusicReader::save_window_state_to_config()
     // Save the currently open tab index
     config_.set_open_tab(tab_widget_->currentIndex());
 
-    // Ensure position values are non-negative to prevent config errors
-    int x = max(0, pos().x());
-    int y = max(0, pos().y());
-    int width = size().width();
-    int height = size().height();
-
-    config_.set_app_size({x, y, width, height});
+    // A monitor left of or above the primary has negative coordinates, so the position is saved unchanged.
+    // ensure_window_is_visible moves the window back onto a screen when that monitor is gone at the next start.
+    config_.set_app_size({pos().x(), pos().y(), size().width(), size().height()});
 
     // Save the toolbar location (Qt enum values match ToolbarLocation)
     config_.set_toolbar_location(static_cast<ToolbarLocation>(toolBarArea(toolbar_)));
@@ -845,7 +843,7 @@ void MusicReader::set_bookmarks_from_file()
         return;
 
     doc->set_bookmarks_from_file();
-    update_bookmarks_for_doc();
+    update_bookmark_panel();
 }
 
 void MusicReader::save_bookmarks_to_file()
@@ -971,12 +969,7 @@ void MusicReader::on_toggle_view_mode()
     bookmark_panel_->pause_tracking();
 
     // Toggle between single and double page view mode
-    config_.set_page_view_count((config_.page_view_count() == 1) ? 2 : 1);
-
-    // Update the icon
-    view_toggle_action_->setIcon(config_.page_view_count() == 1 ? single_icon_ : double_icon_);
-
-    refresh_all_documents();
+    set_page_view_count(config_.page_view_count() == 1 ? 2 : 1);
     bookmark_panel_->resume_tracking();
 
     // Trigger bookmark selection once after transition is complete
@@ -1046,6 +1039,7 @@ void MusicReader::on_tab_current_changed()
 
     update_title();
     update_bookmark_panel();
+    update_undo_actions();
     show_page_count();
     status_bar_->set_read_only(viewer && viewer->document()->is_read_only());
     if (!viewer)
@@ -1374,12 +1368,10 @@ void MusicReader::save_open_documents_to_config()
     config_.set_open_documents(open_documents);
 }
 
-void MusicReader::update_title(int index)
+void MusicReader::update_title()
 {
     SAFE_METHOD;
     TRACE_CALL;
-
-    index;
 
     if (tab_widget_->count() > 0) {
         QString current_tab_title = tab_widget_->tabText(tab_widget_->currentIndex());
@@ -1388,16 +1380,18 @@ void MusicReader::update_title(int index)
         setWindowTitle("MusicReader");
 }
 
-void MusicReader::update_bookmark_panel()
+void MusicReader::update_undo_actions()
 {
-    SAFE_METHOD;
-    TRACE_FUNCTION;
+    // The actions do not exist until create_edit_menu runs.
+    if (!undo_action_ || !redo_action_)
+        return;
 
-    bookmark_panel_->populate();
-    update_background();
+    auto doc = current_document();
+    undo_action_->setEnabled(doc && doc->can_undo());
+    redo_action_->setEnabled(doc && doc->can_redo());
 }
 
-void MusicReader::update_bookmarks_for_doc()
+void MusicReader::update_bookmark_panel()
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -1505,12 +1499,15 @@ void MusicReader::update_memory_usage()
     PROCESS_MEMORY_COUNTERS mem_info;
     if (GetProcessMemoryInfo(GetCurrentProcess(), &mem_info, sizeof(mem_info))) {
         size_t usage = mem_info.WorkingSetSize;
+        string msg = "Mem: " + format_byte_size(usage);
+
         MEMORYSTATUSEX mem_status;
         mem_status.dwLength = sizeof(mem_status);
-        GlobalMemoryStatusEx(&mem_status);
-
-        int pct = static_cast<int>(100.0 * usage / mem_status.ullTotalPhys);
-        string msg = "Mem: " + format_byte_size(usage) + " (" + to_string(pct) + "%)";
+        if (GlobalMemoryStatusEx(&mem_status) && mem_status.ullTotalPhys > 0) {
+            int pct =
+                static_cast<int>(100.0 * static_cast<double>(usage) / static_cast<double>(mem_status.ullTotalPhys));
+            msg += " (" + to_string(pct) + "%)";
+        }
         status_bar_->set_memory_usage(msg);
     }
 }
@@ -1524,6 +1521,7 @@ void MusicReader::show_page_count()
     if (!viewer) {
         toolbar_page_selector_->blockSignals(true);
         toolbar_page_selector_->clear();
+        toolbar_page_displays_.clear();
         toolbar_page_selector_->adjustSize();
         toolbar_page_selector_->blockSignals(false);
         return;
@@ -1533,15 +1531,20 @@ void MusicReader::show_page_count()
     auto current_display = viewer->current_page_display();
 
     toolbar_page_selector_->blockSignals(true);
-    toolbar_page_selector_->clear();
-    for (const auto& display : page_displays)
-        toolbar_page_selector_->addItem(QString::fromStdString(display));
+
+    // The labels change only with the document or its performance segments, not with a page turn.
+    if (page_displays != toolbar_page_displays_) {
+        toolbar_page_selector_->clear();
+        for (const auto& display : page_displays)
+            toolbar_page_selector_->addItem(QString::fromStdString(display));
+        toolbar_page_displays_ = std::move(page_displays);
+        toolbar_page_selector_->adjustSize();
+    }
 
     int index = toolbar_page_selector_->findText(QString::fromStdString(current_display));
     if (index >= 0)
         toolbar_page_selector_->setCurrentIndex(index);
 
-    toolbar_page_selector_->adjustSize();
     toolbar_page_selector_->blockSignals(false);
 }
 
@@ -2367,7 +2370,8 @@ void MusicReader::show_metronome_dialog()
         // First time construction: build the dialog and wire up everything
         // that must persist for the dialog's lifetime.
         metronome_dialog_ = new PolyMetronomeDialog(this, /*no_focus=*/true);
-        metronome_dialog_->setAttribute(Qt::WA_DeleteOnClose, true);
+        // Closing only hides the dialog, so the tempo, meters and volumes the user set survive until the next open.
+        metronome_dialog_->setAttribute(Qt::WA_DeleteOnClose, false);
         connect(metronome_dialog_, &QObject::destroyed, this, [this]() {
             metronome_dialog_ = nullptr;
         });
@@ -2496,15 +2500,8 @@ void MusicReader::open_fast_search_dialog()
         config_.set_music_directory(fast_search_dialog_->path());
     }
 
-    // Handle selected files
-    auto [selected_files, filepath] = fast_search_dialog_->selected_files();
-    if (selected_files.size() == 1 && selected_files[0] == "open") {
-        open_file_dialog(filepath);
-    } else {
-        for (const auto& file : selected_files) {
-            open_pdf_in_tab(file);
-        }
-    }
+    for (const auto& file : fast_search_dialog_->selected_files().first)
+        open_pdf_in_tab(file);
 }
 
 // UI Setup
@@ -2736,7 +2733,6 @@ void MusicReader::create_edit_menu(auto* menu_bar)
         connect(undo_action_, &QAction::triggered, bookmark_panel_, &BookmarkPanel::undo);
         addAction(undo_action_);
     }
-    undo_action_->setDisabled(true);
     edit_menu_->addAction(undo_action_);
 
     if (!redo_action_) {
@@ -2745,8 +2741,8 @@ void MusicReader::create_edit_menu(auto* menu_bar)
         connect(redo_action_, &QAction::triggered, bookmark_panel_, &BookmarkPanel::redo);
         addAction(redo_action_);
     }
-    redo_action_->setEnabled(false);
     edit_menu_->addAction(redo_action_);
+    update_undo_actions();
 
     edit_menu_->addSeparator();
 
@@ -2773,8 +2769,6 @@ void MusicReader::create_edit_menu(auto* menu_bar)
     connect(edit_menu_, &QMenu::aboutToShow, this,
             [this, set_bookmarks_action, save_bookmarks_action, select_font_action]() {
                 auto doc = current_document().get();
-                undo_action_->setEnabled(doc && doc->can_undo());
-                redo_action_->setEnabled(doc && doc->can_redo());
 
                 // keep it safe, only enable if the action is possible
                 set_bookmarks_action->setEnabled(doc && !doc->is_read_only() && doc->bookmarks_file_exists());
@@ -3249,10 +3243,12 @@ void MusicReader::create_bookmark_panel()
     TRACE_CALL;
 
     bookmark_panel_ = new BookmarkPanel(this);
-    [[maybe_unused]] bool s =
-        connect(bookmark_panel_, &BookmarkPanel::bookmark_clicked, this, &MusicReader::go_to_bookmark);
+    connect(bookmark_panel_, &BookmarkPanel::bookmark_clicked, this, &MusicReader::go_to_bookmark);
 
-    // Hidden through toggle_bookmark_panel so the View menu's check mark follows.
+    // The X button in the panel's title bar calls toggle_bookmark_panel,
+    // which hides the panel and clears the check mark on the View menu's
+    // Bookmarks item. If the panel hid itself, the menu would still show
+    // it as visible.
     connect(bookmark_panel_, &BookmarkPanel::close_clicked, this, &MusicReader::toggle_bookmark_panel);
 }
 

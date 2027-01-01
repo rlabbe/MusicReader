@@ -247,7 +247,7 @@ bool Document::reparent_bookmark(const Handle& handle, const Handle& new_parent_
     if (!found)
         return false;
 
-    undo_stack_.push_back(bookmarks_);
+    push_undo();
 
     // Copied because the original is removed from the tree below
     Bookmark bookmark = *found;
@@ -300,7 +300,7 @@ bool Document::unindent_bookmark(const Handle& handle)
     if (!bookmark.parent_handle_)
         return false; // Already top level, can't unindent
 
-    undo_stack_.push_back(bookmarks_);
+    push_undo();
 
     auto parent = find_bookmark(bookmark.parent_handle_);
     if (!parent)
@@ -356,7 +356,7 @@ bool Document::rename_bookmark(const Handle& handle, const string& title)
 
     auto bookmark = find_bookmark(handle);
     if (bookmark && bookmark->title_ != title) {
-        undo_stack_.push_back(bookmarks_);
+        push_undo();
         bookmark->title_ = title;
         modified_ = true;
         return true;
@@ -376,13 +376,13 @@ bool Document::remove_bookmark(const Handle& handle)
 
     for (auto it = bookmarks_.begin(); it != bookmarks_.end(); ++it) {
         if (it->handle_ == handle) {
-            undo_stack_.push_back(bookmarks_);
+            push_undo();
             bookmarks_.erase(it);
             modified_ = true;
             return true;
         }
         if (it->remove_child(handle)) {
-            undo_stack_.push_back(bookmarks_);
+            push_undo();
             modified_ = true;
             return true;
         }
@@ -399,7 +399,7 @@ pair<Handle, bool> Document::add_bookmark(const string& title, int page_num)
     if (read_only_)
         return {Handle(), false};
 
-    undo_stack_.push_back(bookmarks_);
+    push_undo();
 
     Bookmark new_bookmark(title, page_num);
 
@@ -525,6 +525,13 @@ void Document::discard_changes()
 }
 
 
+void Document::push_undo()
+{
+    undo_stack_.push_back(bookmarks_);
+    emit undo_state_changed();
+}
+
+
 bool Document::can_undo() const
 {
     return !undo_stack_.empty();
@@ -552,6 +559,7 @@ void Document::undo()
     undo_stack_.pop_back();
 
     modified_ = true;
+    emit undo_state_changed();
 }
 
 
@@ -570,6 +578,7 @@ void Document::redo()
     redo_stack_.pop_back();
 
     modified_ = true;
+    emit undo_state_changed();
 }
 
 
@@ -1723,7 +1732,7 @@ bool Document::set_bookmarks_from_file()
     }
 
     lock_guard<recursive_mutex> lock(bookmark_mutex_);
-    undo_stack_.push_back(bookmarks_);
+    push_undo();
     bookmarks_ = move(loaded);
     modified_ = true;
     emit bookmarks_loaded();
