@@ -123,7 +123,7 @@ Border zoom_border(const Border& ink, int width, int height)
     constexpr double min_width_share = 0.75;
 
     // Cropping away more than half the height would enlarge a page that holds a system or two far past its neighbors.
-    constexpr double min_height_share = 0.5;
+    constexpr double min_height_share = 0.3;
 
     Border result = ink;
     if (ink.right - ink.left < min_width_share * width) {
