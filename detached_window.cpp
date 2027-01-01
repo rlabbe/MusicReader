@@ -2,7 +2,6 @@
 
 #include "horizontal_tabs_widget.h"
 #include "vertical_tabs_widget.h"
-#include "pdf_viewer.h"
 #include "status_bar.h"
 
 using namespace std;
@@ -25,19 +24,4 @@ DetachedWindow::DetachedWindow(bool horizontal_tabs)
     layout->setSpacing(0);
     layout->addWidget(tab_widget_);
     layout->addWidget(status_bar_);
-}
-
-void DetachedWindow::closeEvent(QCloseEvent* event)
-{
-    for (int i = 0; i < tab_widget_->count(); ++i) {
-        QWidget* page = tab_widget_->widget(i);
-        if (!page)
-            continue;
-
-        auto* viewer = page->findChild<PDFViewer*>();
-        if (viewer)
-            viewer->closing();
-    }
-
-    QWidget::closeEvent(event);
 }

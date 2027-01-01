@@ -23,7 +23,7 @@ struct fz_document;
 class Document : public QObject {
     Q_OBJECT
 public:
-    Document(std::filesystem::path filename, int dpi, int start_page);
+    Document(std::filesystem::path filename, int dpi);
     ~Document();
 
     // False when the PDF could not be opened or has no pages.
@@ -40,7 +40,7 @@ public:
 
     int page_count() const { return static_cast<int>(page_info_.size()); }
 
-    Page get_page(int page_num, bool is_current, int width_px) const;
+    Page get_page(int page_num, int width_px) const;
     // Writes the bookmarks to the PDF when they changed. False when the write failed.
     bool save();
     void wait_for_save();
@@ -154,7 +154,6 @@ private:
     std::filesystem::path filename_;
 
     int dpi_;
-    mutable int current_page_;
     bool modified_ = false;
     bool read_only_ = false;
     bool is_temporary_ = false;

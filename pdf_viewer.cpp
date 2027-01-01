@@ -72,7 +72,6 @@ PDFViewer::PDFViewer(shared_ptr<Document> document,
     , document_(document)
     , status_bar_(sbar)
     , config_(config)
-    , drawing_margin_(false)
     , bookmark_panel_(panel)
     , renderer_(document.get())
 {
@@ -143,8 +142,7 @@ void PDFViewer::refresh()
 
     const bool is_double = in_double_page_view();
 
-    PageRender entry = is_double ? make_double_page_entry(current_idx, PageRequestType::CurrentDisplay)
-                                 : make_single_page_entry(current_idx, PageRequestType::CurrentDisplay);
+    PageRender entry = is_double ? make_double_page_entry(current_idx) : make_single_page_entry(current_idx);
 
     int physical_page = entry.p1.page_num;
 
@@ -398,7 +396,7 @@ void PDFViewer::resizeEvent(QResizeEvent* event)
     QWidget::resizeEvent(event);
     if (width() > 0 && height() > 0)
         laid_out_ = true;
-    if (skip_resize_update_ || !document_ || renderer_.page_count() == 0)
+    if (!document_ || renderer_.page_count() == 0)
         return;
     if (display_width_px() <= 0)
         return;
@@ -642,7 +640,7 @@ QRect PDFViewer::compute_display_rect(const PixmapPage& p, PageRenderer::Segment
 }
 
 
-PDFViewer::PageRender PDFViewer::make_double_page_entry(int index, PageRequestType request_type) const
+PDFViewer::PageRender PDFViewer::make_double_page_entry(int index) const
 {
     SAFE_METHOD;
     TRACE_FUNCTION_MSG("index={}", index);
@@ -654,14 +652,14 @@ PDFViewer::PageRender PDFViewer::make_double_page_entry(int index, PageRequestTy
 
     // Get page at this index from renderer
     int base_width = display_width_px();
-    Page page1 = renderer_.get_page_at_index(index, request_type, base_width);
+    Page page1 = renderer_.get_page_at_index(index, base_width);
     entry.p1 = PixmapPage(page1);
 
     // Get page at next index if it exists
     int count = renderer_.page_count();
     PageRenderer::SegmentRange seg2;
     if (index + 1 <= count) {
-        Page page2 = renderer_.get_page_at_index(index + 1, request_type, base_width);
+        Page page2 = renderer_.get_page_at_index(index + 1, base_width);
         entry.p2 = PixmapPage(page2);
         seg2 = renderer_.get_segment_range(index + 1);
     } else
@@ -675,13 +673,13 @@ PDFViewer::PageRender PDFViewer::make_double_page_entry(int index, PageRequestTy
     QSize half(box.width() / 2, box.height());
     int wider1 = zoomed_render_width(entry.p1, seg1, half);
     if (wider1 > base_width) {
-        Page zoomed = renderer_.get_page_at_index(index, request_type, wider1);
+        Page zoomed = renderer_.get_page_at_index(index, wider1);
         if (!zoomed.is_empty())
             entry.p1 = PixmapPage(zoomed);
     }
     int wider2 = zoomed_render_width(entry.p2, seg2, half);
     if (wider2 > base_width) {
-        Page zoomed = renderer_.get_page_at_index(index + 1, request_type, wider2);
+        Page zoomed = renderer_.get_page_at_index(index + 1, wider2);
         if (!zoomed.is_empty())
             entry.p2 = PixmapPage(zoomed);
     }
@@ -693,7 +691,7 @@ PDFViewer::PageRender PDFViewer::make_double_page_entry(int index, PageRequestTy
 }
 
 
-PDFViewer::PageRender PDFViewer::make_single_page_entry(int index, PageRequestType request_type) const
+PDFViewer::PageRender PDFViewer::make_single_page_entry(int index) const
 {
     SAFE_METHOD;
     TRACE_FUNCTION_MSG("index={}", index);
@@ -705,7 +703,7 @@ PDFViewer::PageRender PDFViewer::make_single_page_entry(int index, PageRequestTy
 
     // Get page at this index from renderer
     int base_width = display_width_px();
-    Page page = renderer_.get_page_at_index(index, request_type, base_width);
+    Page page = renderer_.get_page_at_index(index, base_width);
     entry.p1 = page;
 
     if (entry.p1.is_empty())
@@ -718,7 +716,7 @@ PDFViewer::PageRender PDFViewer::make_single_page_entry(int index, PageRequestTy
     // page exists, hence the second render.
     int wider = zoomed_render_width(entry.p1, seg, display_box_px());
     if (wider > base_width) {
-        Page zoomed = renderer_.get_page_at_index(index, request_type, wider);
+        Page zoomed = renderer_.get_page_at_index(index, wider);
         if (!zoomed.is_empty())
             entry.p1 = PixmapPage(zoomed);
     }
@@ -768,8 +766,7 @@ void PDFViewer::get_page(int index)
 
     const bool is_double = in_double_page_view();
 
-    PageRender entry = is_double ? make_double_page_entry(index, PageRequestType::CurrentDisplay)
-                                 : make_single_page_entry(index, PageRequestType::CurrentDisplay);
+    PageRender entry = is_double ? make_double_page_entry(index) : make_single_page_entry(index);
 
     // Get physical page from the entry
     int physical_page = entry.p1.page_num;
@@ -833,7 +830,7 @@ int PDFViewer::normalized_to_display_y(double normalized_pos, int display_height
         return static_cast<int>(normalized_pos * display_height);
 
     // Get the FULL uncropped page to get proper dimensions and border
-    Page full_page = document_->get_page(current_page(), false, display_width_px());
+    Page full_page = document_->get_page(current_page(), display_width_px());
     int full_height = full_page.height();
     int break_y_full = static_cast<int>(normalized_pos * full_height);
 
@@ -854,7 +851,7 @@ double PDFViewer::display_y_to_normalized(int display_y, int display_height) con
         return static_cast<double>(click_ratio);
 
     // Get the FULL uncropped page to get proper dimensions and border
-    Page full_page = document_->get_page(current_page(), false, display_width_px());
+    Page full_page = document_->get_page(current_page(), display_width_px());
     int full_height = full_page.height();
 
     // When zoomed, the displayed image is cropped to border
@@ -873,7 +870,7 @@ int PDFViewer::normalized_to_display_x(double normalized_pos, int display_width)
     if (!config_->zoom_to_content() || force_full_page_)
         return static_cast<int>(normalized_pos * display_width);
 
-    Page full_page = document_->get_page(current_page(), false, display_width_px());
+    Page full_page = document_->get_page(current_page(), display_width_px());
     int full_width = full_page.width();
     int x_full = static_cast<int>(normalized_pos * full_width);
 
@@ -892,7 +889,7 @@ double PDFViewer::display_x_to_normalized(int display_x, int display_width) cons
     if (!config_->zoom_to_content() || force_full_page_)
         return static_cast<double>(click_ratio);
 
-    Page full_page = document_->get_page(current_page(), false, display_width_px());
+    Page full_page = document_->get_page(current_page(), display_width_px());
     int full_width = full_page.width();
 
     int border_left = full_page.border.left;
@@ -1090,11 +1087,11 @@ void PDFViewer::update_image(const QString& message)
             bool preview_is_page2 = (last_click_target_.page_num == current + 1);
 
             // Get the other page
-            Page other_page = document_->get_page(preview_is_page2 ? current : current + 1, false, display_width_px());
+            Page other_page = document_->get_page(preview_is_page2 ? current : current + 1, display_width_px());
             QPixmap other_pixmap = other_page.as_pixmap();
 
             // Create PixmapPage for preview (use the target page's border info)
-            Page preview_page_info = document_->get_page(last_click_target_.page_num, false, display_width_px());
+            Page preview_page_info = document_->get_page(last_click_target_.page_num, display_width_px());
             PixmapPage preview_pp(preview_pixmap, preview_page_info.border, last_click_target_.page_num, false);
 
             PixmapPage other_pp(other_pixmap, other_page.border, preview_is_page2 ? current : current + 1, false);
@@ -1135,11 +1132,10 @@ void PDFViewer::update_image(const QString& message)
                 if (in_double_page_view() && current + 1 <= document_->page_count()) {
                     bool moved_is_page2 = (ann->page_num_ == current + 1);
 
-                    Page other_page =
-                        document_->get_page(moved_is_page2 ? current : current + 1, false, display_width_px());
+                    Page other_page = document_->get_page(moved_is_page2 ? current : current + 1, display_width_px());
                     QPixmap other_pixmap = other_page.as_pixmap();
 
-                    Page moved_page_info = document_->get_page(ann->page_num_, false, display_width_px());
+                    Page moved_page_info = document_->get_page(ann->page_num_, display_width_px());
                     PixmapPage moved_pp(moved_pixmap, moved_page_info.border, ann->page_num_, false);
 
                     PixmapPage other_pp(other_pixmap, other_page.border, moved_is_page2 ? current : current + 1, false);
@@ -1601,7 +1597,7 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         auto [pdf_width_pts, _] = document_->get_page_dimensions_points(last_click_target_.page_num);
         float effective_pdf_width = pdf_width_pts;
         if (config_->zoom_to_content()) {
-            Page full_page = document_->get_page(last_click_target_.page_num, false, display_width_px());
+            Page full_page = document_->get_page(last_click_target_.page_num, display_width_px());
             float cropped_width_ratio =
                 static_cast<float>(full_page.border.right - full_page.border.left) / full_page.width();
             effective_pdf_width = cropped_width_ratio * pdf_width_pts;
@@ -2092,9 +2088,6 @@ void PDFViewer::on_annotation_text_finished(const QString& text)
             get_page(renderer_.current_index());
         else
             report_save_failure();
-
-        // Save text for debug rendering
-        last_annotation_text_ = text;
     }
 
     setFocus(); // Return focus so we can receive Escape key
@@ -2243,8 +2236,8 @@ PDFViewer::ClickTarget PDFViewer::get_click_target(QMouseEvent* event) const
 
     if (double_page && target_page + 1 <= document_->page_count()) {
         constexpr int line_width = 8; // Must match compose_double_page()
-        Page p1 = document_->get_page(target_page, false, display_width_px());
-        Page p2 = document_->get_page(target_page + 1, false, display_width_px());
+        Page p1 = document_->get_page(target_page, display_width_px());
+        Page p2 = document_->get_page(target_page + 1, display_width_px());
         int margin = config_->border_margin();
 
         // Calculate dimensions at render DPI (before scaling)
@@ -2295,7 +2288,7 @@ PDFViewer::ClickTarget PDFViewer::get_click_target(QMouseEvent* event) const
     }
 
     // Get the full page to check for border/cropping
-    Page full_page = document_->get_page(target_page, false, display_width_px());
+    Page full_page = document_->get_page(target_page, display_width_px());
     auto [pdf_width_points, pdf_height_points] = document_->get_page_dimensions_points(target_page);
 
     // Calculate click ratio in display space (relative to this page's display area)
@@ -2424,7 +2417,7 @@ QRect PDFViewer::calculate_annotation_bounding_box(const Annotation& annotation,
     int y_offset = 0;
 
     bool zoom_mode = config_ && config_->zoom_to_content();
-    Page full_page = document_->get_page(annot_page, false, display_width_px());
+    Page full_page = document_->get_page(annot_page, display_width_px());
     float full_width = full_page.width();
     float full_height = full_page.height();
 
@@ -2455,8 +2448,8 @@ QRect PDFViewer::calculate_annotation_bounding_box(const Annotation& annotation,
 
     if (double_page && current_page_num + 1 <= document_->page_count()) {
         constexpr int line_width = 8;
-        Page p1 = document_->get_page(current_page_num, false, display_width_px());
-        Page p2 = document_->get_page(current_page_num + 1, false, display_width_px());
+        Page p1 = document_->get_page(current_page_num, display_width_px());
+        Page p2 = document_->get_page(current_page_num + 1, display_width_px());
         int margin = config_->border_margin();
 
         int p1_render_width, p1_render_height, p2_render_width, p2_render_height;
@@ -2686,8 +2679,8 @@ void PDFViewer::move_selected_annotation(int dx_pixels, int dy_pixels)
     bool zoom_mode = config_ && config_->zoom_to_content();
 
     if (double_page && current + 1 <= document_->page_count()) {
-        Page p1 = document_->get_page(current, false, display_width_px());
-        Page p2 = document_->get_page(current + 1, false, display_width_px());
+        Page p1 = document_->get_page(current, display_width_px());
+        Page p2 = document_->get_page(current + 1, display_width_px());
         int margin = config_->border_margin();
         constexpr int line_width = 8;
 
@@ -2741,7 +2734,7 @@ void PDFViewer::move_selected_annotation(int dx_pixels, int dy_pixels)
     }
 
     if (zoom_mode) {
-        Page full_page = document_->get_page(annotation->page_num_, false, display_width_px());
+        Page full_page = document_->get_page(annotation->page_num_, display_width_px());
         float cropped_width_ratio =
             static_cast<float>(full_page.border.right - full_page.border.left) / full_page.width();
         float cropped_height_ratio =

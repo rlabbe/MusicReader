@@ -14,9 +14,6 @@ public:
     QTabWidget* tab_widget() const { return tab_widget_; }
     StatusBar* status_bar() const { return status_bar_; }
 
-protected:
-    void closeEvent(QCloseEvent* event) override;
-
 private:
     QTabWidget* tab_widget_ = nullptr;
     StatusBar* status_bar_ = nullptr;

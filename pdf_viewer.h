@@ -57,9 +57,6 @@ public:
 
     ~PDFViewer();
 
-
-    void closing() { closing_ = true; }
-
     int page_count() const { return renderer_.page_count(); }
     int current_page() const { return page_.page_num; }
     int current_index() const { return renderer_.current_index(); }
@@ -157,8 +154,8 @@ private:
                                 PageRenderer::SegmentRange seg1,
                                 PageRenderer::SegmentRange seg2) const;
     QRect compute_display_rect(const PixmapPage& p, PageRenderer::SegmentRange seg) const;
-    PageRender make_double_page_entry(int index, PageRequestType request_type = PageRequestType::CurrentDisplay) const;
-    PageRender make_single_page_entry(int index, PageRequestType request_type = PageRequestType::CurrentDisplay) const;
+    PageRender make_double_page_entry(int index) const;
+    PageRender make_single_page_entry(int index) const;
 
     void init_ui(int page);
     void adjust_initial_subwindow_size();
@@ -226,9 +223,6 @@ private:
     PageRenderer renderer_;
     ConfigFile* config_;
     PixmapPage page_;
-    bool drawing_margin_ = false;
-    double aspect_ratio_ = 1.0;
-    QRect margin_rect_;
     bool text_annotation_mode_ = false;
     char32_t pending_music_symbol_ = no_music_symbol;
     bool page_break_edit_mode_ = false;
@@ -244,7 +238,6 @@ private:
     InPlaceAnnotationEditor* annotation_editor_;
     ClickTarget last_click_target_;
     QPoint last_click_display_pos_;            // Display coordinates of last click for crosshair
-    QString last_annotation_text_;             // Last annotation text for debug rendering
     std::optional<QImage> preview_page_image_; // MuPDF rendered page with preview annotation
     AnnotationHandle selected_annotation_;
     float selected_annotation_original_x_ = 0.0f;
@@ -252,11 +245,9 @@ private:
     bool selected_annotation_moved_ = false;
     bool dragging_annotation_ = false;
     QPoint drag_start_pos_;
-    bool skip_resize_update_ = false;
     // Set by the first resize. Before that the label has Qt's default size,
     // which would render a tiny page.
     bool laid_out_ = false;
-    bool closing_ = false;
     bool dirty_ = false;
 
     BookmarkPanel* bookmark_panel_ = nullptr;

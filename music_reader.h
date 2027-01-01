@@ -33,7 +33,7 @@ public:
                                int page = 1,
                                PDFViewer* tab_to_use = nullptr,
                                bool is_temporary = false);
-    std::shared_ptr<Document> open_pdf_document(const std::filesystem::path& filename, int page_num);
+    std::shared_ptr<Document> open_pdf_document(const std::filesystem::path& filename);
 
     // Loads filename again from disk in its open tab, so the display shows the
     // file as it is now. Opens a tab when the file is not open, and brings the

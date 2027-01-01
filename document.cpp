@@ -26,10 +26,9 @@ using namespace std;
 namespace fs = std::filesystem;
 
 
-Document::Document(fs::path filename, int dpi, int start_page)
+Document::Document(fs::path filename, int dpi)
     : filename_(canonical_path(filename))
     , dpi_(dpi)
-    , current_page_(start_page)
 {
     TRACE_FUNCTION_MSG("{}", name());
 
@@ -77,13 +76,10 @@ string Document::name() const
 }
 
 
-Page Document::get_page(int page_num, bool is_current, int width_px) const
+Page Document::get_page(int page_num, int width_px) const
 {
     SAFE_METHOD;
-    TRACE_FUNCTION_MSG("Requesting page {} of {}, is_current={}, width={}", page_num, name(), is_current, width_px);
-
-    if (is_current)
-        current_page_ = page_num;
+    TRACE_FUNCTION_MSG("Requesting page {} of {}, width={}", page_num, name(), width_px);
 
     auto count = page_count();
 

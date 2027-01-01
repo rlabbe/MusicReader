@@ -292,7 +292,7 @@ PDFViewer* MusicReader::open_pdf_in_tab(const fs::path& filename, int page, PDFV
         }
     }
 
-    auto doc = open_pdf_document(filename, page);
+    auto doc = open_pdf_document(filename);
     if (!doc)
         return nullptr;
 
@@ -331,7 +331,7 @@ PDFViewer* MusicReader::open_pdf_in_tab(const fs::path& filename, int page, PDFV
     return viewer;
 }
 
-shared_ptr<Document> MusicReader::open_pdf_document(const fs::path& filename, int page_num)
+shared_ptr<Document> MusicReader::open_pdf_document(const fs::path& filename)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -344,7 +344,7 @@ shared_ptr<Document> MusicReader::open_pdf_document(const fs::path& filename, in
             return {};
         }
 
-        auto doc = make_shared<Document>(filename, config_.dpi(), page_num);
+        auto doc = make_shared<Document>(filename, config_.dpi());
         if (!doc->is_valid()) {
             // document logs the error, so just display to the user
             display_error_message(format("Cannot open {}", path_to_utf8(filename)));
@@ -433,7 +433,7 @@ void MusicReader::restore_open_documents()
         for (auto doc_info : sorted_docs) {
             logger::debug("restoring document {} at page {} with tab_order {}",
                           path_to_utf8(doc_info.filename.filename()), doc_info.page, doc_info.tab_order);
-            auto doc = open_pdf_document(doc_info.filename, doc_info.page);
+            auto doc = open_pdf_document(doc_info.filename);
             if (!doc) {
                 logger::info("Failed to reopen document: {}", path_to_utf8(doc_info.filename.filename()));
                 continue;
@@ -522,13 +522,6 @@ void MusicReader::closeEvent(QCloseEvent* event)
     // The config now lists the documents in the detached windows. From here on
     // their destruction must not save the list again, or they would be lost.
     quitting_ = true;
-
-    int num_open_docs = tab_widget_ ? tab_widget_->count() : 0;
-    for (int i = 0; i < num_open_docs; ++i) {
-        auto viewer = viewer_tab(i);
-        if (viewer)
-            viewer->closing();
-    }
 
     const auto detached = detached_windows_;
     for (auto* window : detached)
@@ -998,9 +991,7 @@ void MusicReader::toggle_page_zoom()
 
     bookmark_panel_->pause_tracking();
 
-    // Toggle zoom setting and save config
     config_.set_zoom_to_content(!config_.zoom_to_content());
-    config_.save();
 
     // Update the icon
     QIcon icon = config_.zoom_to_content() ? zoomout_icon_ : zoomin_icon_;
@@ -1989,7 +1980,6 @@ void MusicReader::open_config_dialog()
         editor_dialog.exec();
 
         if (editor_dialog.result() == QDialog::Accepted) {
-            config_.save();
             on_config_saved();
             update_logging_level();
         }

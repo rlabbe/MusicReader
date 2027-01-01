@@ -16,30 +16,6 @@ namespace fs = std::filesystem;
 using json = nlohmann::json;
 
 
-// Helper functions to convert enums to strings
-static string theme_to_string(Theme theme)
-{
-    switch (theme) {
-        case Theme::Dark: return "dark";
-        case Theme::Light: return "light";
-        default: return "dark";
-    }
-}
-
-
-static bool string_to_theme(const string& str, Theme& theme)
-{
-    if (str == "dark") {
-        theme = Theme::Dark;
-        return true;
-    } else if (str == "light") {
-        theme = Theme::Light;
-        return true;
-    }
-    return false;
-}
-
-
 static string log_level_to_string(LogLevel level)
 {
     switch (level) {
@@ -397,14 +373,6 @@ void ConfigFile::read(bool reset_on_error)
     else
         logger::error("Invalid or missing 'allow_oversize'");
 
-    if (j.contains("theme") && j["theme"].is_string()) {
-        string theme_str = j["theme"].get<string>();
-        if (!string_to_theme(theme_str, theme_)) {
-            logger::error("Invalid value for 'theme': " + theme_str);
-        }
-    } else
-        logger::error("Invalid or missing 'theme'");
-
 
     fast_search_dialog_size_ = {100, 100, 480, 320};
     if (j.contains("fast_search_dialog_size") && j["fast_search_dialog_size"].is_array() &&
@@ -532,7 +500,6 @@ json ConfigFile::to_json() const
     j["dpi"] = dpi_;
     j["adaptive_dpi"] = adaptive_dpi_;
     j["allow_oversize"] = allow_oversize_;
-    j["theme"] = theme_to_string(theme_);
     j["fast_search_dialog_size"] = fast_search_dialog_size_;
     j["metronome_dialog_pos"] = metronome_dialog_pos_;
     j["border_margin"] = border_margin_;
@@ -709,7 +676,6 @@ void ConfigFile::set_defaults()
     dpi_ = 360;
     adaptive_dpi_ = true;
     allow_oversize_ = false;
-    theme_ = Theme::Dark;
     fast_search_dialog_size_ = {-1, -1, 640, 800};
     metronome_dialog_pos_ = {-1, -1, -1, -1};
     border_margin_ = 10;

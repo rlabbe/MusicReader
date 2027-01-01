@@ -10,12 +10,6 @@
 #include "utils.h"
 #include "font_info.h"
 
-// Enum for Theme
-enum class Theme {
-    Dark,
-    Light
-};
-
 // Enum for LogLevel
 enum class LogLevel {
     Normal,
@@ -87,7 +81,6 @@ private:
     int dpi_;
     bool adaptive_dpi_;
     bool allow_oversize_;
-    Theme theme_;
     std::array<int, 4> fast_search_dialog_size_;
     std::array<int, 4> metronome_dialog_pos_;
     int border_margin_;

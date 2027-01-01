@@ -108,7 +108,7 @@ Page PageRenderer::get_current_page(int width_px) const
         return Page(1);
 
     Position pos = index_to_position(current_index_);
-    Page page = document_->get_page(pos.physical_page, true, width_px);
+    Page page = document_->get_page(pos.physical_page, width_px);
 
     if (PerformanceMode::is_performance()) {
         int seg_count = segment_count(pos.physical_page);
@@ -260,7 +260,7 @@ PageRenderer::SegmentRange PageRenderer::get_segment_range(int index) const
 }
 
 
-Page PageRenderer::get_page_at_index(int index, PageRequestType request_type, int width_px) const
+Page PageRenderer::get_page_at_index(int index, int width_px) const
 {
     if (!document_)
         return Page(1);
@@ -270,8 +270,7 @@ Page PageRenderer::get_page_at_index(int index, PageRequestType request_type, in
         return Page(1);
 
     Position pos = index_to_position(index);
-    bool is_current = (request_type == PageRequestType::CurrentDisplay);
-    Page page = document_->get_page(pos.physical_page, is_current, width_px);
+    Page page = document_->get_page(pos.physical_page, width_px);
 
     if (PerformanceMode::is_performance()) {
         int seg_count = segment_count(pos.physical_page);
