@@ -26,9 +26,8 @@ using namespace std;
 namespace fs = std::filesystem;
 
 
-Document::Document(fs::path filename, int dpi)
+Document::Document(fs::path filename)
     : filename_(canonical_path(filename))
-    , dpi_(dpi)
 {
     TRACE_FUNCTION_MSG("{}", name());
 
@@ -92,8 +91,7 @@ Page Document::get_page(int page_num, int width_px) const
             page_num = 1;
     }
 
-    float width_points = page_info_[page_num - 1].width_points;
-    int render_dpi = static_cast<int>(static_cast<float>(width_px) * 72.0f / width_points + 0.5f);
+    int dpi = render_dpi(page_num, width_px);
 
     auto [ctx, doc] = open_fitz(filename_);
     if (!ctx || !doc)
@@ -102,7 +100,7 @@ Page Document::get_page(int page_num, int width_px) const
     QImage img;
     fz_try(ctx)
     {
-        img = render_page(ctx, doc, page_num - 1, render_dpi);
+        img = render_page(ctx, doc, page_num - 1, dpi);
     }
     fz_catch(ctx)
     {
@@ -117,6 +115,13 @@ Page Document::get_page(int page_num, int width_px) const
         return Page(page_num);
 
     return Page(img, zoom_border(find_content_edges(img), img.width(), img.height()), page_num, false);
+}
+
+
+int Document::render_dpi(int page_num, int width_px) const
+{
+    float width_points = page_info_[page_num - 1].width_points;
+    return static_cast<int>(static_cast<float>(width_px) * 72.0f / width_points + 0.5f);
 }
 
 
@@ -826,7 +831,7 @@ bool Document::save_moved_annotation(const AnnotationHandle& handle, float origi
 }
 
 
-QImage Document::render_page_with_preview_annotation(int page_num, const Annotation& preview_annotation)
+QImage Document::render_page_with_preview_annotation(int page_num, int width_px, const Annotation& preview_annotation)
 {
     SAFE_METHOD;
     TRACE_CALL;
@@ -942,7 +947,8 @@ QImage Document::render_page_with_preview_annotation(int page_num, const Annotat
         pdf_set_annot_appearance(ctx, annot, "N", nullptr, fz_identity, bbox, prev_res, prev_buf);
 
         // Now render the page (including the in memory annotation)
-        fz_matrix transform = fz_scale(dpi_ / 72.0f, dpi_ / 72.0f);
+        float scale = render_dpi(page_num, width_px) / 72.0f;
+        fz_matrix transform = fz_scale(scale, scale);
         fz_pixmap* pixmap = fz_new_pixmap_from_page(ctx, (fz_page*)page, transform, fz_device_rgb(ctx), 0);
 
         if (pixmap) {
@@ -981,6 +987,7 @@ QImage Document::render_page_with_preview_annotation(int page_num, const Annotat
 
 
 QImage Document::render_page_with_moved_annotation(int page_num,
+                                                   int width_px,
                                                    const AnnotationHandle& handle,
                                                    float original_x,
                                                    float original_y,
@@ -1091,7 +1098,8 @@ QImage Document::render_page_with_moved_annotation(int page_num,
         }
 
         // Render the page
-        fz_matrix transform = fz_scale(dpi_ / 72.0f, dpi_ / 72.0f);
+        float scale = render_dpi(page_num, width_px) / 72.0f;
+        fz_matrix transform = fz_scale(scale, scale);
         fz_pixmap* pixmap = fz_new_pixmap_from_page(ctx, (fz_page*)page, transform, fz_device_rgb(ctx), 0);
 
         if (pixmap) {

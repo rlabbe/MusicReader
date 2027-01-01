@@ -78,7 +78,6 @@ private:
     int open_tab_;
     int max_recent_documents_;
     int save_cadence_secs_;
-    int dpi_;
     bool allow_oversize_;
     std::array<int, 4> fast_search_dialog_size_;
     std::array<int, 4> metronome_dialog_pos_;
@@ -253,13 +252,6 @@ public:
     void set_save_cadence_secs(int value)
     {
         save_cadence_secs_ = value;
-        save();
-    }
-
-    int dpi() const { return dpi_; }
-    void set_dpi(int value)
-    {
-        dpi_ = value;
         save();
     }
 

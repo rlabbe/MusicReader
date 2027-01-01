@@ -1123,8 +1123,8 @@ void PDFViewer::update_image(const QString& message)
 
         if (ann && annotation_visible) {
             QImage moved_image = document_->render_page_with_moved_annotation(
-                ann->page_num_, selected_annotation_, selected_annotation_original_x_, selected_annotation_original_y_,
-                ann->x_, ann->y_);
+                ann->page_num_, display_width_px(), selected_annotation_, selected_annotation_original_x_,
+                selected_annotation_original_y_, ann->x_, ann->y_);
             if (!moved_image.isNull()) {
                 QPixmap moved_pixmap = QPixmap::fromImage(moved_image);
 
@@ -2131,8 +2131,8 @@ void PDFViewer::on_annotation_text_changed(const QString& text)
                                   width_points, height_points, font_info);
 
     // Render page with preview annotation
-    QImage preview_image =
-        document_->render_page_with_preview_annotation(last_click_target_.page_num, preview_annotation);
+    QImage preview_image = document_->render_page_with_preview_annotation(last_click_target_.page_num,
+                                                                          display_width_px(), preview_annotation);
 
     if (!preview_image.isNull()) {
         bool is_section = false;

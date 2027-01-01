@@ -23,7 +23,7 @@ struct fz_document;
 class Document : public QObject {
     Q_OBJECT
 public:
-    Document(std::filesystem::path filename, int dpi);
+    explicit Document(std::filesystem::path filename);
     ~Document();
 
     // False when the PDF could not be opened or has no pages.
@@ -100,12 +100,14 @@ public:
     bool save_moved_annotation(const AnnotationHandle& handle, float original_x, float original_y);
 
     // In memory annotation preview: renders page with a temporary annotation without saving to disk.
-    // Returns the rendered page as QImage with the preview annotation overlaid.
-    QImage render_page_with_preview_annotation(int page_num, const Annotation& preview_annotation);
+    // Returns the rendered page as QImage with the preview annotation overlaid, width_px pixels wide, the same
+    // size get_page renders for that width.
+    QImage render_page_with_preview_annotation(int page_num, int width_px, const Annotation& preview_annotation);
 
-    // Render page with an existing annotation shown at a different position (for move preview)
-    // original_x/y are needed to find the annotation in the PDF file (before in memory move)
+    // Render page with an existing annotation shown at a different position (for move preview), width_px pixels
+    // wide as in get_page. original_x/y are needed to find the annotation in the PDF file (before in memory move)
     QImage render_page_with_moved_annotation(int page_num,
+                                             int width_px,
                                              const AnnotationHandle& handle,
                                              float original_x,
                                              float original_y,
@@ -133,6 +135,11 @@ private:
     std::vector<PageInfo> page_info_;
 
     void initialize_document();
+
+    // The DPI at which page page_num (1-based, valid) renders width_px pixels wide. Every render of a page uses it,
+    // so a preview has the same pixel size as the displayed page.
+    int render_dpi(int page_num, int width_px) const;
+
     static std::vector<Annotation> load_annotations_from_pdf(fz_context* ctx, fz_document* doc);
     void reload_annotations();
     BookmarkHandle find_deepest_parent_for_page(int page_num, const std::vector<Bookmark>& bookmarks);
@@ -153,7 +160,6 @@ private:
     std::vector<Annotation> annotations_;
     std::filesystem::path filename_;
 
-    int dpi_;
     bool modified_ = false;
     bool read_only_ = false;
     bool is_temporary_ = false;

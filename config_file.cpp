@@ -354,14 +354,6 @@ void ConfigFile::read(bool reset_on_error)
     else
         logger::error("Invalid or missing 'save_cadence_secs'");
 
-    if (j.contains("dpi")) {
-        if (j["dpi"].is_number_integer())
-            dpi_ = j["dpi"].get<int>();
-        else
-            logger::error("Invalid value for 'dpi'");
-    } else
-        logger::error("Missing 'dpi'");
-
     if (j.contains("allow_oversize") && j["allow_oversize"].is_boolean())
         allow_oversize_ = j["allow_oversize"].get<bool>();
     else
@@ -489,7 +481,6 @@ json ConfigFile::to_json() const
     j["open_tab"] = open_tab_;
     j["max_recent_documents"] = max_recent_documents_;
     j["save_cadence_secs"] = save_cadence_secs_;
-    j["dpi"] = dpi_;
     j["allow_oversize"] = allow_oversize_;
     j["fast_search_dialog_size"] = fast_search_dialog_size_;
     j["metronome_dialog_pos"] = metronome_dialog_pos_;
@@ -664,7 +655,6 @@ void ConfigFile::set_defaults()
     open_tab_ = -1;
     max_recent_documents_ = 50;
     save_cadence_secs_ = 15;
-    dpi_ = 360;
     allow_oversize_ = false;
     fast_search_dialog_size_ = {-1, -1, 640, 800};
     metronome_dialog_pos_ = {-1, -1, -1, -1};
