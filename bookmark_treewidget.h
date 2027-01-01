@@ -18,6 +18,8 @@ protected:
     Qt::DropActions supportedDropActions() const override { return Qt::MoveAction; }
     void dropEvent(QDropEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
+
+    // Draws nothing, so no expand or collapse arrows appear beside bookmarks that have children.
     void drawBranches(QPainter*, const QRect&, const QModelIndex&) const override {};
 
 
