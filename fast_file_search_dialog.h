@@ -1,8 +1,6 @@
 #pragma once
 
 #include <QtWidgets>
-#include <mutex>
-#include <condition_variable>
 #include <filesystem>
 
 class ConfigFile;
@@ -91,9 +89,17 @@ private:
 
     static FileDetails read_details(const QString& file);
 
-    // Reads the details of files on a worker thread, stores them in details_ on the UI thread, then emits
-    // files_updated. With replace, details_ then holds only these files.
-    static void read_details_async(const QStringList& files, bool replace);
+    // Reads the details of files on a worker thread, adds them to details_ on the UI thread, then emits
+    // files_updated.
+    static void read_details_async(const QStringList& files);
+
+    // Scans directory for files on a worker thread. If directory is still path_ when the scan finishes, files_ and
+    // details_ are replaced on the UI thread and the table is filled, even while the dialog is hidden. The title
+    // shows "(scanning...)" while a scan runs.
+    static void scan_async(const std::filesystem::path& directory);
+
+    // Fills the table from files_, showing only the matches when a search term is entered.
+    void fill_table();
 
     void set_title();
     void init_ui(const QRect& size);
@@ -108,9 +114,8 @@ private:
     static inline std::filesystem::path path_;
     static inline QStringList files_;
     static inline QHash<QString, FileDetails> details_; // keyed by the paths in files_
-    static inline std::mutex files_mutex_;
-    static inline std::condition_variable files_cv_;
-    static inline bool files_ready_ = false;
+    static inline int scans_running_ = 0;               // scans started by scan_async that have not finished
+    static inline QStringList changed_during_scan_;     // directories class_file_changed read while a scan ran
     static inline std::vector<std::filesystem::path> recently_deleted_;
 
     static inline DirectoryWatcher* watcher_ = nullptr;

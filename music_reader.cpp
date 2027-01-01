@@ -2457,42 +2457,24 @@ void MusicReader::open_file_dialog(const fs::path& pathname)
     }
 }
 
-void MusicReader::initialize_fast_search()
+void MusicReader::create_fast_search_dialog()
 {
     SAFE_METHOD;
     TRACE_CALL;
 
-    const fs::path name = config_.music_directory();
+    FastFileSearchDialog::initialize_data(config_.music_directory());
+    auto dsize = config_.fast_search_dialog_size();
+    QRect size(dsize[0], dsize[1], dsize[2], dsize[3]);
 
-    QTimer::singleShot(100, this, [this, name]() {
-        FastFileSearchDialog::initialize_data(name);
-        auto dsize = config_.fast_search_dialog_size();
-        QRect size(dsize[0], dsize[1], dsize[2], dsize[3]);
-
-        // Use mutex to safely initialize
-        {
-            lock_guard<mutex> lock(fast_search_mutex_);
-
-            // Create the dialog. The constructor loads and prepares the file display while hidden
-            fast_search_dialog_ = new FastFileSearchDialog(this, config_, size);
-            fast_search_initialized_ = true;
-        }
-        logger::debug("initialize_fast_search done");
-    });
+    // The scan started by initialize_data fills the table while the dialog is hidden.
+    fast_search_dialog_ = new FastFileSearchDialog(this, config_, size);
+    logger::debug("create_fast_search_dialog done");
 }
 
 void MusicReader::open_fast_search_dialog()
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
-
-    {
-        unique_lock<mutex> lock(fast_search_mutex_);
-        if (!fast_search_initialized_)
-            fast_search_cv_.wait(lock, [this]() {
-                return fast_search_initialized_;
-            });
-    }
 
     try {
         tab_widget_->setEnabled(false);
@@ -2642,10 +2624,10 @@ void MusicReader::setup_UI()
         });
 
     // setup_mouse_hiding();
-    //  this will search the directories and create the fast search dialog
-    //  asynchronously, because it can take many seconds to populate all the
-    //  files.
-    initialize_fast_search();
+
+    // The directory scan runs on a worker thread, because it can take many
+    // seconds; the dialog shows the files when it finishes.
+    create_fast_search_dialog();
 
     setAcceptDrops(true);
 

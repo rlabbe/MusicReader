@@ -123,17 +123,13 @@ FastFileSearchDialog::FastFileSearchDialog(QWidget* parent, const ConfigFile& co
     instance_ = this;
     fs::path path = config_.music_directory();
 
-    // Wait until the file loading thread signals completion
-    unique_lock<mutex> lk(files_mutex_);
-    files_cv_.wait(lk, [] {
-        return files_ready_;
-    });
-
-    if (path != path_) {
-        // This is slightly inefficient but should only occur if the user manually edits the music_directory in
-        // settings.
+    // A running scan of the old directory is dropped when it finishes, so the new one is scanned below.
+    bool path_changed = path != path_;
+    if (path_changed) {
         path_ = path;
-        files_.clear(); // Trigger a refresh of the files
+        files_.clear();
+        details_.clear();
+        changed_during_scan_.clear();
     }
 
     if (!file_ending_.isEmpty())
@@ -144,7 +140,8 @@ FastFileSearchDialog::FastFileSearchDialog(QWidget* parent, const ConfigFile& co
 
     init_ui(size);
 
-    if (files_.empty())
+    // The scan started by initialize_data fills the table when it finishes.
+    if (path_changed)
         update_files();
 
     display_files(files_);
@@ -255,19 +252,49 @@ void FastFileSearchDialog::initialize_data(const fs::path& directory)
     if (!directory.empty())
         watcher_->start(to_qstring(path_));
 
-    std::thread([] {
-        auto files = find_files(FastFileSearchDialog::path_, FastFileSearchDialog::file_ending_);
-        QHash<QString, FileDetails> details;
-        for (const auto& file : files)
-            details.insert(file, read_details(file));
-        {
-            lock_guard lk(files_mutex_);
-            files_ = std::move(files);
-            details_ = std::move(details);
-            files_ready_ = true;
+    scan_async(path_);
+}
+
+
+void FastFileSearchDialog::scan_async(const fs::path& directory)
+{
+    ++scans_running_;
+    if (instance_)
+        instance_->set_title();
+
+    // The scan runs on a worker thread and its result is stored on the UI thread, so only the UI thread touches
+    // files_ and details_.
+    using ScanResult = pair<QStringList, QHash<QString, FileDetails>>;
+    (void)QtConcurrent::run([directory, ending = file_ending_] {
+        QString extension = ending;
+        ScanResult result;
+        result.first = find_files(directory, extension);
+        for (const auto& file : result.first)
+            result.second.insert(file, read_details(file));
+        return result;
+    }).then(&UpdateSignal::instance(), [directory](const ScanResult& result) {
+        --scans_running_;
+
+        // The result of a directory that is no longer the search directory is dropped.
+        bool current = directory == path_;
+        if (current) {
+            files_ = result.first;
+            details_ = result.second;
+
+            // The scan may have read a changed directory before the change, so the result would undo the
+            // watcher's update of files_. Those directories are read again.
+            if (scans_running_ == 0 && !changed_during_scan_.isEmpty())
+                class_file_changed(exchange(changed_during_scan_, {}));
         }
-        files_cv_.notify_one();
-    }).detach();
+        if (!instance_)
+            return; // the constructor fills the table from files_
+
+        instance_->set_title();
+
+        // The table is filled even while the dialog is hidden, so the first open does not have to build it.
+        if (current)
+            instance_->fill_table();
+    });
 }
 
 
@@ -403,6 +430,9 @@ void FastFileSearchDialog::display_files(const QStringList& file_paths, bool res
 
 void FastFileSearchDialog::class_file_changed(const QStringList& directories)
 {
+    if (scans_running_ > 0)
+        changed_during_scan_.append(directories);
+
     // The scan of a directory includes its subdirectories, so it finds the files of a subdirectory that was added
     // or renamed, and drops those of one that was deleted.
     QStringList found_files;
@@ -426,7 +456,7 @@ void FastFileSearchDialog::class_file_changed(const QStringList& directories)
 
     // A change to a .mrd file also calls this, so the favorites of every file in the changed directories are read
     // again.
-    read_details_async(found_files, false);
+    read_details_async(found_files);
 }
 
 
@@ -437,7 +467,7 @@ FastFileSearchDialog::FileDetails FastFileSearchDialog::read_details(const QStri
 }
 
 
-void FastFileSearchDialog::read_details_async(const QStringList& files, bool replace)
+void FastFileSearchDialog::read_details_async(const QStringList& files)
 {
     // One thread, so the results are stored in the order the reads were started.
     static QThreadPool pool;
@@ -448,11 +478,8 @@ void FastFileSearchDialog::read_details_async(const QStringList& files, bool rep
         for (const auto& file : files)
             details.insert(file, read_details(file));
         return details;
-    }).then(&UpdateSignal::instance(), [replace](const QHash<QString, FileDetails>& details) {
-        if (replace)
-            details_ = details;
-        else
-            details_.insert(details);
+    }).then(&UpdateSignal::instance(), [](const QHash<QString, FileDetails>& details) {
+        details_.insert(details);
         emit UpdateSignal::instance().files_updated();
     });
 }
@@ -460,12 +487,21 @@ void FastFileSearchDialog::read_details_async(const QStringList& files, bool rep
 
 void FastFileSearchDialog::instance_update_files()
 {
+    set_title();
+
     // A hidden dialog rebuilds its table when it is next shown.
     if (!isVisible()) {
         table_stale_ = true;
         return;
     }
 
+    fill_table();
+}
+
+
+void FastFileSearchDialog::fill_table()
+{
+    table_stale_ = false;
     if (search_term_entered())
         on_search();
     else
@@ -481,15 +517,8 @@ bool FastFileSearchDialog::search_term_entered() const
 
 void FastFileSearchDialog::update_files()
 {
-    files_ = find_files(path_, file_ending_);
-
-    // The table shows the details already read, and is rebuilt when the new ones are stored.
-    read_details_async(files_, true);
-
-    display_files(files_, true);
-    if (search_term_entered())
-        on_search(); // Reapply search if a term is entered
-    set_title();
+    // The table keeps the current files until the scan finishes and fills it.
+    scan_async(path_);
 }
 
 
@@ -853,20 +882,28 @@ void FastFileSearchDialog::directory_changed(const fs::path& new_search_path, Fa
     if (new_search_path.empty())
         return;
 
+    // The old directory's files are removed at once, so they are not shown under the new directory's name while
+    // the scan runs.
     path_ = new_search_path;
+    files_.clear();
+    details_.clear();
+    changed_during_scan_.clear();
 
     if (watcher_)
         watcher_->start(to_qstring(path_));
 
-    if (self)
+    if (self) {
+        self->display_files(files_);
         self->update_files();
+    }
 }
 
 
 void FastFileSearchDialog::set_title()
 {
-    if (!path_.empty())
-        setWindowTitle(QString("Fast File Search: %1").arg(to_qstring(path_)));
-    else
-        setWindowTitle("Fast File Search");
+    QString title =
+        path_.empty() ? QString("Fast File Search") : QString("Fast File Search: %1").arg(to_qstring(path_));
+    if (scans_running_ > 0)
+        title += " (scanning...)";
+    setWindowTitle(title);
 }

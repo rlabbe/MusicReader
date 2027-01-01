@@ -148,7 +148,8 @@ private:
 
     void update_logging_level();
 
-    void initialize_fast_search();
+    // Creates the fast file search dialog and starts its file scan. Called once, from setup_UI.
+    void create_fast_search_dialog();
 
     void refresh_all_documents();
     void save_config();
@@ -285,11 +286,6 @@ private:
     // Mouse hiding related members
     QTimer* mouse_hide_timer_ = nullptr;
     bool cursor_hidden_ = false;
-
-    // ensure the fast file search dialog is created
-    std::mutex fast_search_mutex_;
-    std::condition_variable fast_search_cv_;
-    bool fast_search_initialized_ = false;
 
     bool restoring_documents_ = false;
     // Set while the main window closes. Detached windows are closed then, and
