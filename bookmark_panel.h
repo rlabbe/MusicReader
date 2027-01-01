@@ -52,14 +52,14 @@ public slots:
     void resume_tracking() { tracking_paused_ = false; }
 
 private:
-    std::pair<int, BookmarkHandle> find_bookmark_for_page(int page_num, const std::vector<Bookmark>& bookmarks);
-    std::vector<std::pair<int, BookmarkHandle>> flatten_bookmarks(const std::vector<Bookmark>& bookmarks);
+    std::pair<int, Handle> find_bookmark_for_page(int page_num, const std::vector<Bookmark>& bookmarks);
+    std::vector<std::pair<int, Handle>> flatten_bookmarks(const std::vector<Bookmark>& bookmarks);
 
     void add_items(const std::vector<Bookmark>& bookmarks, QTreeWidgetItem* parent);
-    QTreeWidgetItem* find_item_recursive(QTreeWidgetItem* item, const BookmarkHandle& handle);
+    QTreeWidgetItem* find_item_recursive(QTreeWidgetItem* item, const Handle& handle);
 
     // extract info stored with tree item
-    BookmarkHandle handle_of(QTreeWidgetItem* item) const;
+    Handle handle_of(QTreeWidgetItem* item) const;
     int page_num_of(QTreeWidgetItem* item) const;
     std::string title_of(QTreeWidgetItem* item) const;
 
@@ -80,7 +80,7 @@ private:
     bool is_bookmark_selected(bool indent) const;
 
     // Finds a tree widget item by its bookmark handle.
-    QTreeWidgetItem* find_item_by_handle(const BookmarkHandle& handle);
+    QTreeWidgetItem* find_item_by_handle(const Handle& handle);
 
     std::shared_ptr<Document> document() const;
 

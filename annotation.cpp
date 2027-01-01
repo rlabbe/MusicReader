@@ -1,5 +1,4 @@
 #include "annotation.h"
-#include <atomic>
 #include "logger.h"
 
 using namespace std;
@@ -11,7 +10,7 @@ Annotation::Annotation(const string& text,
                        float width,
                        float height,
                        const FontInfo& font_info)
-    : handle_(generate_uuid())
+    : handle_(Handle::next())
     , page_num_(page_num)
     , x_(x)
     , y_(y)
@@ -20,11 +19,4 @@ Annotation::Annotation(const string& text,
     , text_(text)
     , font_info_(font_info)
 {
-}
-
-
-int Annotation::generate_uuid()
-{
-    static atomic<int> id = 0;
-    return ++id;
 }

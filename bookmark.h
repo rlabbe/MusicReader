@@ -6,40 +6,7 @@
 #include <optional>
 #include <assert.h>
 #include "json.hpp"
-
-
-class BookmarkHandle {
-public:
-    static constexpr inline int no_handle = -1;
-
-private:
-    int handle_ = -1;
-
-public:
-    BookmarkHandle() = default;
-
-    explicit BookmarkHandle(int h)
-        : handle_(h)
-    {
-        assert(h != no_handle);
-    }
-
-    BookmarkHandle& operator=(int h)
-    {
-        handle_ = h;
-        return *this;
-    }
-
-    operator int() const { return handle_; }
-    operator bool() const { return handle_ != no_handle; }
-    void clear() { handle_ = no_handle; }
-};
-
-
-inline bool operator==(const BookmarkHandle& lhs, const BookmarkHandle& rhs)
-{
-    return static_cast<int>(lhs) == static_cast<int>(rhs);
-}
+#include "handle.h"
 
 
 // A class representing a PDF bookmark.
@@ -71,7 +38,7 @@ public:
     //
     // Returns:
     // True if the bookmark was removed, False if not found.
-    bool remove_child(const BookmarkHandle& handle);
+    bool remove_child(const Handle& handle);
 
     // Searches for a bookmark by handle.
     //
@@ -80,16 +47,8 @@ public:
     //
     // Returns:
     // The found Bookmark if it exists, otherwise nullptr.
-    Bookmark* find(const BookmarkHandle& handle);
+    Bookmark* find(const Handle& handle);
 
-private:
-    // Generates a unique handle for bookmarks.
-    //
-    // Returns:
-    // A unique integer that serves as the bookmark's handle.
-    int generate_uuid();
-
-public:
     // The UTF-8 encoded title of the bookmark.
     std::string title_;
 
@@ -100,10 +59,10 @@ public:
     std::vector<Bookmark> children_;
 
     // A unique handle identifying this bookmark.
-    BookmarkHandle handle_;
+    Handle handle_;
 
     // Handle to the parent bookmark, if any (used for nesting).
-    BookmarkHandle parent_handle_;
+    Handle parent_handle_;
 };
 
 
@@ -138,8 +97,8 @@ inline bool bookmark_sort(const Bookmark& a, const Bookmark& b)
 
 
 inline void flatten_bookmarks(const std::vector<Bookmark>& bookmarks,
-                              const BookmarkHandle& parent,
-                              std::vector<std::pair<int, BookmarkHandle>>& result)
+                              const Handle& parent,
+                              std::vector<std::pair<int, Handle>>& result)
 {
     for (const auto& bookmark : bookmarks) {
         if (bookmark.page_num_.has_value()) {

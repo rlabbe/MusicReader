@@ -127,8 +127,8 @@ private slots:
 
 private:
     QRect calculate_annotation_bounding_box(const Annotation& annotation, const QPixmap& displayed) const;
-    AnnotationHandle find_annotation_at_point(QMouseEvent* event) const;
-    void select_annotation(const AnnotationHandle& handle);
+    Handle find_annotation_at_point(QMouseEvent* event) const;
+    void select_annotation(const Handle& handle);
     void move_selected_annotation(int dx_pixels, int dy_pixels);
     void flush_pending_annotation_move();
     void report_save_failure();
@@ -239,7 +239,7 @@ private:
     ClickTarget last_click_target_;
     QPoint last_click_display_pos_;            // Display coordinates of last click for crosshair
     std::optional<QImage> preview_page_image_; // MuPDF rendered page with preview annotation
-    AnnotationHandle selected_annotation_;
+    Handle selected_annotation_;
     float selected_annotation_original_x_ = 0.0f;
     float selected_annotation_original_y_ = 0.0f;
     bool selected_annotation_moved_ = false;

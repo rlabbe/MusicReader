@@ -217,7 +217,7 @@ pair<float, float> Document::get_page_dimensions_points(int page_num) const
 }
 
 
-Bookmark* Document::find_bookmark(const BookmarkHandle& handle)
+Bookmark* Document::find_bookmark(const Handle& handle)
 {
     SAFE_METHOD;
     TRACE_CALL;
@@ -233,7 +233,7 @@ Bookmark* Document::find_bookmark(const BookmarkHandle& handle)
 }
 
 
-bool Document::reparent_bookmark(const BookmarkHandle& handle, const BookmarkHandle& new_parent_handle)
+bool Document::reparent_bookmark(const Handle& handle, const Handle& new_parent_handle)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -281,7 +281,7 @@ bool Document::reparent_bookmark(const BookmarkHandle& handle, const BookmarkHan
     return true;
 }
 
-bool Document::unindent_bookmark(const BookmarkHandle& handle)
+bool Document::unindent_bookmark(const Handle& handle)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -312,7 +312,7 @@ bool Document::unindent_bookmark(const BookmarkHandle& handle)
 
     // Unindent means: become a sibling of your current parent
     // So new parent is your current parent's parent
-    BookmarkHandle new_parent_handle = parent->parent_handle_;
+    Handle new_parent_handle = parent->parent_handle_;
     bookmark.parent_handle_ = new_parent_handle;
 
     if (new_parent_handle) {
@@ -345,7 +345,7 @@ bool Document::unindent_bookmark(const BookmarkHandle& handle)
     return true;
 }
 
-bool Document::rename_bookmark(const BookmarkHandle& handle, const string& title)
+bool Document::rename_bookmark(const Handle& handle, const string& title)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -365,7 +365,7 @@ bool Document::rename_bookmark(const BookmarkHandle& handle, const string& title
 }
 
 
-bool Document::remove_bookmark(const BookmarkHandle& handle)
+bool Document::remove_bookmark(const Handle& handle)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -391,20 +391,20 @@ bool Document::remove_bookmark(const BookmarkHandle& handle)
 }
 
 
-pair<BookmarkHandle, bool> Document::add_bookmark(const string& title, int page_num)
+pair<Handle, bool> Document::add_bookmark(const string& title, int page_num)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
 
     if (read_only_)
-        return {BookmarkHandle(), false};
+        return {Handle(), false};
 
     undo_stack_.push_back(bookmarks_);
 
     Bookmark new_bookmark(title, page_num);
 
     // Find deepest appropriate parent in hierarchy
-    BookmarkHandle best_parent = find_deepest_parent_for_page(page_num, bookmarks_);
+    Handle best_parent = find_deepest_parent_for_page(page_num, bookmarks_);
 
     if (best_parent) {
         new_bookmark.parent_handle_ = best_parent;
@@ -421,14 +421,14 @@ pair<BookmarkHandle, bool> Document::add_bookmark(const string& title, int page_
     return {new_bookmark.handle_, true};
 }
 
-BookmarkHandle Document::find_deepest_parent_for_page(int page_num, const vector<Bookmark>& bookmarks)
+Handle Document::find_deepest_parent_for_page(int page_num, const vector<Bookmark>& bookmarks)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
 
     // Flatten all bookmarks into page order with their parents
-    vector<pair<int, BookmarkHandle>> flattened;
-    flatten_bookmarks(bookmarks, BookmarkHandle(), flattened);
+    vector<pair<int, Handle>> flattened;
+    flatten_bookmarks(bookmarks, Handle(), flattened);
 
     // Find where page_num fits in the sequence
     for (const auto& [page, parent] : flattened) {
@@ -444,7 +444,7 @@ BookmarkHandle Document::find_deepest_parent_for_page(int page_num, const vector
     if (!flattened.empty())
         return flattened.back().second;
 
-    return BookmarkHandle(); // Top level
+    return Handle(); // Top level
 }
 
 
@@ -573,7 +573,7 @@ void Document::redo()
 }
 
 
-Annotation* Document::find_annotation(const AnnotationHandle& handle)
+Annotation* Document::find_annotation(const Handle& handle)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -649,7 +649,7 @@ bool Document::add_music_symbol_annotation(int page_num,
 }
 
 
-bool Document::change_annotation_font(const AnnotationHandle& handle, const FontInfo& new_font)
+bool Document::change_annotation_font(const Handle& handle, const FontInfo& new_font)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -759,7 +759,7 @@ bool Document::add_annotation(const Annotation& annotation)
     return save_success;
 }
 
-bool Document::remove_annotation(const AnnotationHandle& handle)
+bool Document::remove_annotation(const Handle& handle)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -785,7 +785,7 @@ bool Document::remove_annotation(const AnnotationHandle& handle)
     return save_success;
 }
 
-void Document::move_annotation_in_memory(const AnnotationHandle& handle, float new_x, float new_y)
+void Document::move_annotation_in_memory(const Handle& handle, float new_x, float new_y)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -806,7 +806,7 @@ void Document::move_annotation_in_memory(const AnnotationHandle& handle, float n
 }
 
 
-bool Document::save_moved_annotation(const AnnotationHandle& handle, float original_x, float original_y)
+bool Document::save_moved_annotation(const Handle& handle, float original_x, float original_y)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -1006,7 +1006,7 @@ QImage Document::render_page_with_preview_annotation(int page_num, int width_px,
 
 QImage Document::render_page_with_moved_annotation(int page_num,
                                                    int width_px,
-                                                   const AnnotationHandle& handle,
+                                                   const Handle& handle,
                                                    float original_x,
                                                    float original_y,
                                                    float new_x,

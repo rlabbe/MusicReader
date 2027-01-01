@@ -104,6 +104,7 @@
     <ClInclude Include="mrb_file.h" />
     <ClInclude Include="fitz_utils.h" />
     <ClInclude Include="font_info.h" />
+    <ClInclude Include="handle.h" />
     <ClInclude Include="json.hpp" />
     <ClInclude Include="log_timer.h" />
     <ClInclude Include="logger.h" />

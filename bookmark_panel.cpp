@@ -343,7 +343,7 @@ void BookmarkPanel::add_bookmark()
 }
 
 
-QTreeWidgetItem* BookmarkPanel::find_item_recursive(QTreeWidgetItem* item, const BookmarkHandle& handle)
+QTreeWidgetItem* BookmarkPanel::find_item_recursive(QTreeWidgetItem* item, const Handle& handle)
 {
     SAFE_METHOD;
 
@@ -358,7 +358,7 @@ QTreeWidgetItem* BookmarkPanel::find_item_recursive(QTreeWidgetItem* item, const
 }
 
 
-QTreeWidgetItem* BookmarkPanel::find_item_by_handle(const BookmarkHandle& handle)
+QTreeWidgetItem* BookmarkPanel::find_item_by_handle(const Handle& handle)
 {
     SAFE_METHOD;
 
@@ -414,12 +414,12 @@ void BookmarkPanel::redo()
 }
 
 
-BookmarkHandle BookmarkPanel::handle_of(QTreeWidgetItem* item) const
+Handle BookmarkPanel::handle_of(QTreeWidgetItem* item) const
 {
     SAFE_METHOD;
 
     if (item)
-        return BookmarkHandle(item->data(0, Qt::UserRole + 1).toInt());
+        return Handle(item->data(0, Qt::UserRole + 1).toInt());
 
     logger::error("nullptr to item");
     return {};
@@ -512,7 +512,7 @@ void BookmarkPanel::indent_selected_bookmarks()
     auto selected_items = tree_widget_->selectedItems();
 
     // Store handles of selected bookmarks
-    vector<BookmarkHandle> selected_handles;
+    vector<Handle> selected_handles;
     for (auto* item : selected_items)
         selected_handles.push_back(handle_of(item));
 
@@ -526,8 +526,8 @@ void BookmarkPanel::indent_selected_bookmarks()
         return;
 
     for (auto* item : selected_items) {
-        BookmarkHandle handle = handle_of(item);
-        BookmarkHandle new_parent_handle = handle_of(new_parent);
+        Handle handle = handle_of(item);
+        Handle new_parent_handle = handle_of(new_parent);
         doc->reparent_bookmark(handle, new_parent_handle);
     }
 
@@ -555,7 +555,7 @@ void BookmarkPanel::unindent_selected_bookmarks()
     auto selected_items = tree_widget_->selectedItems();
 
     // Store handles of selected bookmarks
-    vector<BookmarkHandle> selected_handles;
+    vector<Handle> selected_handles;
     for (auto* item : selected_items)
         selected_handles.push_back(handle_of(item));
 
@@ -608,9 +608,9 @@ void BookmarkPanel::select_page(int page_num)
 }
 
 
-vector<pair<int, BookmarkHandle>> BookmarkPanel::flatten_bookmarks(const vector<Bookmark>& bookmarks)
+vector<pair<int, Handle>> BookmarkPanel::flatten_bookmarks(const vector<Bookmark>& bookmarks)
 {
-    vector<pair<int, BookmarkHandle>> flattened;
+    vector<pair<int, Handle>> flattened;
 
     function<void(const vector<Bookmark>&)> flatten = [&](const vector<Bookmark>& bmarks) {
         for (const auto& bookmark : bmarks) {
@@ -627,7 +627,7 @@ vector<pair<int, BookmarkHandle>> BookmarkPanel::flatten_bookmarks(const vector<
 }
 
 
-pair<int, BookmarkHandle> BookmarkPanel::find_bookmark_for_page(int page_num, const vector<Bookmark>& bookmarks)
+pair<int, Handle> BookmarkPanel::find_bookmark_for_page(int page_num, const vector<Bookmark>& bookmarks)
 {
     auto flattened = flatten_bookmarks(bookmarks);
     stable_sort(flattened.begin(), flattened.end(), [](const auto& a, const auto& b) {
@@ -644,5 +644,5 @@ pair<int, BookmarkHandle> BookmarkPanel::find_bookmark_for_page(int page_num, co
         return *it;
     }
 
-    return {-1, BookmarkHandle()};
+    return {-1, Handle()};
 }

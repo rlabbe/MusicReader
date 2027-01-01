@@ -296,6 +296,7 @@ extern\mupdf\include;$(PolyMetronomePath)</AdditionalIncludeDirectories>
     <ClInclude Include="book.h" />
     <ClInclude Include="bookmark.h" />
     <ClInclude Include="border.h" />
+    <ClInclude Include="handle.h" />
     <QtMoc Include="config_dialog.h" />
     <QtMoc Include="create_book_dialog.h" />
     <ClInclude Include="config_file.h" />

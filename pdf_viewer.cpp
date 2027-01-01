@@ -1870,7 +1870,7 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         // Right click on the selected annotation opens a per annotation font
         // picker. Changes apply only to this annotation; global config is
         // untouched.
-        AnnotationHandle clicked = find_annotation_at_point(event);
+        Handle clicked = find_annotation_at_point(event);
         if (clicked && clicked == selected_annotation_) {
             const Annotation* current = nullptr;
             for (const auto& a : document_->annotations())
@@ -1892,7 +1892,7 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         }
     } else if (event->button() == Qt::LeftButton) {
         // Handle annotation selection and dragging
-        AnnotationHandle clicked_annotation = find_annotation_at_point(event);
+        Handle clicked_annotation = find_annotation_at_point(event);
         if (clicked_annotation) {
             if (clicked_annotation != selected_annotation_)
                 select_annotation(clicked_annotation);
@@ -2558,7 +2558,7 @@ QRect PDFViewer::calculate_annotation_bounding_box(const Annotation& annotation,
 }
 
 
-AnnotationHandle PDFViewer::find_annotation_at_point(QMouseEvent* event) const
+Handle PDFViewer::find_annotation_at_point(QMouseEvent* event) const
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -2566,12 +2566,12 @@ AnnotationHandle PDFViewer::find_annotation_at_point(QMouseEvent* event) const
     // The annotations of a read-only PDF cannot be selected, so they cannot be
     // moved, deleted or given a new font.
     if (!document_ || document_->is_read_only())
-        return AnnotationHandle();
+        return Handle();
 
     // Use get_click_target to convert click to PDF points (handles zoom, alignment, etc.)
     ClickTarget click = get_click_target(event);
     if (click.page_num <= 0)
-        return AnnotationHandle();
+        return Handle();
 
     // Check all annotations on the clicked page
     logger::info("find_annotation_at_point: click at page={} x={:.1f} y={:.1f}", click.page_num, click.points_x,
@@ -2600,11 +2600,11 @@ AnnotationHandle PDFViewer::find_annotation_at_point(QMouseEvent* event) const
     }
 
     logger::info("  -> no annotation found");
-    return AnnotationHandle(); // No annotation found
+    return Handle(); // No annotation found
 }
 
 
-void PDFViewer::select_annotation(const AnnotationHandle& handle)
+void PDFViewer::select_annotation(const Handle& handle)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;

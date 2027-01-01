@@ -63,12 +63,12 @@ public:
 
     bool bookmarks_file_exists() const;
 
-    bool reparent_bookmark(const BookmarkHandle& handle, const BookmarkHandle& new_parent_handle);
-    bool unindent_bookmark(const BookmarkHandle& handle);
-    bool rename_bookmark(const BookmarkHandle& handle, const std::string& title);
-    bool remove_bookmark(const BookmarkHandle& handle);
+    bool reparent_bookmark(const Handle& handle, const Handle& new_parent_handle);
+    bool unindent_bookmark(const Handle& handle);
+    bool rename_bookmark(const Handle& handle, const std::string& title);
+    bool remove_bookmark(const Handle& handle);
 
-    std::pair<BookmarkHandle, bool> add_bookmark(const std::string& title, int page_num);
+    std::pair<Handle, bool> add_bookmark(const std::string& title, int page_num);
 
     // Import/export bookmarks via the document's .mrd info file.
     bool set_bookmarks_from_file();
@@ -94,10 +94,10 @@ public:
     // to update_annotation_in_pdf for text annotations and to a delete and add again
     // for music symbols (where size/color require regenerating the /AP form).
     // The in memory handle is preserved so callers don't lose the selection.
-    bool change_annotation_font(const AnnotationHandle& handle, const FontInfo& new_font);
-    bool remove_annotation(const AnnotationHandle& handle);
-    void move_annotation_in_memory(const AnnotationHandle& handle, float new_x, float new_y);
-    bool save_moved_annotation(const AnnotationHandle& handle, float original_x, float original_y);
+    bool change_annotation_font(const Handle& handle, const FontInfo& new_font);
+    bool remove_annotation(const Handle& handle);
+    void move_annotation_in_memory(const Handle& handle, float new_x, float new_y);
+    bool save_moved_annotation(const Handle& handle, float original_x, float original_y);
 
     // In memory annotation preview: renders page with a temporary annotation without saving to disk.
     // Returns the rendered page as QImage with the preview annotation overlaid, width_px pixels wide, the same
@@ -108,7 +108,7 @@ public:
     // wide as in get_page. original_x/y are needed to find the annotation in the PDF file (before in memory move)
     QImage render_page_with_moved_annotation(int page_num,
                                              int width_px,
-                                             const AnnotationHandle& handle,
+                                             const Handle& handle,
                                              float original_x,
                                              float original_y,
                                              float new_x,
@@ -142,9 +142,9 @@ private:
 
     static std::vector<Annotation> load_annotations_from_pdf(fz_context* ctx, fz_document* doc);
     void reload_annotations();
-    BookmarkHandle find_deepest_parent_for_page(int page_num, const std::vector<Bookmark>& bookmarks);
-    Bookmark* find_bookmark(const BookmarkHandle& handle);
-    Annotation* find_annotation(const AnnotationHandle& handle);
+    Handle find_deepest_parent_for_page(int page_num, const std::vector<Bookmark>& bookmarks);
+    Bookmark* find_bookmark(const Handle& handle);
+    Annotation* find_annotation(const Handle& handle);
 
     // Each PDF annotation operation opens the PDF, modifies one annotation and saves it
     bool add_annotation_to_pdf(Annotation& ann); // Updates ann with final rect from PDF

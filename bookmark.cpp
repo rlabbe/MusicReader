@@ -1,5 +1,4 @@
 #include "bookmark.h"
-#include <atomic>
 #pragma warning(push, 0)
 #include <mupdf/fitz.h>
 #pragma warning(pop)
@@ -10,14 +9,14 @@ using namespace std;
 
 Bookmark::Bookmark(string title)
     : title_(move(title))
-    , handle_(generate_uuid())
+    , handle_(Handle::next())
 {
 }
 
 
 Bookmark::Bookmark(string title, int page_num)
     : title_(move(title))
-    , handle_(generate_uuid())
+    , handle_(Handle::next())
 {
     if (page_num > 0)
         page_num_ = page_num;
@@ -32,7 +31,7 @@ void Bookmark::add_child(const Bookmark& bookmark)
 }
 
 
-bool Bookmark::remove_child(const BookmarkHandle& handle)
+bool Bookmark::remove_child(const Handle& handle)
 {
     for (auto it = children_.begin(); it != children_.end(); ++it) {
         if (it->handle_ == handle) {
@@ -46,7 +45,7 @@ bool Bookmark::remove_child(const BookmarkHandle& handle)
 }
 
 
-Bookmark* Bookmark::find(const BookmarkHandle& handle)
+Bookmark* Bookmark::find(const Handle& handle)
 {
     if (this->handle_ == handle)
         return this;
@@ -56,13 +55,6 @@ Bookmark* Bookmark::find(const BookmarkHandle& handle)
             return result;
     }
     return nullptr;
-}
-
-
-int Bookmark::generate_uuid()
-{
-    static atomic<int> id = 0;
-    return ++id;
 }
 
 
