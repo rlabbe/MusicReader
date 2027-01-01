@@ -102,24 +102,6 @@ void PageRenderer::goto_physical_page(int physical_page)
 }
 
 
-Page PageRenderer::get_current_page(int width_px) const
-{
-    if (!document_)
-        return Page(1);
-
-    Position pos = index_to_position(current_index_);
-    Page page = document_->get_page(pos.physical_page, width_px);
-
-    if (PerformanceMode::is_performance()) {
-        int seg_count = segment_count(pos.physical_page);
-        if (seg_count > 1)
-            page = crop_page(page, pos.physical_page, pos.segment_index);
-    }
-
-    return page;
-}
-
-
 PageRenderer::Position PageRenderer::index_to_position(int index) const
 {
     Position pos {1, 0};

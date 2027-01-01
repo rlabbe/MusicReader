@@ -101,13 +101,13 @@ PerformanceData document_info::read_performance(const fs::path& pdf_path)
                     continue;
                 int page = entry["page"].get<int>();
                 if (entry.contains("top"))
-                    performance.set_paper_crop_top(page, entry["top"].get<double>());
+                    performance.set_paper_crop(page, &PaperCrop::top, entry["top"].get<double>());
                 if (entry.contains("bottom"))
-                    performance.set_paper_crop_bottom(page, entry["bottom"].get<double>());
+                    performance.set_paper_crop(page, &PaperCrop::bottom, entry["bottom"].get<double>());
                 if (entry.contains("left"))
-                    performance.set_paper_crop_left(page, entry["left"].get<double>());
+                    performance.set_paper_crop(page, &PaperCrop::left, entry["left"].get<double>());
                 if (entry.contains("right"))
-                    performance.set_paper_crop_right(page, entry["right"].get<double>());
+                    performance.set_paper_crop(page, &PaperCrop::right, entry["right"].get<double>());
             }
         }
 

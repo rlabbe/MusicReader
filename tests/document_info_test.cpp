@@ -124,7 +124,7 @@ TEST_CASE("write_performance and read_performance use the .mrd file of a PDF nam
 
         PerformanceData performance;
         performance.add_page_break(2, 0.5);
-        performance.set_paper_crop_top(3, 0.25);
+        performance.set_paper_crop(3, &PaperCrop::top, 0.25);
 
         CHECK(document_info::write_performance(pdf, performance));
         CHECK(file_names(pdf.parent_path()) == vector<u8string> {u8string(name) + u8".mrd"});

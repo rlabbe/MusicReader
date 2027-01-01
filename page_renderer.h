@@ -53,12 +53,9 @@ public:
 
     // ==================== PAGE RENDERING ====================
 
-    // Get the page to display at current position
-    // In normal mode: returns the full page
-    // In performance mode: returns the cropped page for current segment
-    Page get_current_page(int width_px) const;
-
     // Get the page at a specific index without changing current position
+    // In normal mode: returns the full page
+    // In performance mode: returns the cropped page for that segment
     Page get_page_at_index(int index, int width_px) const;
 
     // Map an index to physical page and segment (for UI callbacks)

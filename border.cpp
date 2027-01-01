@@ -1,6 +1,34 @@
 #include "border.h"
 
+#include <algorithm>
+#include <QImage>
+#include <QPixmap>
+#include <QRect>
+
 using namespace std;
+
+Border Border::adjust(const QPixmap& img, int top_margin, int side_margin) const
+{
+    if (top_margin == 0 && side_margin == 0)
+        return *this;
+
+    int width = img.width();
+    int height = img.height();
+
+    int new_top = max(0, top - top_margin);
+    int new_bottom = min(height, bottom + top_margin);
+    int new_left = max(0, left - side_margin);
+    int new_right = min(width, right + side_margin);
+
+    return Border {.top = new_top, .bottom = new_bottom, .left = new_left, .right = new_right};
+}
+
+
+Border Border::from_qrect(const QRect& qrect)
+{
+    return Border {.top = qrect.top(), .bottom = qrect.bottom(), .left = qrect.left(), .right = qrect.right()};
+}
+
 
 Border find_content_edges(const QImage& img, int black_pixel_threshold)
 {
@@ -18,13 +46,14 @@ Border find_content_edges(const QImage& img, int black_pixel_threshold)
     const uchar* data = grayscale.bits();
     int bytes_per_line = grayscale.bytesPerLine();
 
-    // Apply binary thresholding: everything above 127 becomes 255 (white), below becomes 0 (black)
+    // Apply binary thresholding: everything above MIN_WHITE becomes 255 (white), below becomes 0 (black)
+    constexpr int MIN_WHITE = 172;
     QImage binary(width, height, QImage::Format_Grayscale8);
     for (int y = 0; y < height; ++y) {
         const uchar* src = data + y * bytes_per_line;
         uchar* dst = binary.scanLine(y);
         for (int x = 0; x < width; ++x)
-            dst[x] = (src[x] > 172) ? 255 : 0;
+            dst[x] = (src[x] > MIN_WHITE) ? 255 : 0;
     }
 
     const uchar* binary_data = binary.bits();
@@ -39,6 +68,9 @@ Border find_content_edges(const QImage& img, int black_pixel_threshold)
     vector<int> counts;
     counts.reserve(max(width, height));
 
+    // When a scan finds no ink, counts holds every line of the image and backing up would move the edge outside it.
+    bool found = false;
+
     // maybe an odd algorithm, but, find first significant black grouping of pixels
     // on a scan line. Then, back up and if previous lines also had black, keep going
     // Needs to be replaced with connected components or something.
@@ -48,33 +80,37 @@ Border find_content_edges(const QImage& img, int black_pixel_threshold)
         int count = count_black_pixels(binary_data + i * binary_stride, width);
         if (count > black_pixel_threshold) {
             top = i;
+            found = true;
             break;
         }
         counts.push_back(count);
     }
 
-    while (!counts.empty() && counts.back() > 1) {
+    while (found && !counts.empty() && counts.back() > 1) {
         --top;
         counts.pop_back();
     }
     counts.clear();
 
     // Find bottom edge
+    found = false;
     for (int i = height - 1; i >= 0; --i) {
         int count = count_black_pixels(binary_data + i * binary_stride, width);
         if (count > black_pixel_threshold) {
             bottom = i;
+            found = true;
             break;
         }
         counts.push_back(count);
     }
-    while (!counts.empty() && counts.back() > 1) {
+    while (found && !counts.empty() && counts.back() > 1) {
         ++bottom;
         counts.pop_back();
     }
     counts.clear();
 
     // Find left edge
+    found = false;
     for (int i = 0; i < width; ++i) {
         int count = 0;
         for (int j = 0; j < height; ++j) {
@@ -83,17 +119,19 @@ Border find_content_edges(const QImage& img, int black_pixel_threshold)
         }
         if (count > black_pixel_threshold) {
             left = i;
+            found = true;
             break;
         }
         counts.push_back(count);
     }
-    while (!counts.empty() && counts.back() > 1) {
+    while (found && !counts.empty() && counts.back() > 1) {
         --left;
         counts.pop_back();
     }
     counts.clear();
 
     // Find right edge
+    found = false;
     for (int i = width - 1; i >= 0; --i) {
         int count = 0;
         for (int j = 0; j < height; ++j) {
@@ -102,17 +140,24 @@ Border find_content_edges(const QImage& img, int black_pixel_threshold)
         }
         if (count > black_pixel_threshold) {
             right = i;
+            found = true;
             break;
         }
         counts.push_back(count);
     }
 
-    while (!counts.empty() && counts.back() > 1) {
+    while (found && !counts.empty() && counts.back() > 1) {
         ++right;
         counts.pop_back();
     }
 
     return Border {.top = top, .bottom = bottom, .left = left, .right = right};
+}
+
+
+Border find_content_edges(const QPixmap& img, int black_pixel_threshold)
+{
+    return find_content_edges(img.toImage(), black_pixel_threshold);
 }
 
 

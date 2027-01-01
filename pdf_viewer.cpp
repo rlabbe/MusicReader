@@ -1769,14 +1769,14 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
             if (crop->top) {
                 int top_y = normalized_to_display_y(*crop->top, display_height);
                 if (abs(click_y - top_y) <= 5) {
-                    document_->performance_data().clear_paper_crop_top(current_page());
+                    document_->performance_data().clear_paper_crop(current_page(), &PaperCrop::top);
                     deleted = true;
                 }
             }
             if (!deleted && crop->bottom) {
                 int bot_y = normalized_to_display_y(*crop->bottom, display_height);
                 if (abs(click_y - bot_y) <= 5) {
-                    document_->performance_data().clear_paper_crop_bottom(current_page());
+                    document_->performance_data().clear_paper_crop(current_page(), &PaperCrop::bottom);
                     deleted = true;
                 }
             }
@@ -1847,14 +1847,14 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
             if (crop->left) {
                 int left_x = normalized_to_display_x(*crop->left, display_width);
                 if (abs(click_x - left_x) <= 5) {
-                    document_->performance_data().clear_paper_crop_left(current_page());
+                    document_->performance_data().clear_paper_crop(current_page(), &PaperCrop::left);
                     deleted = true;
                 }
             }
             if (!deleted && crop->right) {
                 int right_x = normalized_to_display_x(*crop->right, display_width);
                 if (abs(click_x - right_x) <= 5) {
-                    document_->performance_data().clear_paper_crop_right(current_page());
+                    document_->performance_data().clear_paper_crop(current_page(), &PaperCrop::right);
                     deleted = true;
                 }
             }
@@ -2009,7 +2009,7 @@ void PDFViewer::mouseReleaseEvent(QMouseEvent* event)
                     if (pos >= limit)
                         pos = max(0.0, limit);
                 }
-                perf.set_paper_crop_top(page, pos);
+                perf.set_paper_crop(page, &PaperCrop::top, pos);
                 break;
             }
             case DragKind::CropBottom: {
@@ -2020,7 +2020,7 @@ void PDFViewer::mouseReleaseEvent(QMouseEvent* event)
                     if (pos <= limit)
                         pos = min(1.0, limit);
                 }
-                perf.set_paper_crop_bottom(page, pos);
+                perf.set_paper_crop(page, &PaperCrop::bottom, pos);
                 break;
             }
             case DragKind::CropLeft: {
@@ -2030,7 +2030,7 @@ void PDFViewer::mouseReleaseEvent(QMouseEvent* event)
                     if (pos >= limit)
                         pos = max(0.0, limit);
                 }
-                perf.set_paper_crop_left(page, pos);
+                perf.set_paper_crop(page, &PaperCrop::left, pos);
                 break;
             }
             case DragKind::CropRight: {
@@ -2040,7 +2040,7 @@ void PDFViewer::mouseReleaseEvent(QMouseEvent* event)
                     if (pos <= limit)
                         pos = min(1.0, limit);
                 }
-                perf.set_paper_crop_right(page, pos);
+                perf.set_paper_crop(page, &PaperCrop::right, pos);
                 break;
             }
             case DragKind::None: break;

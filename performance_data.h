@@ -19,6 +19,9 @@ struct PaperCrop {
     bool empty() const { return !top && !bottom && !left && !right; }
 };
 
+// One side of a PaperCrop: &PaperCrop::top, &PaperCrop::bottom, &PaperCrop::left or &PaperCrop::right.
+using PaperCropSide = std::optional<double> PaperCrop::*;
+
 // Manages data related to performance mode for sheet music performance mode.
 //
 // Stores page breaks that split physical PDF pages into multiple virtual pages
@@ -52,32 +55,13 @@ public:
     // Check if a specific page has any breaks.
     bool has_breaks(int page_num) const;
 
-    // Set the top paper crop line for a page. Normalized 0.0-1.0 of full page height.
-    // Replaces any existing top crop for this page.
-    void set_paper_crop_top(int page_num, double normalized_position);
+    // Set one side's paper crop line for a page, replacing any existing line on that side. Normalized 0.0-1.0 of
+    // the full page height for top and bottom, of the full page width for left and right.
+    void set_paper_crop(int page_num, PaperCropSide side, double normalized_position);
 
-    // Set the bottom paper crop line for a page. Normalized 0.0-1.0 of full page height.
-    // Replaces any existing bottom crop for this page.
-    void set_paper_crop_bottom(int page_num, double normalized_position);
-
-    // Clear the top paper crop for a page (if any). If no crop remains on the
-    // page, the page entry is erased entirely.
-    void clear_paper_crop_top(int page_num);
-
-    // Clear the bottom paper crop for a page (if any).
-    void clear_paper_crop_bottom(int page_num);
-
-    // Set the left paper crop line for a page. Normalized 0.0-1.0 of full page width.
-    void set_paper_crop_left(int page_num, double normalized_position);
-
-    // Set the right paper crop line for a page. Normalized 0.0-1.0 of full page width.
-    void set_paper_crop_right(int page_num, double normalized_position);
-
-    // Clear the left paper crop for a page (if any).
-    void clear_paper_crop_left(int page_num);
-
-    // Clear the right paper crop for a page (if any).
-    void clear_paper_crop_right(int page_num);
+    // Clear one side's paper crop for a page (if any). If no crop remains on the page, the page entry is erased
+    // entirely.
+    void clear_paper_crop(int page_num, PaperCropSide side);
 
     // Get the paper crop for a page, or nullptr if none exists.
     const PaperCrop* get_paper_crop(int page_num) const;

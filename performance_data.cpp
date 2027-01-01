@@ -57,73 +57,19 @@ bool PerformanceData::has_breaks(int page_num) const
 }
 
 
-void PerformanceData::set_paper_crop_top(int page_num, double normalized_position)
+void PerformanceData::set_paper_crop(int page_num, PaperCropSide side, double normalized_position)
 {
-    paper_crops_[page_num].top = normalized_position;
+    paper_crops_[page_num].*side = normalized_position;
 }
 
 
-void PerformanceData::set_paper_crop_bottom(int page_num, double normalized_position)
-{
-    paper_crops_[page_num].bottom = normalized_position;
-}
-
-
-void PerformanceData::clear_paper_crop_top(int page_num)
+void PerformanceData::clear_paper_crop(int page_num, PaperCropSide side)
 {
     auto it = paper_crops_.find(page_num);
     if (it == paper_crops_.end())
         return;
 
-    it->second.top.reset();
-    if (it->second.empty())
-        paper_crops_.erase(it);
-}
-
-
-void PerformanceData::clear_paper_crop_bottom(int page_num)
-{
-    auto it = paper_crops_.find(page_num);
-    if (it == paper_crops_.end())
-        return;
-
-    it->second.bottom.reset();
-    if (it->second.empty())
-        paper_crops_.erase(it);
-}
-
-
-void PerformanceData::set_paper_crop_left(int page_num, double normalized_position)
-{
-    paper_crops_[page_num].left = normalized_position;
-}
-
-
-void PerformanceData::set_paper_crop_right(int page_num, double normalized_position)
-{
-    paper_crops_[page_num].right = normalized_position;
-}
-
-
-void PerformanceData::clear_paper_crop_left(int page_num)
-{
-    auto it = paper_crops_.find(page_num);
-    if (it == paper_crops_.end())
-        return;
-
-    it->second.left.reset();
-    if (it->second.empty())
-        paper_crops_.erase(it);
-}
-
-
-void PerformanceData::clear_paper_crop_right(int page_num)
-{
-    auto it = paper_crops_.find(page_num);
-    if (it == paper_crops_.end())
-        return;
-
-    it->second.right.reset();
+    (it->second.*side).reset();
     if (it->second.empty())
         paper_crops_.erase(it);
 }
