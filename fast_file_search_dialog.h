@@ -62,7 +62,6 @@ public:
 protected:
     void closeEvent(QCloseEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
-    bool eventFilter(QObject* object, QEvent* event) override;
     void reject();
 
 private slots:
@@ -101,11 +100,15 @@ private:
     // Fills the table from files_, showing only the matches when a search term is entered.
     void fill_table();
 
+    // Shows the Open dialog starting in directory. The files chosen become the selection and the dialog closes;
+    // cancel returns to the search.
+    void open_file_dialog(const QString& directory);
+
     void set_title();
     void init_ui(const QRect& size);
     void display_files(const QStringList& file_paths, bool resize = false);
     void size_button(QPushButton* button);
-    static QStringList find_files(const std::filesystem::path& path, QString& extension);
+    static QStringList find_files(const std::filesystem::path& path, const QString& extension);
     void delete_selected_files();
     void restore_deleted_files();
 
@@ -116,7 +119,7 @@ private:
     static inline QHash<QString, FileDetails> details_; // keyed by the paths in files_
     static inline int scans_running_ = 0;               // scans started by scan_async that have not finished
     static inline QStringList changed_during_scan_;     // directories class_file_changed read while a scan ran
-    static inline std::vector<std::filesystem::path> recently_deleted_;
+    static inline std::vector<std::filesystem::path> recently_deleted_; // the deleted files' paths in the recycle bin
 
     static inline DirectoryWatcher* watcher_ = nullptr;
     static inline QString file_ending_ = "pdf";
@@ -127,7 +130,6 @@ private:
     QLineEdit* search_field_;
     QTableWidget* file_table_;
     QStringList selected_items_;
-    QString open_path_;
 
 
     static inline FastFileSearchDialog* instance_ = nullptr;

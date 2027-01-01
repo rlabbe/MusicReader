@@ -136,7 +136,6 @@ FastFileSearchDialog::FastFileSearchDialog(QWidget* parent, const ConfigFile& co
         file_ending_ = file_ending_.toLower();
 
     selected_items_.clear();
-    open_path_.clear(); // Used to browse to a directory
 
     init_ui(size);
 
@@ -265,8 +264,7 @@ void FastFileSearchDialog::scan_async(const fs::path& directory)
     // The scan runs on a worker thread and its result is stored on the UI thread, so only the UI thread touches
     // files_ and details_.
     using ScanResult = pair<QStringList, QHash<QString, FileDetails>>;
-    (void)QtConcurrent::run([directory, ending = file_ending_] {
-        QString extension = ending;
+    (void)QtConcurrent::run([directory, extension = file_ending_] {
         ScanResult result;
         result.first = find_files(directory, extension);
         for (const auto& file : result.first)
@@ -309,6 +307,7 @@ void FastFileSearchDialog::show_dialog()
         positioned_ = true;
     }
 
+    selected_items_.clear();
     file_table_->clearSelection();
 
     // Clearing a search term displays every file, so the table is rebuilt only when there was none.
@@ -385,10 +384,10 @@ void FastFileSearchDialog::display_files(const QStringList& file_paths, bool res
         if (favorite)
             favorite_item->setIcon(favorite_star_icon());
 
-        path_item->setFlags(path_item->flags() ^ Qt::ItemIsEditable);
-        date_item->setFlags(date_item->flags() ^ Qt::ItemIsEditable);
-        size_item->setFlags(size_item->flags() ^ Qt::ItemIsEditable);
-        favorite_item->setFlags(favorite_item->flags() ^ Qt::ItemIsEditable);
+        path_item->setFlags(path_item->flags() & ~Qt::ItemIsEditable);
+        date_item->setFlags(date_item->flags() & ~Qt::ItemIsEditable);
+        size_item->setFlags(size_item->flags() & ~Qt::ItemIsEditable);
+        favorite_item->setFlags(favorite_item->flags() & ~Qt::ItemIsEditable);
 
         int row_position = file_table_->rowCount();
         file_table_->insertRow(row_position);
@@ -532,8 +531,18 @@ void FastFileSearchDialog::on_select_directory()
 
 void FastFileSearchDialog::on_open_file_dialog()
 {
-    selected_items_.clear();
-    selected_items_ = QFileDialog::getOpenFileNames(this, "Open Files", to_qstring(path_), "PDF Files (*.pdf)");
+    open_file_dialog(to_qstring(path_));
+}
+
+
+void FastFileSearchDialog::open_file_dialog(const QString& directory)
+{
+    // Cancel returns to the search.
+    QStringList files = QFileDialog::getOpenFileNames(this, "Open Files", directory, "PDF Files (*.pdf)");
+    if (files.isEmpty())
+        return;
+
+    selected_items_ = files;
     accept();
 }
 
@@ -565,7 +574,7 @@ void FastFileSearchDialog::browse_to_directory()
     if (!selected_items.isEmpty()) {
         auto file_path = to_qstring(path_ / path_from_qstring(selected_items[0]->text()));
         QString directory_path = QFileInfo(file_path).absolutePath();
-        on_open_file_dialog();
+        open_file_dialog(directory_path);
     }
 }
 
@@ -607,7 +616,16 @@ void FastFileSearchDialog::on_favorite_clicked(int row, int column)
 
 void FastFileSearchDialog::show_help()
 {
-    QDesktopServices::openUrl(QUrl(":/MusicReader/help/fast_search_help.html"));
+    // The help file is a Qt resource, which only Qt can read, so it is shown here instead of in the browser.
+    QDialog help(this);
+    help.setWindowTitle("Fast File Search Help");
+    auto* layout = new QVBoxLayout(&help);
+    auto* browser = new QTextBrowser(&help);
+    browser->setOpenExternalLinks(true);
+    browser->setSource(QUrl("qrc:/MusicReader/help/fast_search_help.html"));
+    layout->addWidget(browser);
+    help.resize(600, 500);
+    help.exec();
 }
 
 
@@ -615,6 +633,13 @@ pair<vector<fs::path>, fs::path> FastFileSearchDialog::selected_files() const
 {
     vector<fs::path> selected_paths;
     fs::path base_path = path_;
+
+    // Files chosen in the Open dialog, or the double clicked file, replace the table's selection.
+    if (!selected_items_.isEmpty()) {
+        for (const auto& file : selected_items_)
+            selected_paths.push_back(path_from_qstring(file).lexically_normal());
+        return {selected_paths, base_path};
+    }
 
     for (const QModelIndex& index : file_table_->selectionModel()->selectedRows()) {
         auto* item = file_table_->item(index.row(), 0); // Get file name from first column
@@ -648,8 +673,9 @@ void FastFileSearchDialog::delete_selected_files()
 
     for (const auto& file_path : selected_paths) {
         auto qfile_path = to_qstring(file_path);
-        if (QFile::moveToTrash(qfile_path))
-            recently_deleted_.push_back(file_path);
+        QString path_in_trash;
+        if (QFile::moveToTrash(qfile_path, &path_in_trash))
+            recently_deleted_.push_back(path_from_qstring(path_in_trash).lexically_normal());
         else
             failed_files.append(qfile_path);
     }
@@ -675,10 +701,11 @@ void FastFileSearchDialog::restore_deleted_files()
         return;
     }
 
-    IShellFolder2* recycle_bin_folder = nullptr;
-    hr = SHGetDesktopFolder((IShellFolder**)&recycle_bin_folder);
+    IShellFolder* recycle_bin_folder = nullptr;
+    hr = SHGetDesktopFolder(&recycle_bin_folder);
     if (FAILED(hr)) {
         logger::error("Failed to get desktop folder");
+        CoUninitialize();
         return;
     }
 
@@ -692,7 +719,7 @@ void FastFileSearchDialog::restore_deleted_files()
     }
 
     IShellFolder* shell_folder = nullptr;
-    hr = recycle_bin_folder->BindToObject(recycle_bin_id_list, NULL, IID_IShellFolder, (void**)&shell_folder);
+    hr = recycle_bin_folder->BindToObject(recycle_bin_id_list, NULL, IID_PPV_ARGS(&shell_folder));
     CoTaskMemFree(recycle_bin_id_list);
     recycle_bin_folder->Release();
 
@@ -711,6 +738,19 @@ void FastFileSearchDialog::restore_deleted_files()
         return;
     }
 
+    // An item's parsing name is its path in the recycle bin, the path moveToTrash reported when it was deleted.
+    auto path_in_trash = [shell_folder](LPITEMIDLIST item) {
+        wstring name;
+        STRRET strret;
+        LPWSTR buffer = nullptr;
+        if (SUCCEEDED(shell_folder->GetDisplayNameOf(item, SHGDN_INFOLDER | SHGDN_FORPARSING, &strret)) &&
+            SUCCEEDED(StrRetToStrW(&strret, item, &buffer))) {
+            name = buffer;
+            CoTaskMemFree(buffer);
+        }
+        return fs::path(name).lexically_normal();
+    };
+
     vector<LPITEMIDLIST> items_to_restore;
     LPITEMIDLIST item_id_list = nullptr;
     int items_found = 0;
@@ -718,43 +758,13 @@ void FastFileSearchDialog::restore_deleted_files()
     while (id_list->Next(1, &item_id_list, NULL) == S_OK) {
         items_found++;
 
-        // Get original path from recycle bin metadata
-        STRRET strret;
-        if (SUCCEEDED(shell_folder->GetDisplayNameOf(item_id_list, SHGDN_FORPARSING | SHGDN_INFOLDER, &strret))) {
-            LPWSTR original_path_buffer = nullptr;
-            if (SUCCEEDED(StrRetToStrW(&strret, item_id_list, &original_path_buffer))) {
-                wstring original_path(original_path_buffer);
-                CoTaskMemFree(original_path_buffer);
-
-                for (const auto& deleted_path : recently_deleted_) {
-                    wstring deleted_path_string = deleted_path.wstring();
-                    if (original_path == deleted_path_string ||
-                        original_path.find(deleted_path_string) != wstring::npos) {
-                        items_to_restore.push_back(item_id_list);
-                        item_id_list = nullptr;
-                        break;
-                    }
-                }
-            }
-        }
-
-        // If that didn't work, try the display name
-        if (item_id_list) {
-            if (SUCCEEDED(shell_folder->GetDisplayNameOf(item_id_list, SHGDN_NORMAL, &strret))) {
-                LPWSTR display_name_buffer = nullptr;
-                if (SUCCEEDED(StrRetToStrW(&strret, item_id_list, &display_name_buffer))) {
-                    wstring display_name(display_name_buffer);
-                    CoTaskMemFree(display_name_buffer);
-
-                    for (const auto& deleted_path : recently_deleted_) {
-                        if (display_name.find(deleted_path.filename().wstring()) != wstring::npos) {
-                            items_to_restore.push_back(item_id_list);
-                            item_id_list = nullptr;
-                            break;
-                        }
-                    }
-                }
-            }
+        fs::path item_path = path_in_trash(item_id_list);
+        bool deleted_here = any_of(recently_deleted_.begin(), recently_deleted_.end(), [&](const fs::path& deleted) {
+            return _wcsicmp(item_path.c_str(), deleted.c_str()) == 0;
+        });
+        if (deleted_here) {
+            items_to_restore.push_back(item_id_list);
+            item_id_list = nullptr;
         }
 
         if (item_id_list) {
@@ -851,17 +861,7 @@ void FastFileSearchDialog::keyPressEvent(QKeyEvent* event)
 }
 
 
-bool FastFileSearchDialog::eventFilter(QObject* object, QEvent* event)
-{
-    if (event->type() == QEvent::EnterWhatsThisMode) {
-        show_help();
-        return true;
-    }
-    return QDialog::eventFilter(object, event);
-}
-
-
-QStringList FastFileSearchDialog::find_files(const fs::path& path, QString& file_ending)
+QStringList FastFileSearchDialog::find_files(const fs::path& path, const QString& file_ending)
 {
     if (path.empty())
         return {};
