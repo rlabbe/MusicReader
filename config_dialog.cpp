@@ -64,7 +64,7 @@ void ConfigDialog::setup_ui()
     combo_vert_alignment_->setWhatsThis("Vertical alignment of the PDF page in the view area.");
 
     edit_musescore_path_ = new QLineEdit(this);
-    edit_musescore_path_->setMinimumWidth(420);
+    edit_musescore_path_->setMinimumWidth(100);
     edit_musescore_path_->setWhatsThis("Full path to the MuseScore program that File, Export MuseScore to PDF runs.");
 
     btn_browse_musescore_ = new QPushButton("Browse...", this);
@@ -133,6 +133,7 @@ void ConfigDialog::setup_ui()
     QGroupBox* group_alignment = new QGroupBox("Page Alignment", this);
     group_alignment->setWhatsThis("Controls how the PDF page is positioned in the view area.");
     QFormLayout* alignment_layout = new QFormLayout;
+    alignment_layout->setFieldGrowthPolicy(QFormLayout::FieldsStayAtSizeHint);
     alignment_layout->addRow("Horizontal:", combo_horiz_alignment_);
     alignment_layout->addRow("Vertical:", combo_vert_alignment_);
     group_alignment->setLayout(alignment_layout);
@@ -198,6 +199,17 @@ void ConfigDialog::setup_ui()
     spin_save_cadence_->setFixedWidth(spin_width);
 
     adjustSize(); // Resize dialog to fit contents
+
+    auto [saved_width, saved_height] = config_.settings_dialog_size();
+    if (saved_width > 0 && saved_height > 0)
+        resize(saved_width, saved_height);
+}
+
+
+void ConfigDialog::done(int result)
+{
+    config_.set_settings_dialog_size({width(), height()});
+    QDialog::done(result);
 }
 
 

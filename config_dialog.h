@@ -16,6 +16,9 @@ class ConfigDialog : public QDialog {
 public:
     explicit ConfigDialog(ConfigFile& config, QWidget* parent);
 
+    // Stores the dialog size in the config, whichever way the dialog closes.
+    void done(int result) override;
+
 private slots:
     void save_settings();
     void cancel_settings();

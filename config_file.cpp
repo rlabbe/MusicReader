@@ -62,6 +62,7 @@ ConfigFile::ConfigFile()
 void ConfigFile::read(bool reset_on_error)
 {
     bool valid_file = false; // Flag to indicate successful parsing
+    bool resave = false;     // A key was missing, so the file is written back with its default
     json j;
 
     // cout << "Reading config file: " << filename_.string() << endl;
@@ -295,6 +296,15 @@ void ConfigFile::read(bool reset_on_error)
     } else
         logger::info("Invalid or missing 'dev_dialog_size_'");
 
+    // Absent in config files written before the size was stored. The default stands, and the file is saved at the
+    // end of read so that it holds the key.
+    if (j.contains("settings_dialog_size") && j["settings_dialog_size"].is_array() &&
+        j["settings_dialog_size"].size() == 2 && j["settings_dialog_size"][0].is_number_integer() &&
+        j["settings_dialog_size"][1].is_number_integer())
+        settings_dialog_size_ = {j["settings_dialog_size"][0].get<int>(), j["settings_dialog_size"][1].get<int>()};
+    else
+        resave = true;
+
     if (j.contains("toolbar_location") && j["toolbar_location"].is_number_integer()) {
         int toolbar_location = j["toolbar_location"].get<int>();
         if (toolbar_location < 1 || toolbar_location > 4)
@@ -433,6 +443,8 @@ void ConfigFile::read(bool reset_on_error)
 
     // If all parsing succeeded
     valid_file = true;
+    if (resave)
+        save();
 
 CLEANUP:
     if (!valid_file && reset_on_error) {
@@ -473,6 +485,7 @@ json ConfigFile::to_json() const
 
     j["app_size"] = app_size_;
     j["dev_dialog_size"] = dev_dialog_size_;
+    j["settings_dialog_size"] = settings_dialog_size_;
     j["toolbar_location"] = static_cast<int>(toolbar_location_);
     j["page_location"] = static_cast<int>(page_location_);
     j["page_vertical_location"] = static_cast<int>(page_vertical_location_);
@@ -646,6 +659,7 @@ void ConfigFile::set_defaults()
     recent_documents_.clear();
     app_size_ = {10, 10, 1280, 1024};
     dev_dialog_size_ = {0, 0, 0, 0};
+    settings_dialog_size_ = {0, 0};
 
     toolbar_location_ = ToolbarLocation::Left;
     page_location_ = PageLocation::Center;

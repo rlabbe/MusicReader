@@ -70,6 +70,7 @@ private:
     std::vector<std::filesystem::path> recent_documents_;
     std::array<int, 4> app_size_;
     std::array<int, 4> dev_dialog_size_;
+    std::array<int, 2> settings_dialog_size_;
     ToolbarLocation toolbar_location_;
     PageLocation page_location_;
     PageVerticalLocation page_vertical_location_;
@@ -191,6 +192,14 @@ public:
     void set_dev_size(const std::array<int, 4>& value)
     {
         dev_dialog_size_ = value;
+        save();
+    }
+
+    // [width, height] of the Settings dialog. {0, 0} means the dialog takes the size of its contents.
+    const std::array<int, 2>& settings_dialog_size() const { return settings_dialog_size_; }
+    void set_settings_dialog_size(const std::array<int, 2>& value)
+    {
+        settings_dialog_size_ = value;
         save();
     }
 
