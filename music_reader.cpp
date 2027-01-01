@@ -2523,9 +2523,9 @@ void MusicReader::setup_UI()
     splitter_->addWidget(bookmark_panel_);
 
     if (config_.horiz_tabs())
-        tab_widget_ = new VerticalTabsWidget;
-    else
         tab_widget_ = new HorizontalTabWidget;
+    else
+        tab_widget_ = new VerticalTabsWidget;
 
     tab_widget_->setTabsClosable(true);
     tab_widget_->setContextMenuPolicy(Qt::CustomContextMenu);

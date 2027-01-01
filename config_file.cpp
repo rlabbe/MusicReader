@@ -261,7 +261,6 @@ void ConfigFile::read(bool reset_on_error)
         logger::error("Invalid or missing 'recent_documents'");
 
 
-    app_size_ = {0, 0, 1280, 1024};
     if (j.contains("app_size") && j["app_size"].is_array() && j["app_size"].size() == 4) {
         bool valid = true;
         array<int, 4> size = {};
@@ -279,7 +278,6 @@ void ConfigFile::read(bool reset_on_error)
     } else
         logger::info("Invalid or missing 'app_size'");
 
-    dev_dialog_size_ = {0, 0, 0, 0};
     if (j.contains("dev_dialog_size") && j["dev_dialog_size"].is_array() && j["dev_dialog_size"].size() == 4) {
         bool valid = true;
         array<int, 4> size = {};
@@ -299,10 +297,9 @@ void ConfigFile::read(bool reset_on_error)
 
     if (j.contains("toolbar_location") && j["toolbar_location"].is_number_integer()) {
         int toolbar_location = j["toolbar_location"].get<int>();
-        if (toolbar_location < 1 || toolbar_location > 4) {
+        if (toolbar_location < 1 || toolbar_location > 4)
             logger::error("Invalid value for 'toolbar_location': " + to_string(toolbar_location));
-            toolbar_location = (int)ToolbarLocation::Left;
-        } else
+        else
             toolbar_location_ = (ToolbarLocation)toolbar_location;
     } else {
         logger::error("Invalid or missing 'toolbar_location'");
@@ -335,7 +332,7 @@ void ConfigFile::read(bool reset_on_error)
         page_step_size_ = j["page_step_size"].get<int>();
         if (page_step_size_ < 1 || page_step_size_ > 2) {
             logger::error("Invalid value for 'page_step_size': {}", page_step_size_);
-            page_view_count_ = 2;
+            page_step_size_ = 2;
         }
     } else
         logger::error("Invalid or missing 'page_step_size'");
@@ -361,12 +358,9 @@ void ConfigFile::read(bool reset_on_error)
         if (j["dpi"].is_number_integer())
             dpi_ = j["dpi"].get<int>();
         else
-            logger::error("Invalid value for 'dpi', setting to 96");
+            logger::error("Invalid value for 'dpi'");
     } else
-        logger::error("Missing 'dpi', setting to 96");
-
-    if (j.contains("adaptive_dpi") && j["adaptive_dpi"].is_boolean())
-        adaptive_dpi_ = j["adaptive_dpi"].get<bool>();
+        logger::error("Missing 'dpi'");
 
     if (j.contains("allow_oversize") && j["allow_oversize"].is_boolean())
         allow_oversize_ = j["allow_oversize"].get<bool>();
@@ -374,7 +368,6 @@ void ConfigFile::read(bool reset_on_error)
         logger::error("Invalid or missing 'allow_oversize'");
 
 
-    fast_search_dialog_size_ = {100, 100, 480, 320};
     if (j.contains("fast_search_dialog_size") && j["fast_search_dialog_size"].is_array() &&
         j["fast_search_dialog_size"].size() == 4) {
         bool valid = true;
@@ -393,7 +386,6 @@ void ConfigFile::read(bool reset_on_error)
     } else
         logger::info("Invalid or missing 'fast_search_dialog_size'");
 
-    metronome_dialog_pos_ = {-1, -1, -1, -1};
     if (j.contains("metronome_dialog_pos") && j["metronome_dialog_pos"].is_array() &&
         j["metronome_dialog_pos"].size() == 4) {
         bool valid = true;
@@ -498,7 +490,6 @@ json ConfigFile::to_json() const
     j["max_recent_documents"] = max_recent_documents_;
     j["save_cadence_secs"] = save_cadence_secs_;
     j["dpi"] = dpi_;
-    j["adaptive_dpi"] = adaptive_dpi_;
     j["allow_oversize"] = allow_oversize_;
     j["fast_search_dialog_size"] = fast_search_dialog_size_;
     j["metronome_dialog_pos"] = metronome_dialog_pos_;
@@ -658,7 +649,7 @@ void ConfigFile::set_defaults()
     show_status_bar_ = false;
     show_toolbar_ = true;
     show_menu_ = true;
-    horiz_tabs_ = true;
+    horiz_tabs_ = false;
     allow_file_delete_ = false;
     open_documents_.clear();
     recent_documents_.clear();
@@ -674,7 +665,6 @@ void ConfigFile::set_defaults()
     max_recent_documents_ = 50;
     save_cadence_secs_ = 15;
     dpi_ = 360;
-    adaptive_dpi_ = true;
     allow_oversize_ = false;
     fast_search_dialog_size_ = {-1, -1, 640, 800};
     metronome_dialog_pos_ = {-1, -1, -1, -1};
