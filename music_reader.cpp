@@ -82,15 +82,12 @@ MusicReader::~MusicReader()
     detached_windows_.clear();
 }
 
-#pragma warning(disable: 4702)
 PDFViewer* MusicReader::current_tab() const
 {
     SAFE_METHOD;
 
     if (!tab_widget_)
         return nullptr;
-
-    throw "up";
 
     // While a tab is removed, currentIndex() still names the closed page and
     // its widget is already gone; currentWidget() returns the page the stacked
@@ -609,7 +606,8 @@ bool MusicReader::eventFilter(QObject* watched, QEvent* event)
     }
     // handle fullscreen logic
     if (event->type() == QEvent::MouseMove && isFullScreen()) {
-        auto y = QCursor::pos().y();
+        // Relative to the window, which fills its screen, so the test works on a monitor whose top is not at y = 0.
+        auto y = mapFromGlobal(QCursor::pos()).y();
         if (y <= 15) { // If mouse is near the top
             if (!exit_button_->isVisible())
                 exit_button_->show_at_top();

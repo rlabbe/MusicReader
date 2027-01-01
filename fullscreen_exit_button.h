@@ -47,7 +47,10 @@ public:
         fade_out_->setDuration(500);
         fade_out_->setStartValue(1.0);
         fade_out_->setEndValue(0.0);
-        connect(fade_out_, &QPropertyAnimation::finished, this, &QWidget::hide);
+        connect(fade_out_, &QPropertyAnimation::finished, this, [this]() {
+            setAttribute(Qt::WA_TransparentForMouseEvents, true); // Ignore mouse clicks
+            hide();
+        });
 
         slide_ = new QPropertyAnimation(this, "pos");
         slide_->setDuration(300);
@@ -55,17 +58,21 @@ public:
         // Auto hide timer
         auto_hide_timer_ = new QTimer(this);
         auto_hide_timer_->setInterval(2500);
+        auto_hide_timer_->setSingleShot(true);
         connect(auto_hide_timer_, &QTimer::timeout, this, &FullscreenExitButton::hide_with_animation);
     }
 
     void show_at_top()
     {
-        QScreen* screen = QGuiApplication::primaryScreen();
+        // The button is its own window, so it is placed in desktop coordinates on the screen the main window is on.
+        QScreen* screen = parentWidget() ? parentWidget()->screen() : QGuiApplication::primaryScreen();
         QRect screen_geometry = screen->geometry();
-        int x = (screen_geometry.width() - width()) / 2;
-        int start_y = -height();
-        int end_y = 10;
+        int x = screen_geometry.x() + (screen_geometry.width() - width()) / 2;
+        int start_y = screen_geometry.y() - height();
+        int end_y = screen_geometry.y() + 10;
 
+        // A fade out still running would hide the button once it finishes.
+        fade_out_->stop();
         move(x, start_y);
         setAttribute(Qt::WA_TransparentForMouseEvents, false); // Enable mouse clicks again
         show();
@@ -89,11 +96,12 @@ public slots:
 
     void hide_with_animation()
     {
+        // Called on every mouse move away from the top, so a fade already running is left to finish.
+        if (!isVisible() || fade_out_->state() == QAbstractAnimation::Running)
+            return;
+
+        auto_hide_timer_->stop();
         fade_out_->start();
-        connect(fade_out_, &QPropertyAnimation::finished, this, [this]() {
-            setAttribute(Qt::WA_TransparentForMouseEvents, true); // Ignore mouse clicks
-            hide();
-        });
     }
 
 private:
