@@ -4,6 +4,7 @@
 #include "logger.h"
 #include "utils.h"
 #include <fstream>
+#include <mutex>
 
 using namespace std;
 namespace fs = std::filesystem;
@@ -12,6 +13,10 @@ namespace fs = std::filesystem;
 namespace {
 
 constexpr int info_file_version = 1;
+
+// Each write reads the whole .mrd file, changes one section and writes it back. The autosave writes from a worker
+// thread while the UI thread can write the same file, so the read and the write are done under this mutex.
+mutex info_file_mutex;
 
 
 // Reads and parses the .mrd file for a PDF. Returns an empty object when the
@@ -123,6 +128,7 @@ PerformanceData document_info::read_performance(const fs::path& pdf_path)
 
 bool document_info::write_performance(const fs::path& pdf_path, const PerformanceData& performance)
 {
+    lock_guard lock(info_file_mutex);
     nlohmann::json j = read_info_file(pdf_path);
 
     if (performance.empty()) {
@@ -183,6 +189,7 @@ vector<Bookmark> document_info::read_bookmarks(const fs::path& pdf_path)
 
 bool document_info::write_bookmarks(const fs::path& pdf_path, const vector<Bookmark>& bookmarks)
 {
+    lock_guard lock(info_file_mutex);
     nlohmann::json j = read_info_file(pdf_path);
 
     if (bookmarks.empty()) {
@@ -218,6 +225,7 @@ bool document_info::is_favorite(const fs::path& pdf_path)
 
 bool document_info::set_favorite(const fs::path& pdf_path, bool favorite)
 {
+    lock_guard lock(info_file_mutex);
     nlohmann::json j = read_info_file(pdf_path);
     if (favorite)
         j["favorite"] = true;

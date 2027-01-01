@@ -53,6 +53,7 @@ EXPORTS
     fz_scale
     fz_set_aa_level
     fz_throw
+    fz_windows_1252_from_unicode
     pdf_add_cid_font
     pdf_add_object
     pdf_add_page

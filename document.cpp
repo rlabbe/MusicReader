@@ -4,6 +4,7 @@
 #include <QFont>
 #include <QFontMetricsF>
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <optional>
 #include <qpainter.h>
@@ -700,17 +701,18 @@ bool Document::change_annotation_font(const AnnotationHandle& handle, const Font
         return false;
     }
 
-    if (!delete_annotation_from_pdf(*old_ann)) {
-        logger::error("change_annotation_font: failed to delete old music annotation");
-        return false;
-    }
-
+    // Everything that can fail before the replacement is written is checked while the old symbol is still in the PDF.
     GlyphMetrics m = measure_glyph(filename_, *bravura, "Bravura", codepoint, new_font.size);
     if (m.width <= 0.0f || m.height <= 0.0f)
         return false;
 
     if (page_num < 1 || page_num > static_cast<int>(page_info_.size()))
         return false;
+
+    if (!delete_annotation_from_pdf(*old_ann)) {
+        logger::error("change_annotation_font: failed to delete old music annotation");
+        return false;
+    }
     float page_height = page_info_[page_num - 1].height_points;
     float baseline_screen_y = page_height - baseline_y;
     float rect_top_screen = baseline_screen_y - m.ascent;
@@ -831,6 +833,27 @@ bool Document::save_moved_annotation(const AnnotationHandle& handle, float origi
 }
 
 
+// Appends UTF-8 text to buf as a PDF literal string in WinAnsiEncoding, the encoding of the Base-14 fonts the
+// preview and move renders declare. A character WinAnsiEncoding lacks is drawn as '?'.
+static void append_winansi_string(fz_context* ctx, fz_buffer* buf, const string& text)
+{
+    fz_append_string(ctx, buf, "(");
+    const char* p = text.c_str();
+    while (*p) {
+        int rune = 0;
+        p += fz_chartorune(&rune, p);
+        int c = fz_windows_1252_from_unicode(rune);
+        if (c < 0)
+            c = '?';
+        if (c == '(' || c == ')' || c == '\\')
+            fz_append_printf(ctx, buf, "\\%c", c);
+        else
+            fz_append_printf(ctx, buf, "%c", c);
+    }
+    fz_append_string(ctx, buf, ")");
+}
+
+
 QImage Document::render_page_with_preview_annotation(int page_num, int width_px, const Annotation& preview_annotation)
 {
     SAFE_METHOD;
@@ -924,14 +947,8 @@ QImage Document::render_page_with_preview_annotation(int page_num, int width_px,
         fz_append_string(ctx, prev_buf, "BT\n");
         fz_append_printf(ctx, prev_buf, "/F1 %.2f Tf\n", font_size);
         fz_append_printf(ctx, prev_buf, "0 %.2f Td\n", ink_descent);
-        fz_append_string(ctx, prev_buf, "(");
-        for (char c : preview_annotation.text_) {
-            if (c == '(' || c == ')' || c == '\\')
-                fz_append_printf(ctx, prev_buf, "\\%c", c);
-            else
-                fz_append_printf(ctx, prev_buf, "%c", c);
-        }
-        fz_append_string(ctx, prev_buf, ") Tj\n");
+        append_winansi_string(ctx, prev_buf, preview_annotation.text_);
+        fz_append_string(ctx, prev_buf, " Tj\n");
         fz_append_string(ctx, prev_buf, "ET\n");
         fz_append_string(ctx, prev_buf, "Q\n");
 
@@ -939,7 +956,8 @@ QImage Document::render_page_with_preview_annotation(int page_num, int width_px,
         pdf_obj* p_font_dict = pdf_new_dict(ctx, pdf, 3);
         pdf_dict_put(ctx, p_font_dict, PDF_NAME(Type), PDF_NAME(Font));
         pdf_dict_put(ctx, p_font_dict, PDF_NAME(Subtype), PDF_NAME(Type1));
-        pdf_dict_put_text_string(ctx, p_font_dict, PDF_NAME(BaseFont), base14_name.c_str());
+        pdf_dict_put_name(ctx, p_font_dict, PDF_NAME(BaseFont), base14_name.c_str());
+        pdf_dict_put(ctx, p_font_dict, PDF_NAME(Encoding), PDF_NAME(WinAnsiEncoding));
         pdf_obj* p_res_font = pdf_dict_put_dict(ctx, prev_res, PDF_NAME(Font), 1);
         pdf_dict_puts_drop(ctx, p_res_font, "F1", p_font_dict);
 
@@ -1197,6 +1215,14 @@ vector<Annotation> Document::load_annotations_from_pdf(fz_context* ctx, fz_docum
                                     }
                                 }
 
+                                // /DA comes from any program that wrote the PDF, so a number that does not parse
+                                // keeps its default instead of throwing through MuPDF's fz_try.
+                                auto parse_float = [](string_view text, float& value) {
+                                    while (!text.empty() && text.front() == ' ')
+                                        text.remove_prefix(1);
+                                    return from_chars(text.data(), text.data() + text.size(), value).ec == errc();
+                                };
+
                                 // Extract font size (number before "Tf")
                                 size_t tf_pos = da_string.find("Tf");
                                 if (tf_pos != string::npos) {
@@ -1205,7 +1231,9 @@ vector<Annotation> Document::load_annotations_from_pdf(fz_context* ctx, fz_docum
                                         size_start = da_string.rfind(' ', size_start - 1);
                                         if (size_start != string::npos) {
                                             string size_str = da_string.substr(size_start + 1, tf_pos - size_start - 1);
-                                            font_size = stof(size_str);
+                                            float parsed_size = 0.0f;
+                                            if (parse_float(size_str, parsed_size))
+                                                font_size = parsed_size;
                                         }
                                     }
                                 }
@@ -1220,10 +1248,10 @@ vector<Annotation> Document::load_annotations_from_pdf(fz_context* ctx, fz_docum
                                     while (iss >> token) {
                                         tokens.push_back(token);
                                     }
-                                    if (tokens.size() >= 3) {
-                                        float rf = stof(tokens[tokens.size() - 3]);
-                                        float gf = stof(tokens[tokens.size() - 2]);
-                                        float bf = stof(tokens[tokens.size() - 1]);
+                                    float rf = 0.0f, gf = 0.0f, bf = 0.0f;
+                                    if (tokens.size() >= 3 && parse_float(tokens[tokens.size() - 3], rf) &&
+                                        parse_float(tokens[tokens.size() - 2], gf) &&
+                                        parse_float(tokens[tokens.size() - 1], bf)) {
                                         r = static_cast<int>(rf * 255);
                                         g = static_cast<int>(gf * 255);
                                         b = static_cast<int>(bf * 255);
@@ -1232,10 +1260,9 @@ vector<Annotation> Document::load_annotations_from_pdf(fz_context* ctx, fz_docum
                             }
                         }
 
-                        // "F1" is the internal font name add_freetext_with_custom_font writes
-                        // into /DA for music symbol annotations. Detecting it lets us recover
-                        // the is_music_symbol_ flag after a save+reload.
-                        bool is_music = (font_name == "F1");
+                        // A music symbol is recognized by the embedded Bravura font in its appearance, which
+                        // recovers the is_music_symbol_ flag after a save and reload.
+                        bool is_music = annotation_uses_cid_font(ctx, annot_obj, "Bravura");
 
                         if ((text && strlen(text) > 0) || is_music) {
                             FontInfo loaded_font;
@@ -1417,14 +1444,8 @@ bool Document::add_annotation_to_pdf(Annotation& ann)
         fz_append_string(ctx, ap_buf, "BT\n");
         fz_append_printf(ctx, ap_buf, "/F1 %.2f Tf\n", font_size);
         fz_append_printf(ctx, ap_buf, "0 %.2f Td\n", ink_descent);
-        fz_append_string(ctx, ap_buf, "(");
-        for (char c : ann.text_) {
-            if (c == '(' || c == ')' || c == '\\')
-                fz_append_printf(ctx, ap_buf, "\\%c", c);
-            else
-                fz_append_printf(ctx, ap_buf, "%c", c);
-        }
-        fz_append_string(ctx, ap_buf, ") Tj\n");
+        append_winansi_string(ctx, ap_buf, ann.text_);
+        fz_append_string(ctx, ap_buf, " Tj\n");
         fz_append_string(ctx, ap_buf, "ET\n");
         fz_append_string(ctx, ap_buf, "Q\n");
 
@@ -1433,7 +1454,8 @@ bool Document::add_annotation_to_pdf(Annotation& ann)
         pdf_obj* ap_font_dict = pdf_new_dict(ctx, pdf, 3);
         pdf_dict_put(ctx, ap_font_dict, PDF_NAME(Type), PDF_NAME(Font));
         pdf_dict_put(ctx, ap_font_dict, PDF_NAME(Subtype), PDF_NAME(Type1));
-        pdf_dict_put_text_string(ctx, ap_font_dict, PDF_NAME(BaseFont), base14_name.c_str());
+        pdf_dict_put_name(ctx, ap_font_dict, PDF_NAME(BaseFont), base14_name.c_str());
+        pdf_dict_put(ctx, ap_font_dict, PDF_NAME(Encoding), PDF_NAME(WinAnsiEncoding));
         pdf_obj* ap_res_font = pdf_dict_put_dict(ctx, ap_res, PDF_NAME(Font), 1);
         pdf_dict_puts_drop(ctx, ap_res_font, "F1", ap_font_dict);
 

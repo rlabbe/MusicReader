@@ -12,6 +12,7 @@
 
 
 struct pdf_document;
+struct pdf_obj;
 
 // cannot have constructor/destructor or unique_ptr, because being used inside __try
 struct PixmapData {
@@ -102,6 +103,10 @@ GlyphMetrics measure_glyph(fz_context* ctx,
                            const std::string& font_family,
                            int codepoint,
                            float font_size);
+
+// True when annot is a FreeText annotation that add_freetext_with_custom_font wrote with font_family: the font its
+// /DA names is, in its appearance, an embedded CID font of that family.
+bool annotation_uses_cid_font(fz_context* ctx, pdf_obj* annot, const std::string& font_family);
 
 // Add a FreeText annotation that uses an embedded CID font (e.g. Bravura SMuFL).
 // MuPDF's own appearance writer hardcodes Base-14 fonts and silently rewrites

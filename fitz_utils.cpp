@@ -533,18 +533,28 @@ string codepoint_to_utf8(int cp)
 }
 
 
-// Internal name for the font inside a music symbol's Form XObject resource dict.
-// Scope is only the appearance stream, so a fixed short name is fine.
-constexpr const char* form_font_name = "F1";
+// The font key an annotation's /DA names, as in "/F1 12 Tf". Empty when /DA names none.
+static string da_font_key(fz_context* ctx, pdf_obj* annot)
+{
+    string da = pdf_to_text_string(ctx, pdf_dict_get(ctx, annot, PDF_NAME(DA)));
+    size_t start = da.find('/');
+    if (start == string::npos)
+        return {};
+    size_t end = da.find_first_of(" /", start + 1);
+    return da.substr(start + 1, end == string::npos ? string::npos : end - start - 1);
+}
 
 
-// The font an annotation's appearance uses under form_font_name, as the indirect reference stored there. Null when
-// there is none.
+// The font an annotation's appearance stores under the key its /DA names, as the indirect reference stored there.
+// Null when there is none.
 static pdf_obj* annotation_font(fz_context* ctx, pdf_obj* annot)
 {
+    string key = da_font_key(ctx, annot);
+    if (key.empty())
+        return nullptr;
     pdf_obj* appearance = pdf_dict_get(ctx, pdf_dict_get(ctx, annot, PDF_NAME(AP)), PDF_NAME(N));
     pdf_obj* fonts = pdf_dict_get(ctx, pdf_dict_get(ctx, appearance, PDF_NAME(Resources)), PDF_NAME(Font));
-    return pdf_dict_gets(ctx, fonts, form_font_name);
+    return pdf_dict_gets(ctx, fonts, key.c_str());
 }
 
 
@@ -552,6 +562,46 @@ static bool is_cid_font(fz_context* ctx, pdf_obj* font, const string& font_famil
 {
     return pdf_name_eq(ctx, pdf_dict_get(ctx, font, PDF_NAME(Subtype)), PDF_NAME(Type0)) &&
            font_family == pdf_to_name(ctx, pdf_dict_get(ctx, font, PDF_NAME(BaseFont)));
+}
+
+
+bool annotation_uses_cid_font(fz_context* ctx, pdf_obj* annot, const string& font_family)
+{
+    return is_cid_font(ctx, annotation_font(ctx, annot), font_family);
+}
+
+
+// Other programs rebuild a FreeText appearance from /DA, and they look up its font key in the document's AcroForm
+// /DR font dictionary. This returns the first of F1, F2, ... that /DR does not hold for a different font, and stores
+// font under it when /DR lacks it.
+static string dr_font_key(fz_context* ctx, pdf_document* pdf, pdf_obj* font, const string& font_family)
+{
+    pdf_obj* root = pdf_dict_get(ctx, pdf_trailer(ctx, pdf), PDF_NAME(Root));
+    pdf_obj* acro_form = pdf_dict_get(ctx, root, PDF_NAME(AcroForm));
+    if (!acro_form) {
+        // The specification requires /Fields in every AcroForm dictionary.
+        acro_form = pdf_dict_put_dict(ctx, root, PDF_NAME(AcroForm), 2);
+        pdf_obj* fields = pdf_new_array(ctx, pdf, 0);
+        pdf_dict_put(ctx, acro_form, PDF_NAME(Fields), fields);
+        pdf_drop_obj(ctx, fields);
+    }
+    pdf_obj* resources = pdf_dict_get(ctx, acro_form, PDF_NAME(DR));
+    if (!resources)
+        resources = pdf_dict_put_dict(ctx, acro_form, PDF_NAME(DR), 1);
+    pdf_obj* fonts = pdf_dict_get(ctx, resources, PDF_NAME(Font));
+    if (!fonts)
+        fonts = pdf_dict_put_dict(ctx, resources, PDF_NAME(Font), 1);
+
+    for (int n = 1;; ++n) {
+        string key = format("F{}", n);
+        pdf_obj* entry = pdf_dict_gets(ctx, fonts, key.c_str());
+        if (!entry) {
+            pdf_dict_puts(ctx, fonts, key.c_str(), font);
+            return key;
+        }
+        if (is_cid_font(ctx, entry, font_family))
+            return key;
+    }
 }
 
 
@@ -740,6 +790,7 @@ TextResult add_freetext_with_custom_font(const fs::path& pdf_filename,
     pdf_page* page = nullptr;
     pdf_annot* annot = nullptr;
     pdf_obj* res = nullptr;
+    pdf_obj* added_font = nullptr;
     fz_buffer* buf = nullptr;
 
     auto utf8_filename = path_to_utf8(pdf_filename);
@@ -761,17 +812,22 @@ TextResult add_freetext_with_custom_font(const fs::path& pdf_filename,
         pdf_obj* embedded_font = nullptr;
         fz_font_obj = load_symbol_font(ctx, pdf, font_family, font_file, &embedded_font);
 
+        // The embedded font holds the whole font file and the glyph indices come from it, so one copy serves every
+        // symbol.
+        pdf_obj* font_ref = embedded_font;
+        if (!font_ref) {
+            added_font = pdf_add_cid_font(ctx, pdf, fz_font_obj);
+            font_ref = added_font;
+        }
+
+        // /DA, the appearance stream and /DR all name the font with the same key.
+        string font_key = dr_font_key(ctx, pdf, font_ref, font_family);
+
         // Form XObject's own resource dict carries the embedded CID font so
         // viewers that don't consult page /Resources for annotation APs still resolve it.
         res = pdf_new_dict(ctx, pdf, 1);
         pdf_obj* res_font = pdf_dict_put_dict(ctx, res, PDF_NAME(Font), 1);
-
-        // The embedded font holds the whole font file and the glyph indices come from it, so one copy serves every
-        // symbol.
-        if (embedded_font)
-            pdf_dict_puts(ctx, res_font, form_font_name, embedded_font);
-        else
-            pdf_dict_puts_drop(ctx, res_font, form_font_name, pdf_add_cid_font(ctx, pdf, fz_font_obj));
+        pdf_dict_puts(ctx, res_font, font_key.c_str(), font_ref);
 
         // SMuFL fonts have a huge bbox for the whole font. For tight rects (a single
         // sharp shouldn't be sized like an 8va bracket), walk the actual text
@@ -807,7 +863,7 @@ TextResult add_freetext_with_custom_font(const fs::path& pdf_filename,
         fz_append_string(ctx, buf, "q\n");
         fz_append_printf(ctx, buf, "%.3f %.3f %.3f rg\n", r / 255.0f, g / 255.0f, b / 255.0f);
         fz_append_string(ctx, buf, "BT\n");
-        fz_append_printf(ctx, buf, "/%s %.2f Tf\n", form_font_name, font_size);
+        fz_append_printf(ctx, buf, "/%s %.2f Tf\n", font_key.c_str(), font_size);
         fz_append_printf(ctx, buf, "0 %.2f Td\n", descent);
         fz_append_string(ctx, buf, "<");
         const char* p = text.c_str();
@@ -838,7 +894,7 @@ TextResult add_freetext_with_custom_font(const fs::path& pdf_filename,
         // mupdf's own writer would map this back to Helvetica, but we override
         // its appearance below before that ever runs.
         char da[96];
-        snprintf(da, sizeof(da), "/%s %.2f Tf %.3f %.3f %.3f rg", form_font_name, font_size, r / 255.0f, g / 255.0f,
+        snprintf(da, sizeof(da), "/%s %.2f Tf %.3f %.3f %.3f rg", font_key.c_str(), font_size, r / 255.0f, g / 255.0f,
                  b / 255.0f);
         pdf_dict_put_string(ctx, pdf_annot_obj(ctx, annot), PDF_NAME(DA), da, strlen(da));
 
@@ -864,6 +920,8 @@ TextResult add_freetext_with_custom_font(const fs::path& pdf_filename,
             pdf_drop_page(ctx, page);
         if (res)
             pdf_drop_obj(ctx, res);
+        if (added_font)
+            pdf_drop_obj(ctx, added_font);
         if (buf)
             fz_drop_buffer(ctx, buf);
         if (fz_font_obj)
@@ -880,6 +938,8 @@ TextResult add_freetext_with_custom_font(const fs::path& pdf_filename,
         pdf_drop_page(ctx, page);
     if (res)
         pdf_drop_obj(ctx, res);
+    if (added_font)
+        pdf_drop_obj(ctx, added_font);
     if (buf)
         fz_drop_buffer(ctx, buf);
     if (fz_font_obj)

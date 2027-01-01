@@ -243,25 +243,18 @@ void log_terminate()
     abort();
 }
 
-} // namespace
 
-
-void set_high_precision(shared_ptr<spdlog::logger> logger, bool high_precision, bool date)
+void set_high_precision(bool high_precision)
 {
-    if (!logger)
+    if (!logger_)
         return;
-    if (high_precision) {
-        if (date)
-            logger->set_pattern("[%Y-%m-%d %H:%M:%S.%f] [%l] %v"); // microseconds!
-        else
-            logger->set_pattern("[%H:%M:%S.%f] [%l] %v"); // microseconds!
-    } else {
-        if (date)
-            logger->set_pattern("[%Y-%m-%d %H:%M:%S] [%l] %v"); // seconds
-        else
-            logger->set_pattern("[%H:%M:%S] [%l] %v"); // seconds
-    }
+    if (high_precision)
+        logger_->set_pattern("[%H:%M:%S.%f] [%l] %v"); // microseconds!
+    else
+        logger_->set_pattern("[%H:%M:%S] [%l] %v"); // seconds
 }
+
+} // namespace
 
 
 void logger::configure_logger(const string& filename, size_t max_size_kb, bool log_to_console)
@@ -280,7 +273,7 @@ void logger::configure_logger(const string& filename, size_t max_size_kb, bool l
         logger_ = make_shared<spdlog::logger>("logger", sinks.begin(), sinks.end());
         spdlog::register_logger(logger_);
         logger_->set_level(spdlog::level::info);
-        set_high_precision(logger_, false, false);
+        set_high_precision(false);
         // A crash loses whatever is still buffered, so flush often enough that
         // the lines leading up to it survive.
         spdlog::flush_every(chrono::seconds(1));
@@ -313,8 +306,6 @@ void logger::initialize(bool log_to_console, ConfigFile& cf, size_t max_size_kb)
     SAFE_METHOD;
 
     log_file_path_ = "MusicReader.log";
-    cout << "opening log file: " << log_file_path_ << endl;
-
     if (!cf.append_to_log()) {
         try {
             fs::remove(log_file_path_);
@@ -476,7 +467,7 @@ void logger::enable_debug_logging(bool enable)
 
     trace_enabled_ = allow_trace;
     debug_enabled_ = enable;
-    set_high_precision(logger_, false, false);
+    set_high_precision(false);
 }
 
 
@@ -492,7 +483,7 @@ void logger::enable_debug_and_trace_logging(bool enable)
 
     trace_enabled_ = enable;
     debug_enabled_ = enable;
-    set_high_precision(logger_, true, false);
+    set_high_precision(true);
 }
 
 
@@ -504,9 +495,9 @@ void logger::enable_trace_logging(bool enable)
     for (auto& sink : logger_->sinks())
         sink->set_level(enable ? spdlog::level::trace : spdlog::level::info);
 
-    trace_enabled_ = true;
+    trace_enabled_ = enable;
     debug_enabled_ = false;
-    set_high_precision(logger_, true, false);
+    set_high_precision(true);
 }
 
 
