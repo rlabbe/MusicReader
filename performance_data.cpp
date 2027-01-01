@@ -42,12 +42,6 @@ void PerformanceData::remove_page_breaks(int page_num)
 }
 
 
-void PerformanceData::clear()
-{
-    page_breaks_.clear();
-}
-
-
 const vector<double>& PerformanceData::get_page_breaks(int page_num) const
 {
     static const vector<double> empty;

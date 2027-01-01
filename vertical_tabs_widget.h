@@ -57,17 +57,19 @@ protected:
             painter.setPen(Qt::white);
             painter.setFont(QApplication::font());
             painter.drawText(text_rect, Qt::AlignLeft | Qt::AlignVCenter, tabText(i));
+        }
+    }
 
-            // Position the close button
-            if (tabsClosable()) {
-                QRect option_rect = opt.rect;
-                option_rect.setX(option_rect.right() - 20);
-                option_rect.setY(option_rect.y() + 6);
-                option_rect.setSize(QSize(16, 16));
+    // Called by QTabBar after it lays out the tabs and their buttons, so these positions replace its own.
+    void tabLayoutChange() override
+    {
+        if (!tabsClosable())
+            return;
 
-                if (QWidget* close_button = tabButton(i, QTabBar::RightSide)) {
-                    close_button->setGeometry(option_rect);
-                }
+        for (int i = 0; i < count(); ++i) {
+            if (QWidget* close_button = tabButton(i, QTabBar::RightSide)) {
+                QRect tab_rect = tabRect(i);
+                close_button->setGeometry(tab_rect.right() - 20, tab_rect.y() + 6, 16, 16);
             }
         }
     }
@@ -85,8 +87,5 @@ public:
         setTabPosition(QTabWidget::West);
     }
 
-    void wheelEvent(QWheelEvent* event) override
-    {
-        event->ignore();
-    }
+    void wheelEvent(QWheelEvent* event) override { event->ignore(); }
 };

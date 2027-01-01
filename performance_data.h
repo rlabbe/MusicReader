@@ -45,9 +45,6 @@ public:
     // Remove all page breaks for the specified page.
     void remove_page_breaks(int page_num);
 
-    // Clear all playback data.
-    void clear();
-
     // Get all page breaks for a specific page, sorted in ascending order.
     // Returns empty vector if no breaks exist for this page.
     const std::vector<double>& get_page_breaks(int page_num) const;
