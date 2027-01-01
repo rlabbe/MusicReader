@@ -31,7 +31,7 @@ public:
     // bookmark is the child bookmark to add.
     void add_child(const Bookmark& bookmark);
 
-    // Recursively removes a child bookmark by handle and returns it.
+    // Recursively removes a child bookmark by handle.
     //
     // Parameters:
     // handle is the unique handle of the bookmark to remove.

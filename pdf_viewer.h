@@ -158,7 +158,6 @@ private:
     PageRender make_single_page_entry(int index) const;
 
     void init_ui(int page);
-    void adjust_initial_subwindow_size();
     void update_scrollbar_visibility();
     void on_scrollbar_value_changed(int new_page);
 
@@ -206,7 +205,16 @@ private:
     // visible area fills `box` instead of being scaled up. 0 when no wider
     // render is needed.
     int zoomed_render_width(const PixmapPage& page, PageRenderer::SegmentRange seg, QSize box) const;
-    void update_image(const QString& message = QString());
+
+    // How update_image draws the selected annotation while its move is not
+    // saved. Render draws the page again with the annotation at its new
+    // position. KeepPageImage reuses the current page image and moves only
+    // the selection box, so a drag does not render the page on every step.
+    enum class MovedAnnotation {
+        Render,
+        KeepPageImage
+    };
+    void update_image(const QString& message = QString(), MovedAnnotation moved = MovedAnnotation::Render);
     // Paints the page break and paper crop lines over the page image.
     void paint_edit_overlays(QPainter& painter);
     // Repaints the band between two drag positions, so a drag does not redraw

@@ -76,6 +76,9 @@ PDFViewer::PDFViewer(shared_ptr<Document> document,
     , renderer_(document.get())
 {
     setFocusPolicy(Qt::StrongFocus);
+
+    // Qt sends gesture events only to a widget that grabs the gesture.
+    grabGesture(Qt::SwipeGesture);
     init_ui(page);
 
     // Convert physical page number to index and navigate
@@ -363,9 +366,12 @@ void PDFViewer::wheelEvent(QWheelEvent* event)
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    if (event->angleDelta().y() > 0)
+    // A horizontal scroll or a touchpad's end-of-scroll event has no
+    // vertical delta and turns no page.
+    int delta = event->angleDelta().y();
+    if (delta > 0)
         page_up();
-    else
+    else if (delta < 0)
         page_down();
 }
 
@@ -377,11 +383,21 @@ bool PDFViewer::event(QEvent* event)
     if (event->type() == QEvent::Gesture) {
         TRACE_FUNCTION;
 
-        auto* gesture = dynamic_cast<QSwipeGesture*>(static_cast<QGestureEvent*>(event)->gesture(Qt::SwipeGesture));
-        if (gesture->horizontalDirection() == QSwipeGesture::Left)
-            page_down();
-        else
-            page_up();
+        auto* gesture_event = static_cast<QGestureEvent*>(event);
+        auto* swipe = static_cast<QSwipeGesture*>(gesture_event->gesture(Qt::SwipeGesture));
+        if (!swipe)
+            return QWidget::event(event);
+
+        // A swipe sends an event for each update; the page turns once,
+        // when it finishes. A swipe with no horizontal direction turns
+        // no page.
+        if (swipe->state() == Qt::GestureFinished) {
+            if (swipe->horizontalDirection() == QSwipeGesture::Left)
+                page_down();
+            else if (swipe->horizontalDirection() == QSwipeGesture::Right)
+                page_up();
+        }
+        gesture_event->accept(swipe);
         return true;
     }
     return QWidget::event(event);
@@ -1048,7 +1064,7 @@ int PDFViewer::zoomed_render_width(const PixmapPage& page, PageRenderer::Segment
 }
 
 
-void PDFViewer::update_image(const QString& message)
+void PDFViewer::update_image(const QString& message, MovedAnnotation moved)
 {
     SAFE_METHOD;
     TRACE_FUNCTION_MSG("{} {} page:{}", document_->name(), message.toStdString(), page_.page_num);
@@ -1106,7 +1122,7 @@ void PDFViewer::update_image(const QString& message)
         }
 
         scaled_pixmap = preview_pixmap.scaled(label_->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    } else if (selected_annotation_moved_ && selected_annotation_) {
+    } else if (selected_annotation_moved_ && selected_annotation_ && moved == MovedAnnotation::Render) {
         // Render page with annotation at its new in memory position
         const Annotation* ann = nullptr;
         for (const auto& a : document_->annotations()) {
@@ -1226,8 +1242,6 @@ void PDFViewer::update_image(const QString& message)
     if (page_shown_at_device_size)
         scaled_pixmap.setDevicePixelRatio(devicePixelRatioF());
     label_->setPixmap(scaled_pixmap);
-    adjust_initial_subwindow_size();
-    // QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
 }
 
 
@@ -1398,28 +1412,6 @@ void PDFViewer::repaint_drag(double old_position, double new_position)
 }
 
 
-void PDFViewer::adjust_initial_subwindow_size()
-{
-    SAFE_METHOD;
-    TRACE_CALL;
-    REQUIRES(label_);
-
-    if (page_.is_empty())
-        return;
-
-    static bool first_time = true;
-    if (!first_time)
-        return;
-    first_time = false;
-
-    QSize max_size = parentWidget()->size();
-    QSize scaled_size = page_.size().scaled(max_size, Qt::KeepAspectRatio);
-    resize(scaled_size);
-    label_->resize(scaled_size);
-    setMinimumSize(1, 1);
-}
-
-
 Qt::AlignmentFlag PDFViewer::page_alignment() const
 {
     SAFE_METHOD;
@@ -1429,7 +1421,7 @@ Qt::AlignmentFlag PDFViewer::page_alignment() const
     switch (config_->page_location()) {
         case PageLocation::Left: return Qt::AlignmentFlag::AlignLeft;
         default: return Qt::AlignmentFlag::AlignHCenter;
-    };
+    }
 }
 
 
@@ -1442,7 +1434,7 @@ Qt::AlignmentFlag PDFViewer::page_vertical_alignment() const
     switch (config_->page_vertical_location()) {
         case PageVerticalLocation::Bottom: return Qt::AlignmentFlag::AlignBottom;
         default: return Qt::AlignmentFlag::AlignTop;
-    };
+    }
 }
 
 
@@ -1561,32 +1553,6 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         else if (v_align == Qt::AlignBottom)
             offset_y = label_size.height() - displayed_size.height();
 
-        int cursor_offset = 0;
-#ifdef Q_OS_WIN
-        int raw_bm_height = 0;
-        int raw_y_hotspot = 0;
-        bool is_color = false;
-        HCURSOR ibeam_cursor = LoadCursor(nullptr, IDC_IBEAM);
-        if (ibeam_cursor) {
-            ICONINFO icon_info;
-            if (GetIconInfo(ibeam_cursor, &icon_info)) {
-                is_color = icon_info.hbmColor != nullptr;
-                BITMAP bm;
-                if (GetObject(icon_info.hbmMask, sizeof(bm), &bm)) {
-                    raw_bm_height = bm.bmHeight;
-                    raw_y_hotspot = static_cast<int>(icon_info.yHotspot);
-                    int cursor_height = is_color ? bm.bmHeight : bm.bmHeight / 2;
-                    cursor_offset = cursor_height - static_cast<int>(icon_info.yHotspot);
-                }
-                if (icon_info.hbmMask)
-                    DeleteObject(icon_info.hbmMask);
-                if (icon_info.hbmColor)
-                    DeleteObject(icon_info.hbmColor);
-            }
-        }
-        logger::info("mousePressEvent: IBeam bmHeight={} yHotspot={} is_color={} computed_offset={}", raw_bm_height,
-                     raw_y_hotspot, is_color, cursor_offset);
-#endif
         QPoint editor_pos(event->pos().x(), event->pos().y());
 
         last_click_display_pos_ = QPoint(event->pos().x() - offset_x, event->pos().y() - offset_y);
@@ -1606,31 +1572,27 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         float points_to_pixels = static_cast<float>(displayed_size.width()) / effective_pdf_width;
         annotation_editor_->set_dpi_scale(points_to_pixels);
 
-        logger::info("mousePressEvent annotation: event_pos=({},{}) label_size=({},{}) pixmap_size=({},{})",
-                     event->pos().x(), event->pos().y(), label_size.width(), label_size.height(), displayed.width(),
-                     displayed.height());
-        logger::info("mousePressEvent annotation: offset=({},{}) editor_pos=({},{})", offset_x, offset_y,
-                     editor_pos.x(), editor_pos.y());
-        logger::info(
+        logger::debug("mousePressEvent annotation: event_pos=({},{}) label_size=({},{}) pixmap_size=({},{})",
+                      event->pos().x(), event->pos().y(), label_size.width(), label_size.height(), displayed.width(),
+                      displayed.height());
+        logger::debug("mousePressEvent annotation: offset=({},{}) editor_pos=({},{})", offset_x, offset_y,
+                      editor_pos.x(), editor_pos.y());
+        logger::debug(
             "mousePressEvent annotation: zoom_to_content={} effective_pdf_width={:.1f} points_to_pixels={:.3f}",
             config_->zoom_to_content(), effective_pdf_width, points_to_pixels);
         QPoint label_corner = label_->mapToParent(QPoint(0, 0));
-        logger::info("mousePressEvent annotation: label_corner(0,0)=({},{}) label_corner(offset)=({},{})",
-                     label_corner.x(), label_corner.y(), label_->mapToParent(QPoint(offset_x, offset_y)).x(),
-                     label_->mapToParent(QPoint(offset_x, offset_y)).y());
-        logger::info("mousePressEvent annotation: last_click_target page={} x={:.1f} y={:.1f}",
-                     last_click_target_.page_num, last_click_target_.points_x, last_click_target_.points_y);
+        logger::debug("mousePressEvent annotation: label_corner(0,0)=({},{}) label_corner(offset)=({},{})",
+                      label_corner.x(), label_corner.y(), label_->mapToParent(QPoint(offset_x, offset_y)).x(),
+                      label_->mapToParent(QPoint(offset_x, offset_y)).y());
+        logger::debug("mousePressEvent annotation: last_click_target page={} x={:.1f} y={:.1f}",
+                      last_click_target_.page_num, last_click_target_.points_x, last_click_target_.points_y);
 
         if (pending_music_symbol_ != no_music_symbol) {
-            // The IBeam cursor compensation above shifts last_click_target_.points_y
-            // downward in PDF coords to match where users perceive the IBeam
-            // hotspot. With the crosshair cursor used for music symbols, the
-            // hotspot is the actual click point, so undo that shift here.
-            ClickTarget raw = get_click_target(event);
             const FontInfo& fi = config_->annotation_font();
             auto [cr, cg, cb] = fi.color;
-            if (!document_->add_music_symbol_annotation(raw.page_num, raw.points_x, raw.points_y, pending_music_symbol_,
-                                                        fi.size, cr, cg, cb))
+            if (!document_->add_music_symbol_annotation(last_click_target_.page_num, last_click_target_.points_x,
+                                                        last_click_target_.points_y, pending_music_symbol_, fi.size, cr,
+                                                        cg, cb))
                 report_save_failure();
             // Redraw so the new symbol appears now rather than on the next page change.
             get_page(renderer_.current_index());
@@ -2574,8 +2536,8 @@ Handle PDFViewer::find_annotation_at_point(QMouseEvent* event) const
         return Handle();
 
     // Check all annotations on the clicked page
-    logger::info("find_annotation_at_point: click at page={} x={:.1f} y={:.1f}", click.page_num, click.points_x,
-                 click.points_y);
+    logger::debug("find_annotation_at_point: click at page={} x={:.1f} y={:.1f}", click.page_num, click.points_x,
+                  click.points_y);
     for (const auto& annotation : document_->annotations()) {
         if (annotation.page_num_ != click.page_num)
             continue;
@@ -2589,17 +2551,17 @@ Handle PDFViewer::find_annotation_at_point(QMouseEvent* event) const
         float annot_top = annotation.rect_top_pdf_ + pad;
         float annot_bottom = annotation.rect_top_pdf_ - annotation.height_ - pad;
 
-        logger::info("  annotation '{}': x={:.1f} y={:.1f} bounds=[{:.1f},{:.1f}]-[{:.1f},{:.1f}]", annotation.text_,
-                     annotation.x_, annotation.y_, annot_left, annot_bottom, annot_right, annot_top);
+        logger::debug("  annotation '{}': x={:.1f} y={:.1f} bounds=[{:.1f},{:.1f}]-[{:.1f},{:.1f}]", annotation.text_,
+                      annotation.x_, annotation.y_, annot_left, annot_bottom, annot_right, annot_top);
 
         if (click.points_x >= annot_left && click.points_x <= annot_right && click.points_y >= annot_bottom &&
             click.points_y <= annot_top) {
-            logger::info("  -> HIT");
+            logger::debug("  -> HIT");
             return annotation.handle_;
         }
     }
 
-    logger::info("  -> no annotation found");
+    logger::debug("  -> no annotation found");
     return Handle(); // No annotation found
 }
 
@@ -2755,12 +2717,7 @@ void PDFViewer::move_selected_annotation(int dx_pixels, int dy_pixels)
 
     document_->move_annotation_in_memory(selected_annotation_, new_x, new_y);
     selected_annotation_moved_ = true;
-    // Render the selection box at the new position without rendering the
-    // page image, which would open MuPDF and load the page again.
-    // Temporarily clear moved_ so update_image() uses the cached page image.
-    selected_annotation_moved_ = false;
-    update_image();
-    selected_annotation_moved_ = true;
+    update_image({}, MovedAnnotation::KeepPageImage);
 }
 
 
@@ -2772,15 +2729,6 @@ void PDFViewer::flush_pending_annotation_move()
     if (!selected_annotation_moved_ || !selected_annotation_ || !document_)
         return;
 
-    // Find the page number before saving
-    int page_num = -1;
-    for (const auto& ann : document_->annotations()) {
-        if (ann.handle_ == selected_annotation_) {
-            page_num = ann.page_num_;
-            break;
-        }
-    }
-
     bool saved = document_->save_moved_annotation(selected_annotation_, selected_annotation_original_x_,
                                                   selected_annotation_original_y_);
     selected_annotation_moved_ = false;
@@ -2790,8 +2738,7 @@ void PDFViewer::flush_pending_annotation_move()
     }
 
     // Reload page so annotation renders in new position
-    if (page_num > 0)
-        get_page(renderer_.current_index());
+    get_page(renderer_.current_index());
 }
 
 
