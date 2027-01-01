@@ -128,13 +128,18 @@ static optional<fs::path> lookup_font_in_hive(HKEY hive, const string& font_fami
         if (result == ERROR_NO_MORE_ITEMS)
             break;
 
-        if (result != ERROR_SUCCESS) {
+        if (result != ERROR_SUCCESS || type != REG_SZ) {
             index++;
             continue;
         }
 
         QString reg_font_name = QString::fromWCharArray(value_name);
-        QString reg_font_file = QString::fromWCharArray(reinterpret_cast<wchar_t*>(value_data));
+
+        // Registry string data need not end in a null, so its length comes from data_size. A stored null is dropped.
+        auto file_length = static_cast<qsizetype>(data_size / sizeof(wchar_t));
+        QString reg_font_file = QString::fromWCharArray(reinterpret_cast<const wchar_t*>(value_data), file_length);
+        if (reg_font_file.endsWith(QChar(u'\0')))
+            reg_font_file.chop(1);
 
         if (reg_font_name.contains(search_family, Qt::CaseInsensitive)) {
             auto candidate = path_from_qstring(reg_font_file);
@@ -179,33 +184,34 @@ optional<fs::path> lookup_font_file(const string& font_family)
 
 string normalize_to_base14_font(const string& pdf_font_name)
 {
-    // Handle short MuPDF font names and map to proper Base-14 names
-    if (pdf_font_name == "Helv" || pdf_font_name.starts_with("Helvetica"))
-        return "Helvetica";
+    // Handle short MuPDF font names and map to proper Base-14 names. The style names of a family are tested before
+    // the family prefix, which would also match them.
     if (pdf_font_name == "Helv-Bold" || pdf_font_name == "Helvetica-Bold")
         return "Helvetica-Bold";
     if (pdf_font_name == "Helv-Oblique" || pdf_font_name == "Helvetica-Oblique")
         return "Helvetica-Oblique";
     if (pdf_font_name == "Helv-BoldOblique" || pdf_font_name == "Helvetica-BoldOblique")
         return "Helvetica-BoldOblique";
+    if (pdf_font_name == "Helv" || pdf_font_name.starts_with("Helvetica"))
+        return "Helvetica";
 
-    if (pdf_font_name == "Cour" || pdf_font_name.starts_with("Courier"))
-        return "Courier";
     if (pdf_font_name == "Cour-Bold" || pdf_font_name == "Courier-Bold")
         return "Courier-Bold";
     if (pdf_font_name == "Cour-Oblique" || pdf_font_name == "Courier-Oblique")
         return "Courier-Oblique";
     if (pdf_font_name == "Cour-BoldOblique" || pdf_font_name == "Courier-BoldOblique")
         return "Courier-BoldOblique";
+    if (pdf_font_name == "Cour" || pdf_font_name.starts_with("Courier"))
+        return "Courier";
 
-    if (pdf_font_name == "TiRo" || pdf_font_name.starts_with("Times"))
-        return "Times-Roman";
     if (pdf_font_name == "TiRo-Bold" || pdf_font_name == "Times-Bold")
         return "Times-Bold";
     if (pdf_font_name == "TiRo-Italic" || pdf_font_name == "Times-Italic")
         return "Times-Italic";
     if (pdf_font_name == "TiRo-BoldItalic" || pdf_font_name == "Times-BoldItalic")
         return "Times-BoldItalic";
+    if (pdf_font_name == "TiRo" || pdf_font_name.starts_with("Times"))
+        return "Times-Roman";
 
     if (pdf_font_name == "Symb" || pdf_font_name == "Symbol")
         return "Symbol";
@@ -221,7 +227,7 @@ float text_width(const string& pdf_font_name, float font_size, const string& tex
     string base14_name = normalize_to_base14_font(pdf_font_name);
     fz_context* ctx = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
     if (!ctx) {
-        logger::error("mupdf_measure_text_width: failed to create context");
+        logger::error("text_width: failed to create context");
         return 0.0f;
     }
 
@@ -232,13 +238,14 @@ float text_width(const string& pdf_font_name, float font_size, const string& tex
     {
         font = fz_new_base14_font(ctx, base14_name.c_str());
         if (!font) {
-            logger::error("mupdf_measure_text_width: failed to load font '{}'", base14_name);
+            logger::error("text_width: failed to load font '{}'", base14_name);
         } else {
-            // Measure each character. fz_advance_glyph returns width in em units (1.0 = font_size)
+            // Measure each UTF-8 character. fz_advance_glyph returns width in em units (1.0 = font_size)
             const char* s = text.c_str();
             while (*s) {
-                int c = static_cast<unsigned char>(*s++);
-                int glyph = fz_encode_character(ctx, font, c);
+                int rune = 0;
+                s += fz_chartorune(&rune, s);
+                int glyph = fz_encode_character(ctx, font, rune);
                 width += fz_advance_glyph(ctx, font, glyph, 0);
             }
             // Scale by font size to get points
@@ -252,7 +259,7 @@ float text_width(const string& pdf_font_name, float font_size, const string& tex
     }
     fz_catch(ctx)
     {
-        logger::error("mupdf_measure_text_width: exception measuring text");
+        logger::error("text_width: exception measuring text");
     }
 
     fz_drop_context(ctx);
@@ -264,7 +271,7 @@ float text_height(const string& pdf_font_name, float font_size)
     string base14_name = normalize_to_base14_font(pdf_font_name);
     fz_context* ctx = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
     if (!ctx) {
-        logger::error("mupdf_measure_text_height: failed to create context");
+        logger::error("text_height: failed to create context");
         return font_size; // Fallback
     }
 
@@ -275,7 +282,7 @@ float text_height(const string& pdf_font_name, float font_size)
     {
         font = fz_new_base14_font(ctx, base14_name.c_str());
         if (!font) {
-            logger::error("mupdf_measure_text_height: failed to load font '{}'", base14_name);
+            logger::error("text_height: failed to load font '{}'", base14_name);
         } else {
             // ascender and descender are in em units
             // Note: descender is typically negative
@@ -291,7 +298,7 @@ float text_height(const string& pdf_font_name, float font_size)
     }
     fz_catch(ctx)
     {
-        logger::error("mupdf_measure_text_height: exception getting font metrics");
+        logger::error("text_height: exception getting font metrics");
     }
 
     fz_drop_context(ctx);
@@ -303,7 +310,7 @@ float font_ascent(const string& pdf_font_name, float font_size)
     string base14_name = normalize_to_base14_font(pdf_font_name);
     fz_context* ctx = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
     if (!ctx) {
-        logger::error("mupdf_font_ascent: failed to create context");
+        logger::error("font_ascent: failed to create context");
         return font_size * 0.8f; // Reasonable fallback
     }
 
@@ -314,7 +321,7 @@ float font_ascent(const string& pdf_font_name, float font_size)
     {
         font = fz_new_base14_font(ctx, base14_name.c_str());
         if (!font) {
-            logger::error("mupdf_font_ascent: failed to load font '{}'", base14_name);
+            logger::error("font_ascent: failed to load font '{}'", base14_name);
         } else {
             ascent = fz_font_ascender(ctx, font) * font_size;
         }
@@ -326,7 +333,7 @@ float font_ascent(const string& pdf_font_name, float font_size)
     }
     fz_catch(ctx)
     {
-        logger::error("mupdf_font_ascent: exception getting font metrics");
+        logger::error("font_ascent: exception getting font metrics");
     }
 
     fz_drop_context(ctx);
@@ -338,7 +345,7 @@ float font_descent(const string& pdf_font_name, float font_size)
     string base14_name = normalize_to_base14_font(pdf_font_name);
     fz_context* ctx = fz_new_context(nullptr, nullptr, FZ_STORE_DEFAULT);
     if (!ctx) {
-        logger::error("mupdf_font_descent: failed to create context");
+        logger::error("font_descent: failed to create context");
         return font_size * 0.2f; // Reasonable fallback
     }
 
@@ -349,7 +356,7 @@ float font_descent(const string& pdf_font_name, float font_size)
     {
         font = fz_new_base14_font(ctx, base14_name.c_str());
         if (!font) {
-            logger::error("mupdf_font_descent: failed to load font '{}'", base14_name);
+            logger::error("font_descent: failed to load font '{}'", base14_name);
         } else {
             // descender is negative in MuPDF, return as positive
             descent = -fz_font_descender(ctx, font) * font_size;
@@ -362,7 +369,7 @@ float font_descent(const string& pdf_font_name, float font_size)
     }
     fz_catch(ctx)
     {
-        logger::error("mupdf_font_descent: exception getting font metrics");
+        logger::error("font_descent: exception getting font metrics");
     }
 
     fz_drop_context(ctx);

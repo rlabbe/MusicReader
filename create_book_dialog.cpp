@@ -152,7 +152,10 @@ void CreateBookDialog::on_create()
     }
 
     bool overwrite = overwrite_checkbox_->isChecked();
-    BookConfirmFn confirm = [this, overwrite](const vector<fs::path>& existing_files) {
+
+    // Set when the user declines to replace the files the build would overwrite.
+    bool overwrite_declined = false;
+    BookConfirmFn confirm = [this, overwrite, &overwrite_declined](const vector<fs::path>& existing_files) {
         if (overwrite)
             return true;
 
@@ -173,7 +176,7 @@ void CreateBookDialog::on_create()
         if (main_window_->display_query(text))
             return true;
 
-        overwrite_declined_ = true;
+        overwrite_declined = true;
         return false;
     };
 
@@ -208,7 +211,7 @@ void CreateBookDialog::on_create()
 
     if (!built) {
         status_label_->clear();
-        if (!overwrite_declined_)
+        if (!overwrite_declined)
             report_failure(QString::fromStdString(error));
         return;
     }

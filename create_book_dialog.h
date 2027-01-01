@@ -42,9 +42,6 @@ private:
     QPushButton* create_button_ = nullptr;
     QPushButton* cancel_button_ = nullptr;
 
-    // Set when the user declines to replace the files the build would overwrite.
-    bool overwrite_declined_ = false;
-
     // True while build_book runs, so reject can ignore Escape.
     bool building_ = false;
 
