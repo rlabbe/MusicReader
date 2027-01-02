@@ -250,11 +250,7 @@ void PDFViewer::keyPressEvent(QKeyEvent* event)
 
     if (key == Qt::Key_Delete || key == Qt::Key_Backspace) {
         if (selected_annotation_) {
-            if (document_->remove_annotation(selected_annotation_)) {
-                clear_selection();
-                get_page(renderer_.current_index());
-            } else
-                report_save_failure();
+            delete_shortcut();
             event->accept();
             return;
         }
@@ -496,10 +492,12 @@ void PDFViewer::delete_shortcut()
     TRACE_FUNCTION;
 
     if (selected_annotation_ && document_) {
-        // If annotation was moved, save the move first so we delete at the correct PDF position
-        flush_pending_annotation_move();
-        if (!selected_annotation_) // the move was not saved
+        // If annotation was moved, save the move first so we delete at the correct PDF position. Only the save:
+        // a redraw would clear the selection before the delete.
+        if (!save_pending_annotation_move()) {
+            report_save_failure();
             return;
+        }
 
         logger::debug("Deleting annotation with handle {}", static_cast<int>(selected_annotation_));
         if (document_->remove_annotation(selected_annotation_)) {

@@ -1553,8 +1553,10 @@ bool Document::delete_annotation_from_pdf(const Annotation& ann)
 
         pdf_drop_page(ctx, page);
 
+        // Nothing was deleted, so nothing is saved, and the caller is told.
         if (!found) {
             logger::error("Annotation not found in PDF for deletion: '{}' at ({}, {})", ann.text_, ann.x_, ann.y_);
+            fz_throw(ctx, FZ_ERROR_ARGUMENT, "Annotation not found");
         }
 
         pdf_write_options opts = pdf_default_write_options;
