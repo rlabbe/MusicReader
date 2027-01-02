@@ -129,6 +129,7 @@ private:
     void create_status_bar();
 
     void update_memory_usage();
+    void update_background();
 
     void show_log_content();
 
@@ -247,6 +248,8 @@ private:
     QAction* bookmark_menu_action_ = nullptr;
     QToolBar* toolbar_ = nullptr;
     QComboBox* toolbar_page_selector_ = nullptr;
+    // The toolbar action that shows or hides toolbar_page_selector_.
+    QAction* toolbar_page_selector_action_ = nullptr;
 
     // The page labels toolbar_page_selector_ holds, so a page turn that keeps the same labels only moves the selection.
     std::vector<std::string> toolbar_page_displays_;

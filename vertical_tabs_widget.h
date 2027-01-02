@@ -2,7 +2,6 @@
 
 #include <QtWidgets>
 
-#include "clef_tab_widget.h"
 #include "detachable_tab_bar.h"
 
 class VerticalTabBar : public DetachableTabBar {
@@ -79,10 +78,10 @@ protected:
 };
 
 
-class VerticalTabsWidget : public ClefTabWidget {
+class VerticalTabsWidget : public QTabWidget {
 public:
     explicit VerticalTabsWidget(QWidget* parent = nullptr)
-        : ClefTabWidget(parent)
+        : QTabWidget(parent)
     {
         setTabBar(new VerticalTabBar(this));
         setTabPosition(QTabWidget::West);

@@ -354,6 +354,7 @@ shared_ptr<Document> MusicReader::open_pdf_document(const fs::path& filename)
 
         connect(doc.get(), &Document::bookmarks_loaded, this, [this]() {
             bookmark_panel_->populate();
+            update_background();
         });
         connect(doc.get(), &Document::undo_state_changed, this, &MusicReader::update_undo_actions);
         return doc;
@@ -414,16 +415,10 @@ void MusicReader::restore_open_documents()
     const auto docs_info = config_.open_documents();
     int num_docs = static_cast<int>(docs_info.size());
 
-    if (num_docs == 0)
+    if (num_docs == 0) {
+        update_background();
         return;
-
-    // The page is drawn at each width the layout passes through while tabs
-    // are added and the bookmark panel fills. The tab widget is shown again
-    // only once the layout is final.
-    tab_widget_->setUpdatesEnabled(false);
-    auto enable_updates = qScopeGuard([this] {
-        tab_widget_->setUpdatesEnabled(true);
-    });
+    }
 
     int tab_to_focus = config_.open_tab();
 
@@ -463,6 +458,7 @@ void MusicReader::restore_open_documents()
 
         num_docs = (int)documents.size();
         if (num_docs == 0) {
+            update_background();
             bookmark_panel_->adjust_width();
             config_.set_open_tab(-1);
             return;
@@ -493,6 +489,7 @@ void MusicReader::restore_open_documents()
     }
 
     bookmark_panel_->adjust_width();
+    update_background();
 }
 
 // SCREEN/DRAWING STUFF
@@ -1402,6 +1399,7 @@ void MusicReader::update_bookmark_panel()
     TRACE_FUNCTION;
 
     bookmark_panel_->populate();
+    update_background();
 }
 
 void MusicReader::go_to_bookmark(int page_num)
@@ -1528,6 +1526,7 @@ void MusicReader::show_page_count()
         toolbar_page_displays_.clear();
         toolbar_page_selector_->adjustSize();
         toolbar_page_selector_->blockSignals(false);
+        toolbar_page_selector_action_->setVisible(false);
         return;
     }
 
@@ -1550,6 +1549,7 @@ void MusicReader::show_page_count()
         toolbar_page_selector_->setCurrentIndex(index);
 
     toolbar_page_selector_->blockSignals(false);
+    toolbar_page_selector_action_->setVisible(true);
 }
 
 void MusicReader::on_toolbar_page_changed(int index_0_based)
@@ -1568,6 +1568,26 @@ void MusicReader::on_viewer_page_changed(int /*page_num*/)
     TRACE_FUNCTION;
 
     show_page_count();
+}
+
+void MusicReader::update_background()
+{
+    SAFE_METHOD;
+    TRACE_CALL;
+
+    if (tab_widget_->count() == 0) {
+        tab_widget_->setStyleSheet(R"(
+            background-image: url(":/MusicReader/images/gclef.png");
+            background-position: center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+        )");
+    } else {
+        // Remove the background image only, without wiping other styles
+        tab_widget_->setStyleSheet(R"(
+            background: none;
+        )");
+    }
 }
 
 void MusicReader::toggle_bookmark_panel()
@@ -2585,6 +2605,9 @@ void MusicReader::setup_UI()
 
     restore_window_state();
 
+    // hides background image if there are open documents
+    update_background();
+
     exit_button_ = new FullscreenExitButton(this);
     qApp->installEventFilter(this);
 
@@ -3227,7 +3250,11 @@ void MusicReader::create_toolbar()
     page_layout->addWidget(toolbar_page_selector_);
     page_layout->addStretch();
     page_container->setMaximumWidth(toolbar_page_selector_->sizeHint().width());
-    toolbar_->addWidget(page_container);
+    // Hidden until a document is shown. An empty combo box asks for a width
+    // of seven characters, which widens the toolbar; the toolbar then narrows
+    // once the selector holds page labels, and that resizes the page.
+    toolbar_page_selector_action_ = toolbar_->addWidget(page_container);
+    toolbar_page_selector_action_->setVisible(false);
 
     connect(toolbar_page_selector_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             &MusicReader::on_toolbar_page_changed);
