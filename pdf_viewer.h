@@ -142,6 +142,9 @@ private:
     // Returns false if the save failed; true if it succeeded or there was no
     // move to save.
     bool save_pending_annotation_move();
+
+    // Ends the drawing of a drag: the page is drawn again from its own render.
+    void drop_drag_images();
     void report_save_failure();
 
 
@@ -320,8 +323,6 @@ private:
     QPoint last_click_display_pos_;             // Display coordinates of last click for crosshair
     std::optional<QPixmap> preview_page_image_; // page_.img with the preview annotation drawn in
     Handle selected_annotation_;
-    float selected_annotation_original_x_ = 0.0f;
-    float selected_annotation_original_y_ = 0.0f;
     bool selected_annotation_moved_ = false;
 
     // The drag images of the selected annotation, one for each whole page

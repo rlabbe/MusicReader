@@ -648,6 +648,7 @@ bool Document::add_music_symbol_annotation(int page_num,
     ann.symbol_ = symbol_codepoint;
     // Mirror the saved /Rect: top in PDF Y-up = baseline + ascent.
     ann.rect_top_pdf_ = baseline_y + m.ascent;
+    ann.set_file_position();
 
     {
         lock_guard<recursive_mutex> lock(bookmark_mutex_);
@@ -683,17 +684,24 @@ bool Document::change_annotation_font(const Handle& handle, const FontInfo& new_
     }
 
     if (!is_music) {
-        // update_annotation_in_pdf already handles font changes
-        // via pdf_set_annot_default_appearance + pdf_update_annot.
+        // update_annotation_in_pdf lays the text out in the new font and
+        // returns the rect it wrote, which the in memory annotation takes.
         Annotation new_ann = *old_ann;
         new_ann.font_info_ = new_font;
-        {
+        bool ok = update_annotation_in_pdf(*old_ann, new_ann);
+        if (ok) {
             lock_guard<recursive_mutex> lock(bookmark_mutex_);
             auto* annotation = find_annotation(handle);
-            if (annotation)
+            if (annotation) {
                 annotation->font_info_ = new_font;
+                annotation->y_ = new_ann.y_;
+                annotation->width_ = new_ann.width_;
+                annotation->height_ = new_ann.height_;
+                annotation->rect_top_pdf_ = new_ann.rect_top_pdf_;
+                annotation->file_x_ = new_ann.file_x_;
+                annotation->file_rect_top_ = new_ann.file_rect_top_;
+            }
         }
-        bool ok = update_annotation_in_pdf(*old_ann, new_ann);
         return ok;
     }
 
@@ -744,6 +752,8 @@ bool Document::change_annotation_font(const Handle& handle, const FontInfo& new_
             annotation->width_ = m.width;
             annotation->height_ = m.height;
             annotation->rect_top_pdf_ = baseline_y + m.ascent;
+            // The symbol was written again at the position in memory, so a move not yet saved is saved with it.
+            annotation->set_file_position();
         }
     }
 
@@ -815,30 +825,31 @@ void Document::move_annotation_in_memory(const Handle& handle, float new_x, floa
 }
 
 
-bool Document::save_moved_annotation(const Handle& handle, float original_x, float original_y)
+bool Document::save_moved_annotation(const Handle& handle)
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
 
     optional<Annotation> old_ann;
-    optional<Annotation> new_ann;
     {
         lock_guard<recursive_mutex> lock(bookmark_mutex_);
 
         auto* annotation = find_annotation(handle);
-        if (!annotation)
-            return false;
-
-        new_ann = *annotation;
+        if (!annotation || !annotation->is_moved())
+            return true;
         old_ann = *annotation;
-        old_ann->x_ = original_x;
-        old_ann->y_ = original_y;
-        // Reverse the in memory shift so old_ann reflects the saved /Rect (used
-        // by update_annotation_in_pdf to find the matching annotation on disk).
-        old_ann->rect_top_pdf_ -= (annotation->y_ - original_y);
     }
 
-    return update_annotation_in_pdf(*old_ann, *new_ann, /*preserve_appearance=*/true);
+    Annotation new_ann = *old_ann;
+    if (!update_annotation_in_pdf(*old_ann, new_ann, /*preserve_appearance=*/true))
+        return false;
+
+    lock_guard<recursive_mutex> lock(bookmark_mutex_);
+    if (auto* annotation = find_annotation(handle)) {
+        annotation->file_x_ = new_ann.file_x_;
+        annotation->file_rect_top_ = new_ann.file_rect_top_;
+    }
+    return true;
 }
 
 
@@ -860,6 +871,189 @@ static void append_winansi_string(fz_context* ctx, fz_buffer* buf, const string&
             fz_append_printf(ctx, buf, "%c", c);
     }
     fz_append_string(ctx, buf, ")");
+}
+
+
+// Ink extent above and below the baseline, and advance width, of text in the Base-14 face of font, in PDF
+// points. All 0 for text with no glyphs.
+struct TextMetrics {
+    float ink_ascent = 0.0f;
+    float ink_descent = 0.0f;
+    float width = 0.0f;
+};
+
+// A MuPDF exception is a longjmp, which runs no destructors. A font name held across MuPDF calls is therefore
+// copied into a fixed buffer, which has none.
+static array<char, 32> base14_name(const FontInfo& font)
+{
+    array<char, 32> name {};
+    string normalized = normalize_to_base14_font(font.family);
+    normalized.copy(name.data(), name.size() - 1);
+    return name;
+}
+
+static TextMetrics measure_text(fz_context* ctx, const string& text, const FontInfo& font)
+{
+    TextMetrics metrics;
+    array<char, 32> face_name = base14_name(font);
+    fz_font* face = nullptr;
+    fz_var(face);
+    fz_try(ctx)
+    {
+        // Null for a name that is not a Base-14 font; the text then measures 0.
+        face = fz_new_base14_font(ctx, face_name.data());
+        const char* p = text.c_str();
+        const char* end = face ? p + text.size() : p;
+        bool any = false;
+        while (p < end) {
+            int rune = 0;
+            int n = fz_chartorune(&rune, p);
+            int gid = fz_encode_character(ctx, face, rune);
+            fz_rect gb = fz_bound_glyph(ctx, face, gid, fz_identity);
+            float a = gb.y1 * font.size;
+            float d = -gb.y0 * font.size;
+            metrics.width += fz_advance_glyph(ctx, face, gid, false) * font.size;
+            if (!any) {
+                metrics.ink_ascent = a;
+                metrics.ink_descent = d;
+                any = true;
+            } else {
+                metrics.ink_ascent = max(metrics.ink_ascent, a);
+                metrics.ink_descent = max(metrics.ink_descent, d);
+            }
+            p += n;
+        }
+    }
+    fz_always(ctx)
+    {
+        fz_drop_font(ctx, face);
+    }
+    fz_catch(ctx)
+    {
+        fz_rethrow(ctx);
+    }
+    return metrics;
+}
+
+
+// The rectangle write_text_annotation gave the text, in PDF points: its width and height, and the ink ascent,
+// the distance from the baseline up to the /Rect top.
+struct TextLayout {
+    float ink_ascent = 0.0f;
+    float width = 0.0f;
+    float height = 0.0f;
+};
+
+// Writes text in font to the FreeText annotation annot, with its baseline starting at x, baseline_y (PDF points,
+// y up) on a page page_height points tall: a /Rect that fits the ink, /Contents, /DA, and an appearance stream
+// drawn with the Base-14 face of font. Text with no glyphs gets a rect font.size tall and fallback_width wide.
+// Adding, previewing and refonting a text annotation all lay it out here, so they draw the same text.
+static TextLayout write_text_annotation(fz_context* ctx,
+                                        pdf_document* pdf,
+                                        pdf_annot* annot,
+                                        const string& text,
+                                        const FontInfo& font,
+                                        float x,
+                                        float baseline_y,
+                                        float page_height,
+                                        float fallback_width)
+{
+    // The names and /DA string are made before any MuPDF call, in fixed buffers, so a MuPDF throw leaks nothing.
+    auto [cr, cg, cb] = font.color;
+    float color[3] = {cr / 255.0f, cg / 255.0f, cb / 255.0f};
+    array<char, 32> face_name = base14_name(font);
+    array<char, 128> da {};
+    size_t da_size = 0;
+    {
+        string mupdf_font_name = pdf_font_to_mupdf_font(font.family);
+        da_size = format_to_n(da.data(), da.size() - 1, "/{} {:.2f} Tf {:.3f} {:.3f} {:.3f} rg", mupdf_font_name,
+                              font.size, color[0], color[1], color[2])
+                      .size;
+        da_size = min(da_size, da.size() - 1);
+    }
+
+    TextMetrics metrics = measure_text(ctx, text, font);
+
+    // Per-glyph ink bounds give a tight rect. pdf_update_annot sizes the rect from the font's declared bbox,
+    // which for synthesised Base-14 fonts can be 2-3x the visual glyph height.
+    TextLayout layout;
+    layout.ink_ascent = metrics.ink_ascent;
+    layout.height = metrics.ink_ascent + metrics.ink_descent;
+    if (layout.height <= 0.0f)
+        layout.height = font.size;
+    layout.width = metrics.width > 0.0f ? metrics.width : fallback_width;
+
+    float rect_y0 = page_height - baseline_y - metrics.ink_ascent;
+    pdf_set_annot_rect(ctx, annot, fz_make_rect(x, rect_y0, x + layout.width, rect_y0 + layout.height));
+    pdf_set_annot_contents(ctx, annot, text.c_str());
+
+    // /DA for compatibility with other PDF editors.
+    pdf_dict_put_string(ctx, pdf_annot_obj(ctx, annot), PDF_NAME(DA), da.data(), da_size);
+
+    fz_buffer* ap_buf = nullptr;
+    pdf_obj* ap_res = nullptr;
+    fz_var(ap_buf);
+    fz_var(ap_res);
+    fz_try(ctx)
+    {
+        // The form's origin is the rect's bottom left, ink_descent below the baseline, so the text is drawn
+        // at form y = ink_descent.
+        ap_buf = fz_new_buffer(ctx, 256);
+        fz_append_string(ctx, ap_buf, "q\n");
+        fz_append_printf(ctx, ap_buf, "%.3f %.3f %.3f rg\n", color[0], color[1], color[2]);
+        fz_append_string(ctx, ap_buf, "BT\n");
+        fz_append_printf(ctx, ap_buf, "/F1 %.2f Tf\n", font.size);
+        fz_append_printf(ctx, ap_buf, "0 %.2f Td\n", metrics.ink_descent);
+        append_winansi_string(ctx, ap_buf, text);
+        fz_append_string(ctx, ap_buf, " Tj\n");
+        fz_append_string(ctx, ap_buf, "ET\n");
+        fz_append_string(ctx, ap_buf, "Q\n");
+
+        // Resource dict: a simple /Type1 font pointing at the Base-14 font. Each dict is made inside its parent,
+        // so ap_res owns it from the start.
+        ap_res = pdf_new_dict(ctx, pdf, 1);
+        pdf_obj* ap_res_font = pdf_dict_put_dict(ctx, ap_res, PDF_NAME(Font), 1);
+        pdf_obj* ap_font_dict = pdf_dict_puts_dict(ctx, ap_res_font, "F1", 4);
+        pdf_dict_put(ctx, ap_font_dict, PDF_NAME(Type), PDF_NAME(Font));
+        pdf_dict_put(ctx, ap_font_dict, PDF_NAME(Subtype), PDF_NAME(Type1));
+        pdf_dict_put_name(ctx, ap_font_dict, PDF_NAME(BaseFont), face_name.data());
+        pdf_dict_put(ctx, ap_font_dict, PDF_NAME(Encoding), PDF_NAME(WinAnsiEncoding));
+
+        fz_rect bbox = fz_make_rect(0, 0, layout.width, layout.height);
+        pdf_set_annot_appearance(ctx, annot, "N", nullptr, fz_identity, bbox, ap_res, ap_buf);
+    }
+    fz_always(ctx)
+    {
+        fz_drop_buffer(ctx, ap_buf);
+        pdf_drop_obj(ctx, ap_res);
+    }
+    fz_catch(ctx)
+    {
+        fz_rethrow(ctx);
+    }
+    return layout;
+}
+
+
+// The FreeText annotation of page, page_height points tall, that is ann in the PDF file: its /Rect is at ann's
+// file position, within 1 point, and its /Contents is ann's text. A music symbol matches by position alone: SMuFL
+// codepoints do not reliably round trip through PDF text strings, and a single glyph at an exact rect is unique
+// enough. Null if there is none. The page holds the reference.
+static pdf_annot* find_annotation_in_file(fz_context* ctx, pdf_page* page, float page_height, const Annotation& ann)
+{
+    constexpr float tolerance = 1.0f;
+    float rect_y0 = page_height - ann.file_rect_top_;
+    for (pdf_annot* annot = pdf_first_annot(ctx, page); annot; annot = pdf_next_annot(ctx, annot)) {
+        if (pdf_annot_type(ctx, annot) != PDF_ANNOT_FREE_TEXT)
+            continue;
+        fz_rect rect = pdf_annot_rect(ctx, annot);
+        if (abs(rect.x0 - ann.file_x_) >= tolerance || abs(rect.y0 - rect_y0) >= tolerance)
+            continue;
+        const char* contents = pdf_annot_contents(ctx, annot);
+        if (ann.is_music_symbol_ || (contents && ann.text_ == contents))
+            return annot;
+    }
+    return nullptr;
 }
 
 
@@ -899,79 +1093,16 @@ QImage Document::render_page_with_preview_annotation(int page_num, int width_px,
         return QImage();
     }
 
-    fz_font* prev_font = nullptr;
-    fz_buffer* prev_buf = nullptr;
-    pdf_obj* prev_res = nullptr;
+    // pdf_create_annot returns a reference the caller drops; pdf_delete_annot drops only the page's reference.
+    pdf_annot* annot = nullptr;
+    fz_var(annot);
     fz_try(ctx)
     {
         fz_rect page_bounds = fz_bound_page(ctx, (fz_page*)page);
         float page_height = page_bounds.y1 - page_bounds.y0;
-        pdf_annot* annot = pdf_create_annot(ctx, page, PDF_ANNOT_FREE_TEXT);
-
-        // Tight rect + manual appearance so preview matches add_annotation_to_pdf.
-        float font_size = preview_annotation.font_info_.size;
-        string base14_name = normalize_to_base14_font(preview_annotation.font_info_.family);
-        auto [cr, cg, cb] = preview_annotation.font_info_.color;
-        float color[3] = {cr / 255.0f, cg / 255.0f, cb / 255.0f};
-
-        prev_font = fz_new_base14_font(ctx, base14_name.c_str());
-        float ink_ascent = 0.0f, ink_descent = 0.0f, ink_width = 0.0f;
-        if (prev_font) {
-            const char* p = preview_annotation.text_.c_str();
-            const char* end = p + preview_annotation.text_.size();
-            bool any = false;
-            while (p < end) {
-                int rune = 0;
-                int n = fz_chartorune(&rune, p);
-                int gid = fz_encode_character(ctx, prev_font, rune);
-                fz_rect gb = fz_bound_glyph(ctx, prev_font, gid, fz_identity);
-                float a = gb.y1 * font_size;
-                float d = -gb.y0 * font_size;
-                ink_width += fz_advance_glyph(ctx, prev_font, gid, false) * font_size;
-                if (!any) {
-                    ink_ascent = a;
-                    ink_descent = d;
-                    any = true;
-                } else {
-                    ink_ascent = max(ink_ascent, a);
-                    ink_descent = max(ink_descent, d);
-                }
-                p += n;
-            }
-        }
-        float ink_height = ink_ascent + ink_descent;
-        if (ink_height <= 0.0f)
-            ink_height = font_size;
-        float used_width = ink_width > 0.0f ? ink_width : preview_annotation.width_;
-        float baseline_screen = page_height - preview_annotation.y_;
-        float rect_y0 = baseline_screen - ink_ascent;
-        float rect_y1 = rect_y0 + ink_height;
-        fz_rect rect = fz_make_rect(preview_annotation.x_, rect_y0, preview_annotation.x_ + used_width, rect_y1);
-        pdf_set_annot_rect(ctx, annot, rect);
-        pdf_set_annot_contents(ctx, annot, preview_annotation.text_.c_str());
-
-        prev_buf = fz_new_buffer(ctx, 256);
-        fz_append_string(ctx, prev_buf, "q\n");
-        fz_append_printf(ctx, prev_buf, "%.3f %.3f %.3f rg\n", color[0], color[1], color[2]);
-        fz_append_string(ctx, prev_buf, "BT\n");
-        fz_append_printf(ctx, prev_buf, "/F1 %.2f Tf\n", font_size);
-        fz_append_printf(ctx, prev_buf, "0 %.2f Td\n", ink_descent);
-        append_winansi_string(ctx, prev_buf, preview_annotation.text_);
-        fz_append_string(ctx, prev_buf, " Tj\n");
-        fz_append_string(ctx, prev_buf, "ET\n");
-        fz_append_string(ctx, prev_buf, "Q\n");
-
-        prev_res = pdf_new_dict(ctx, pdf, 1);
-        pdf_obj* p_font_dict = pdf_new_dict(ctx, pdf, 3);
-        pdf_dict_put(ctx, p_font_dict, PDF_NAME(Type), PDF_NAME(Font));
-        pdf_dict_put(ctx, p_font_dict, PDF_NAME(Subtype), PDF_NAME(Type1));
-        pdf_dict_put_name(ctx, p_font_dict, PDF_NAME(BaseFont), base14_name.c_str());
-        pdf_dict_put(ctx, p_font_dict, PDF_NAME(Encoding), PDF_NAME(WinAnsiEncoding));
-        pdf_obj* p_res_font = pdf_dict_put_dict(ctx, prev_res, PDF_NAME(Font), 1);
-        pdf_dict_puts_drop(ctx, p_res_font, "F1", p_font_dict);
-
-        fz_rect bbox = fz_make_rect(0, 0, used_width, ink_height);
-        pdf_set_annot_appearance(ctx, annot, "N", nullptr, fz_identity, bbox, prev_res, prev_buf);
+        annot = pdf_create_annot(ctx, page, PDF_ANNOT_FREE_TEXT);
+        write_text_annotation(ctx, pdf, annot, preview_annotation.text_, preview_annotation.font_info_,
+                              preview_annotation.x_, preview_annotation.y_, page_height, preview_annotation.width_);
 
         // Now render the page (including the in memory annotation)
         float scale = render_dpi(page_num, width_px) / 72.0f;
@@ -992,32 +1123,23 @@ QImage Document::render_page_with_preview_annotation(int page_num, int width_px,
 
         // Delete the temporary annotation before closing.
         pdf_delete_annot(ctx, page, annot);
+    }
+    fz_always(ctx)
+    {
+        pdf_drop_annot(ctx, annot);
         pdf_drop_page(ctx, page);
     }
     fz_catch(ctx)
     {
         logger::error("MuPDF exception rendering preview annotation on page {}: {}", page_num, fz_caught_message(ctx));
-        if (page)
-            pdf_drop_page(ctx, page);
     }
-
-    if (prev_font)
-        fz_drop_font(ctx, prev_font);
-    if (prev_buf)
-        fz_drop_buffer(ctx, prev_buf);
-    if (prev_res)
-        pdf_drop_obj(ctx, prev_res);
 
     close_fitz(ctx, doc);
     return result;
 }
 
 
-Document::AnnotationDragImages Document::render_annotation_drag_images(int page_num,
-                                                                       int width_px,
-                                                                       const Handle& handle,
-                                                                       float original_x,
-                                                                       float original_y)
+Document::AnnotationDragImages Document::render_annotation_drag_images(int page_num, int width_px, const Handle& handle)
 {
     SAFE_METHOD;
     TRACE_CALL;
@@ -1072,32 +1194,7 @@ Document::AnnotationDragImages Document::render_annotation_drag_images(int page_
     {
         fz_rect page_bounds = fz_bound_page(ctx, (fz_page*)page);
         float page_height = page_bounds.y1 - page_bounds.y0;
-
-        // rect_top_pdf_ is the /Rect top at the in memory position: it moves
-        // with y_ (see move_annotation_in_memory). The file holds the /Rect at
-        // the original position, which is found by undoing that shift, as
-        // update_annotation_in_pdf does for the save.
-        float old_rect_y0 = page_height - (ann->rect_top_pdf_ - (ann->y_ - original_y));
-
-        // Find the matching PDF annotation using original position
-        pdf_annot* target = nullptr;
-        pdf_annot* annot = pdf_first_annot(ctx, page);
-        while (annot && !target) {
-            if (pdf_annot_type(ctx, annot) == PDF_ANNOT_FREE_TEXT) {
-                fz_rect annot_rect = pdf_annot_rect(ctx, annot);
-                const char* contents = pdf_annot_contents(ctx, annot);
-
-                constexpr float tolerance = 1.0f;
-                bool x_match = abs(annot_rect.x0 - original_x) < tolerance;
-                bool y_match = abs(annot_rect.y0 - old_rect_y0) < tolerance;
-                bool text_match = ann->is_music_symbol_ ? true : (contents && ann->text_ == contents);
-
-                if (x_match && y_match && text_match)
-                    target = annot;
-            }
-            if (!target)
-                annot = pdf_next_annot(ctx, annot);
-        }
+        pdf_annot* target = find_annotation_in_file(ctx, page, page_height, *ann);
 
         // The same transform as get_page, so both images match its pixels.
         float scale = render_dpi(page_num, width_px) / 72.0f;
@@ -1119,8 +1216,8 @@ Document::AnnotationDragImages Document::render_annotation_drag_images(int page_
             pdf_set_annot_flags(ctx, target, pdf_annot_flags(ctx, target) | PDF_ANNOT_IS_HIDDEN);
             pdf_set_annot_resynthesised(ctx, target);
         } else {
-            logger::error("Annotation not found in PDF for move preview: '{}' at ({}, {})", ann->text_, original_x,
-                          original_y);
+            logger::error("Annotation not found in PDF for move preview: '{}' at ({}, {})", ann->text_, ann->file_x_,
+                          ann->file_rect_top_);
         }
 
         page_pixmap = fz_new_pixmap_from_page(ctx, (fz_page*)page, transform, fz_device_rgb(ctx), 0);
@@ -1301,6 +1398,7 @@ vector<Annotation> Document::load_annotations_from_pdf(fz_context* ctx, fz_docum
                             annotation.is_music_symbol_ = is_music;
                             annotation.symbol_ = static_cast<char32_t>(recovered_codepoint);
                             annotation.rect_top_pdf_ = y1;
+                            annotation.set_file_position();
                             annotations.push_back(annotation);
                         }
                     }
@@ -1361,112 +1459,35 @@ bool Document::add_annotation_to_pdf(Annotation& ann)
     }
 
     bool success = false;
-    fz_font* measure_font = nullptr;
-    fz_buffer* ap_buf = nullptr;
-    pdf_obj* ap_res = nullptr;
     auto utf8_filename = path_to_utf8(filename_);
+    pdf_page* page = nullptr;
+    pdf_annot* annot = nullptr;
+    fz_var(page);
+    fz_var(annot);
     fz_try(ctx)
     {
         int page_idx = ann.page_num_ - 1;
-        pdf_page* page = pdf_load_page(ctx, pdf, page_idx);
+        page = pdf_load_page(ctx, pdf, page_idx);
         if (!page) {
             logger::error("Failed to load page {} for annotation", ann.page_num_);
             fz_throw(ctx, FZ_ERROR_ARGUMENT, "Failed to load page");
         }
 
         fz_rect page_bounds = fz_bound_page(ctx, (fz_page*)page);
-        pdf_annot* annot = pdf_create_annot(ctx, page, PDF_ANNOT_FREE_TEXT);
-
-        // Measure per-glyph ink bounds for a tight rect, matching the
-        // approach in add_freetext_with_custom_font. This avoids the
-        // oversized /Rect that pdf_update_annot produces from the font's
-        // declared bbox (which for synthesised Base-14 fonts can be 2-3x
-        // the visual glyph height).
         float page_height = page_bounds.y1 - page_bounds.y0;
-        float font_size = ann.font_info_.size;
-        string mupdf_font_name = pdf_font_to_mupdf_font(ann.font_info_.family);
-        string base14_name = normalize_to_base14_font(ann.font_info_.family);
-        auto [cr, cg, cb] = ann.font_info_.color;
+        annot = pdf_create_annot(ctx, page, PDF_ANNOT_FREE_TEXT);
+        TextLayout layout =
+            write_text_annotation(ctx, pdf, annot, ann.text_, ann.font_info_, ann.x_, ann.y_, page_height, ann.width_);
 
-        measure_font = fz_new_base14_font(ctx, base14_name.c_str());
-
-        float ink_ascent = 0.0f, ink_descent = 0.0f, ink_width = 0.0f;
-        if (measure_font) {
-            const char* p = ann.text_.c_str();
-            const char* end = p + ann.text_.size();
-            bool any = false;
-            while (p < end) {
-                int rune = 0;
-                int n = fz_chartorune(&rune, p);
-                int gid = fz_encode_character(ctx, measure_font, rune);
-                fz_rect gb = fz_bound_glyph(ctx, measure_font, gid, fz_identity);
-                float a = gb.y1 * font_size;
-                float d = -gb.y0 * font_size;
-                ink_width += fz_advance_glyph(ctx, measure_font, gid, false) * font_size;
-                if (!any) {
-                    ink_ascent = a;
-                    ink_descent = d;
-                    any = true;
-                } else {
-                    ink_ascent = max(ink_ascent, a);
-                    ink_descent = max(ink_descent, d);
-                }
-                p += n;
-            }
-        }
-
-        float ink_height = ink_ascent + ink_descent;
-        if (ink_height <= 0.0f)
-            ink_height = font_size; // Fallback for empty/missing text
-
-        float used_width = ink_width > 0.0f ? ink_width : ann.width_;
-        float baseline_screen = page_height - ann.y_;
-        float rect_y0 = baseline_screen - ink_ascent;
-        float rect_y1 = rect_y0 + ink_height;
-        fz_rect rect = fz_make_rect(ann.x_, rect_y0, ann.x_ + used_width, rect_y1);
-
-        pdf_set_annot_rect(ctx, annot, rect);
-        pdf_set_annot_contents(ctx, annot, ann.text_.c_str());
-
-        // Write /DA for compatibility with other PDF editors
-        float color[3] = {cr / 255.0f, cg / 255.0f, cb / 255.0f};
-        string da =
-            format("/{} {:.2f} Tf {:.3f} {:.3f} {:.3f} rg", mupdf_font_name, font_size, color[0], color[1], color[2]);
-        pdf_dict_put_string(ctx, pdf_annot_obj(ctx, annot), PDF_NAME(DA), da.c_str(), da.size());
-
-        // Form origin at baseline - ink_ascent. Text baseline at form y=ink_descent
-        // so the baseline maps to rect_y0 + ink_descent = baseline_screen.
-        // The rect covers the glyph from baseline-ink_ascent to baseline+ink_descent.
-        ap_buf = fz_new_buffer(ctx, 256);
-        fz_append_string(ctx, ap_buf, "q\n");
-        fz_append_printf(ctx, ap_buf, "%.3f %.3f %.3f rg\n", color[0], color[1], color[2]);
-        fz_append_string(ctx, ap_buf, "BT\n");
-        fz_append_printf(ctx, ap_buf, "/F1 %.2f Tf\n", font_size);
-        fz_append_printf(ctx, ap_buf, "0 %.2f Td\n", ink_descent);
-        append_winansi_string(ctx, ap_buf, ann.text_);
-        fz_append_string(ctx, ap_buf, " Tj\n");
-        fz_append_string(ctx, ap_buf, "ET\n");
-        fz_append_string(ctx, ap_buf, "Q\n");
-
-        // Resource dict: a simple /Type1 font pointing at the Base-14 font
-        ap_res = pdf_new_dict(ctx, pdf, 1);
-        pdf_obj* ap_font_dict = pdf_new_dict(ctx, pdf, 3);
-        pdf_dict_put(ctx, ap_font_dict, PDF_NAME(Type), PDF_NAME(Font));
-        pdf_dict_put(ctx, ap_font_dict, PDF_NAME(Subtype), PDF_NAME(Type1));
-        pdf_dict_put_name(ctx, ap_font_dict, PDF_NAME(BaseFont), base14_name.c_str());
-        pdf_dict_put(ctx, ap_font_dict, PDF_NAME(Encoding), PDF_NAME(WinAnsiEncoding));
-        pdf_obj* ap_res_font = pdf_dict_put_dict(ctx, ap_res, PDF_NAME(Font), 1);
-        pdf_dict_puts_drop(ctx, ap_res_font, "F1", ap_font_dict);
-
-        fz_rect bbox = fz_make_rect(0, 0, used_width, ink_height);
-        pdf_set_annot_appearance(ctx, annot, "N", nullptr, fz_identity, bbox, ap_res, ap_buf);
-
-        ann.width_ = used_width;
-        ann.height_ = ink_height;
-        ann.rect_top_pdf_ = ann.y_ + ink_ascent;
+        ann.width_ = layout.width;
+        ann.height_ = layout.height;
+        ann.rect_top_pdf_ = ann.y_ + layout.ink_ascent;
+        ann.set_file_position();
 
         pdf_drop_annot(ctx, annot);
+        annot = nullptr;
         pdf_drop_page(ctx, page);
+        page = nullptr;
 
         pdf_write_options opts = pdf_default_write_options;
         opts.do_incremental = 1;
@@ -1474,17 +1495,15 @@ bool Document::add_annotation_to_pdf(Annotation& ann)
 
         success = true;
     }
+    fz_always(ctx)
+    {
+        pdf_drop_annot(ctx, annot);
+        pdf_drop_page(ctx, page);
+    }
     fz_catch(ctx)
     {
         logger::error("MuPDF exception adding annotation: {}", fz_caught_message(ctx));
     }
-
-    if (measure_font)
-        fz_drop_font(ctx, measure_font);
-    if (ap_buf)
-        fz_drop_buffer(ctx, ap_buf);
-    if (ap_res)
-        pdf_drop_obj(ctx, ap_res);
 
     close_fitz(ctx, doc);
     return success;
@@ -1520,42 +1539,19 @@ bool Document::delete_annotation_from_pdf(const Annotation& ann)
             fz_throw(ctx, FZ_ERROR_ARGUMENT, "Failed to load page");
         }
 
-        // Compute the rect from rect_top_pdf_ (consistent with add and update).
         fz_rect page_bounds = fz_bound_page(ctx, (fz_page*)page);
         float page_height = page_bounds.y1 - page_bounds.y0;
-        float rect_y0 = page_height - ann.rect_top_pdf_;
-
-        // Find and delete the matching annotation
-        pdf_annot* annot = pdf_first_annot(ctx, page);
-        bool found = false;
-        while (annot && !found) {
-            pdf_annot* next = pdf_next_annot(ctx, annot);
-            if (pdf_annot_type(ctx, annot) == PDF_ANNOT_FREE_TEXT) {
-                fz_rect annot_rect = pdf_annot_rect(ctx, annot);
-                const char* contents = pdf_annot_contents(ctx, annot);
-
-                // Match by position (within tolerance) and contents.
-                // For music symbols we skip text_match: SMuFL PUA codepoints
-                // don't always survive the PDF text string round trip cleanly,
-                // and a single glyph at an exact rect is unique enough.
-                constexpr float tolerance = 1.0f;
-                bool x_match = abs(annot_rect.x0 - ann.x_) < tolerance;
-                bool y_match = abs(annot_rect.y0 - rect_y0) < tolerance;
-                bool text_match = ann.is_music_symbol_ ? true : (contents && ann.text_ == contents);
-
-                if (x_match && y_match && text_match) {
-                    pdf_delete_annot(ctx, page, annot);
-                    found = true;
-                }
-            }
-            annot = next;
-        }
+        pdf_annot* target = find_annotation_in_file(ctx, page, page_height, ann);
+        bool found = target != nullptr;
+        if (found)
+            pdf_delete_annot(ctx, page, target);
 
         pdf_drop_page(ctx, page);
 
         // Nothing was deleted, so nothing is saved, and the caller is told.
         if (!found) {
-            logger::error("Annotation not found in PDF for deletion: '{}' at ({}, {})", ann.text_, ann.x_, ann.y_);
+            logger::error("Annotation not found in PDF for deletion: '{}' at ({}, {})", ann.text_, ann.file_x_,
+                          ann.file_rect_top_);
             fz_throw(ctx, FZ_ERROR_ARGUMENT, "Annotation not found");
         }
 
@@ -1575,7 +1571,7 @@ bool Document::delete_annotation_from_pdf(const Annotation& ann)
 }
 
 
-bool Document::update_annotation_in_pdf(const Annotation& old_ann, const Annotation& new_ann, bool preserve_appearance)
+bool Document::update_annotation_in_pdf(const Annotation& old_ann, Annotation& new_ann, bool preserve_appearance)
 {
     SAFE_METHOD;
     TRACE_CALL;
@@ -1595,71 +1591,42 @@ bool Document::update_annotation_in_pdf(const Annotation& old_ann, const Annotat
 
     bool success = false;
     auto utf8_filename = path_to_utf8(filename_);
+    pdf_page* page = nullptr;
+    fz_var(page);
     fz_try(ctx)
     {
         int page_idx = old_ann.page_num_ - 1;
-        pdf_page* page = pdf_load_page(ctx, pdf, page_idx);
+        page = pdf_load_page(ctx, pdf, page_idx);
         if (!page) {
             logger::error("Failed to load page {} for annotation update", old_ann.page_num_);
             fz_throw(ctx, FZ_ERROR_ARGUMENT, "Failed to load page");
         }
 
-        // Compute the rect we're looking for (old annotation's position).
-        // rect_top_pdf_ is the stored /Rect top in PDF Y-up, set by both
-        // add_annotation_to_pdf and load_annotations_from_pdf.
         fz_rect page_bounds = fz_bound_page(ctx, (fz_page*)page);
         float page_height = page_bounds.y1 - page_bounds.y0;
-        float old_rect_y0 = page_height - old_ann.rect_top_pdf_;
-
-        // Find the matching annotation
-        pdf_annot* annot = pdf_first_annot(ctx, page);
-        pdf_annot* target = nullptr;
-        while (annot && !target) {
-            if (pdf_annot_type(ctx, annot) == PDF_ANNOT_FREE_TEXT) {
-                fz_rect annot_rect = pdf_annot_rect(ctx, annot);
-                const char* contents = pdf_annot_contents(ctx, annot);
-
-                constexpr float tolerance = 1.0f;
-                bool x_match = abs(annot_rect.x0 - old_ann.x_) < tolerance;
-                bool y_match = abs(annot_rect.y0 - old_rect_y0) < tolerance;
-                // SMuFL contents don't reliably round trip through pdf text
-                // strings, so position alone identifies a music symbol.
-                bool text_match = old_ann.is_music_symbol_ ? true : (contents && old_ann.text_ == contents);
-
-                if (x_match && y_match && text_match) {
-                    target = annot;
-                }
-            }
-            if (!target)
-                annot = pdf_next_annot(ctx, annot);
-        }
-
+        pdf_annot* target = find_annotation_in_file(ctx, page, page_height, old_ann);
         if (!target) {
-            pdf_drop_page(ctx, page);
-            logger::error("Annotation not found in PDF for update: '{}' at ({}, {})", old_ann.text_, old_ann.x_,
-                          old_ann.y_);
+            logger::error("Annotation not found in PDF for update: '{}' at ({}, {})", old_ann.text_, old_ann.file_x_,
+                          old_ann.file_rect_top_);
             fz_throw(ctx, FZ_ERROR_ARGUMENT, "Annotation not found");
         }
 
-        // Update the annotation with new values
-        float new_rect_y0 = page_height - new_ann.rect_top_pdf_;
-        float new_rect_y1 = new_rect_y0 + new_ann.height_;
-        fz_rect new_rect = fz_make_rect(new_ann.x_, new_rect_y0, new_ann.x_ + new_ann.width_, new_rect_y1);
-
-        pdf_set_annot_rect(ctx, target, new_rect);
-
         if (!new_ann.is_music_symbol_ && !preserve_appearance) {
-            // Let mupdf rebuild the appearance from /DA
-            // and /Contents using its Base-14 writer.
-            pdf_set_annot_contents(ctx, target, new_ann.text_.c_str());
-            string mupdf_font_name = pdf_font_to_mupdf_font(new_ann.font_info_.family);
-            auto [cr, cg, cb] = new_ann.font_info_.color;
-            float color[3] = {cr / 255.0f, cg / 255.0f, cb / 255.0f};
-            pdf_set_annot_default_appearance(ctx, target, mupdf_font_name.c_str(), new_ann.font_info_.size, 3, color);
-            pdf_set_annot_quadding(ctx, target, 0);
-            pdf_set_annot_border(ctx, target, 0);
-            pdf_update_annot(ctx, target);
+            // Lay the text out again as add does, so the rect fits the new font. The baseline stays where the
+            // old text has it in memory: its /Rect top less its ink ascent.
+            float baseline_y = old_ann.rect_top_pdf_ - measure_text(ctx, old_ann.text_, old_ann.font_info_).ink_ascent;
+            TextLayout layout = write_text_annotation(ctx, pdf, target, new_ann.text_, new_ann.font_info_, new_ann.x_,
+                                                      baseline_y, page_height, new_ann.width_);
+            new_ann.y_ = baseline_y;
+            new_ann.width_ = layout.width;
+            new_ann.height_ = layout.height;
+            new_ann.rect_top_pdf_ = baseline_y + layout.ink_ascent;
         } else {
+            float new_rect_y0 = page_height - new_ann.rect_top_pdf_;
+            float new_rect_y1 = new_rect_y0 + new_ann.height_;
+            pdf_set_annot_rect(ctx, target,
+                               fz_make_rect(new_ann.x_, new_rect_y0, new_ann.x_ + new_ann.width_, new_rect_y1));
+
             // For music symbols and preserve_appearance moves we leave /AP,
             // /Contents and /DA untouched. pdf_set_annot_rect requested a new
             // appearance; clearing the request keeps the existing form, whose
@@ -1669,12 +1636,18 @@ bool Document::update_annotation_in_pdf(const Annotation& old_ann, const Annotat
         }
 
         pdf_drop_page(ctx, page);
+        page = nullptr;
 
         pdf_write_options opts = pdf_default_write_options;
         opts.do_incremental = 1;
         pdf_save_document(ctx, pdf, utf8_filename.c_str(), &opts);
 
+        new_ann.set_file_position();
         success = true;
+    }
+    fz_always(ctx)
+    {
+        pdf_drop_page(ctx, page);
     }
     fz_catch(ctx)
     {

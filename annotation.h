@@ -32,9 +32,26 @@ public:
     bool is_music_symbol_ = false;
     char32_t symbol_ = no_music_symbol;
 
-    // Top edge of the on disk /Rect in PDF Y-up coordinates. For music symbols
-    // we hit test and draw the selection box using this rect directly (same as
-    // Foxit/Acrobat) instead of synthesising bounds from baseline + per-glyph
-    // metrics, which can diverge from the saved /Rect across versions.
+    // Top edge of the /Rect at the annotation's position in memory, in PDF Y-up
+    // coordinates. For music symbols we hit test and draw the selection box
+    // using this rect directly (same as Foxit/Acrobat) instead of synthesising
+    // bounds from baseline + per-glyph metrics, which can diverge from the
+    // saved /Rect across versions.
     float rect_top_pdf_ = 0.0f;
+
+    // Left edge and top of the /Rect as the PDF file holds it, in PDF Y-up
+    // coordinates. Document finds the annotation in the file by these. They
+    // differ from x_ and rect_top_pdf_ while a move is not yet saved.
+    float file_x_ = 0.0f;
+    float file_rect_top_ = 0.0f;
+
+    // True while the position in memory differs from the position in the file.
+    bool is_moved() const { return x_ != file_x_ || rect_top_pdf_ != file_rect_top_; }
+
+    // Records that the file holds the annotation at its position in memory.
+    void set_file_position()
+    {
+        file_x_ = x_;
+        file_rect_top_ = rect_top_pdf_;
+    }
 };

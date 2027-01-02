@@ -52,6 +52,7 @@ EXPORTS
     fz_pixmap_y
     fz_push_try
     fz_register_document_handlers
+    fz_rethrow
     fz_scale
     fz_set_aa_level
     fz_throw
@@ -85,6 +86,7 @@ EXPORTS
     pdf_dict_put_string
     pdf_dict_put_text_string
     pdf_dict_puts
+    pdf_dict_puts_dict
     pdf_dict_puts_drop
     pdf_drop_annot
     pdf_drop_document

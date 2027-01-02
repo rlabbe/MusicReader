@@ -96,8 +96,15 @@ public:
     // The in memory handle is preserved so callers don't lose the selection.
     bool change_annotation_font(const Handle& handle, const FontInfo& new_font);
     bool remove_annotation(const Handle& handle);
+
+    // Moves annotation handle in memory only, to baseline new_x, new_y in PDF points. The PDF file is written by
+    // save_moved_annotation, or by the next change to the annotation, which writes its position with it. Every
+    // annotation operation may be called while a move is not yet saved.
     void move_annotation_in_memory(const Handle& handle, float new_x, float new_y);
-    bool save_moved_annotation(const Handle& handle, float original_x, float original_y);
+
+    // Writes the position of a moved annotation to the PDF file. Returns false if the write failed; true if it
+    // succeeded, the annotation is not moved, or there is no annotation handle.
+    bool save_moved_annotation(const Handle& handle);
 
     // In memory annotation preview: renders page with a temporary annotation without saving to disk.
     // Returns the rendered page as QImage with the preview annotation overlaid, width_px pixels wide, the same
@@ -113,10 +120,9 @@ public:
         QPoint origin;
     };
 
-    // Renders the AnnotationDragImages of annotation handle on page page_num. original_x/y are its position
-    // before move_annotation_in_memory, where the PDF file still holds it.
-    AnnotationDragImages
-    render_annotation_drag_images(int page_num, int width_px, const Handle& handle, float original_x, float original_y);
+    // Renders the AnnotationDragImages of annotation handle on page page_num. origin is the corner of the
+    // annotation where the PDF file holds it, at file_x_ and file_rect_top_.
+    AnnotationDragImages render_annotation_drag_images(int page_num, int width_px, const Handle& handle);
 
 
     const PerformanceData& performance_data() const { return performance_data_; }
@@ -156,15 +162,16 @@ private:
     Bookmark* find_bookmark(const Handle& handle);
     Annotation* find_annotation(const Handle& handle);
 
-    // Each PDF annotation operation opens the PDF, modifies one annotation and saves it
+    // Each PDF annotation operation opens the PDF, modifies one annotation and saves it. An annotation is found in
+    // the file at its file position, file_x_ and file_rect_top_.
     bool add_annotation_to_pdf(Annotation& ann); // Updates ann with final rect from PDF
     bool delete_annotation_from_pdf(const Annotation& ann);
 
-    // preserve_appearance=true skips /AP regeneration so an existing appearance
-    // stream (e.g. from Foxit) survives a move. Use false when text/font/color
-    // actually changed.
-    bool
-    update_annotation_in_pdf(const Annotation& old_ann, const Annotation& new_ann, bool preserve_appearance = false);
+    // Finds old_ann in the file and writes new_ann's position over it. preserve_appearance=true skips /AP
+    // regeneration so an existing appearance stream (e.g. from Foxit) survives a move. Use false when
+    // text/font/color actually changed: a text annotation is then laid out again at old_ann's baseline in memory,
+    // and new_ann receives the baseline and rect written. On success new_ann's file position is the one written.
+    bool update_annotation_in_pdf(const Annotation& old_ann, Annotation& new_ann, bool preserve_appearance = false);
 
     std::vector<Bookmark> bookmarks_;
     std::vector<Annotation> annotations_;

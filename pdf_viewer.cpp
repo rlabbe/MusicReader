@@ -492,13 +492,6 @@ void PDFViewer::delete_shortcut()
     TRACE_FUNCTION;
 
     if (selected_annotation_ && document_) {
-        // If annotation was moved, save the move first so we delete at the correct PDF position. Only the save:
-        // a redraw would clear the selection before the delete.
-        if (!save_pending_annotation_move()) {
-            report_save_failure();
-            return;
-        }
-
         logger::debug("Deleting annotation with handle {}", static_cast<int>(selected_annotation_));
         if (document_->remove_annotation(selected_annotation_)) {
             clear_selection();
@@ -1051,9 +1044,8 @@ QPixmap PDFViewer::compose_drag_background(const Annotation& annotation)
 
         auto [entry, added] = drag_images_.try_emplace(placement.page_width);
         if (added)
-            entry->second = document_->render_annotation_drag_images(
-                annotation.page_num_, placement.page_width, selected_annotation_, selected_annotation_original_x_,
-                selected_annotation_original_y_);
+            entry->second = document_->render_annotation_drag_images(annotation.page_num_, placement.page_width,
+                                                                     selected_annotation_);
         const Document::AnnotationDragImages& images = entry->second;
         if (!images.page.isNull())
             painter.drawImage(placement.target, images.page, placement.source);
@@ -1073,11 +1065,11 @@ vector<PDFViewer::DragSprite> PDFViewer::drag_sprites(const Annotation& annotati
             continue;
         const Document::AnnotationDragImages& images = entry->second;
 
-        // images.origin is the annotation's corner at its original position, in
+        // images.origin is the annotation's corner where the file holds it, in
         // whole page image pixels. PDF y runs up; image rows run down.
         float ppp = placement.pixels_per_point;
-        QPoint moved(qRound((annotation.x_ - selected_annotation_original_x_) * ppp),
-                     qRound((selected_annotation_original_y_ - annotation.y_) * ppp));
+        QPoint moved(qRound((annotation.x_ - annotation.file_x_) * ppp),
+                     qRound((annotation.file_rect_top_ - annotation.rect_top_pdf_) * ppp));
         QPoint corner = images.origin + moved - placement.source.topLeft() + placement.target.topLeft();
         sprites.push_back({&images.annotation, corner, placement.target});
     }
@@ -2203,21 +2195,7 @@ void PDFViewer::select_annotation(const Handle& handle)
     flush_pending_annotation_move();
 
     selected_annotation_ = handle;
-    selected_annotation_moved_ = false;
-    drag_images_.clear();
-    drag_background_.reset();
-
-    // Capture original position for later save
-    if (document_) {
-        for (const auto& ann : document_->annotations()) {
-            if (ann.handle_ == handle) {
-                selected_annotation_original_x_ = ann.x_;
-                selected_annotation_original_y_ = ann.y_;
-                break;
-            }
-        }
-    }
-
+    drop_drag_images();
     update_image(); // Refresh to show selection
 }
 
@@ -2232,8 +2210,7 @@ void PDFViewer::clear_selection()
 
     flush_pending_annotation_move();
     selected_annotation_.clear();
-    drag_images_.clear();
-    drag_background_.reset();
+    drop_drag_images();
     update_image(); // Refresh to hide selection
 }
 
@@ -2309,8 +2286,15 @@ bool PDFViewer::save_pending_annotation_move()
         return true;
 
     selected_annotation_moved_ = false;
-    return document_->save_moved_annotation(selected_annotation_, selected_annotation_original_x_,
-                                            selected_annotation_original_y_);
+    return document_->save_moved_annotation(selected_annotation_);
+}
+
+
+void PDFViewer::drop_drag_images()
+{
+    selected_annotation_moved_ = false;
+    drag_images_.clear();
+    drag_background_.reset();
 }
 
 
@@ -2318,9 +2302,7 @@ void PDFViewer::report_save_failure()
 {
     // The reload replaces the annotations, so the selection is dropped.
     selected_annotation_.clear();
-    selected_annotation_moved_ = false;
-    drag_images_.clear();
-    drag_background_.reset();
+    drop_drag_images();
     emit save_failed(document_->filename());
 }
 
