@@ -93,12 +93,10 @@ int main([[maybe_unused]] int argc, [[maybe_unused]] char* argv[])
 
     int result = 0;
 
-    // Scoped so the documents save and their errors are logged before the
+    // Scoped so the documents save and any errors are logged before the
     // logger shuts down.
     {
-        // Started first, so everything before the main window is logged too.
         logger::initialize(true, ConfigFile::instance(), 1024);
-
         QApplication app(argc, argv);
 
         // Route Qt's qInfo/qDebug/qWarning/qCritical (used by WakeDpiFixer and
