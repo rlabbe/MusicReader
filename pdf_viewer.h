@@ -203,17 +203,31 @@ private:
     void update_scrollbar_visibility();
     void on_scrollbar_value_changed(int new_page);
 
-    // Convert normalized position (0.0-1.0 relative to full page) to display Y coordinate
-    // Accounts for zoom to content cropping
+    // Converts a normalized position on the whole page, 0 at the top or left
+    // edge and 1 at the bottom or right edge, to a pixel coordinate of
+    // page_.img along axis, through placement. Page breaks and paper crops
+    // are stored as normalized positions.
+    double normalized_to_image(const Placement& placement, Qt::Orientation axis, double normalized) const;
 
-    int normalized_to_display_y(double normalized_pos, int display_height) const;
+    // The inverse of normalized_to_image. Returns 0 for an empty placement.
+    double image_to_normalized(const Placement& placement, Qt::Orientation axis, double image_pos) const;
 
-    // Convert display Y coordinate to normalized position (0.0-1.0 relative to full page)
-    // Accounts for zoom to content cropping
-    double display_y_to_normalized(int display_y, int display_height) const;
+    // Height in pixels of the whole page image placement was copied from.
+    double whole_page_height(const Placement& placement) const;
 
-    int normalized_to_display_x(double normalized_pos, int display_width) const;
-    double display_x_to_normalized(int display_x, int display_width) const;
+    // The placement of the current page, which page break edit mode edits, or
+    // nullptr when it is not drawn.
+    const Placement* edited_placement() const;
+
+    // The edited page's rectangle in label coordinates. Empty when no page is
+    // edited. In two page view the other page and the separator are outside
+    // it.
+    QRect edited_page_rect() const;
+
+    // A normalized position on the edited page as a label coordinate along
+    // axis.
+    int normalized_to_label(Qt::Orientation axis, double normalized) const;
+
     int label_pixmap_x_offset() const;
     // Offset of the pixmap inside the label, following the vertical alignment.
     // The label is taller than the page whenever the page is limited by width.
@@ -222,10 +236,6 @@ private:
     // the two offsets above, except for the overflow case, where QLabel clips
     // the page and the offset ends up divided by the device pixel ratio.
     QPoint pixmap_offset() const;
-    // Converts a point in this widget's coordinates to the pixmap's logical
-    // coordinates. Removes the label's position (the layout margins) and the
-    // alignment offsets, so the result can be compared with the pixmap size.
-    QPoint to_pixmap_point(const QPoint& widget_pos) const;
 
     // Pixels of page_.img per logical pixel of the label. The label shows
     // page_.img at its device pixel ratio, or a preview scaled to the label.
@@ -237,10 +247,6 @@ private:
     // True when a point in this widget's coordinates is on the page image.
     // Clicks outside it do not edit page breaks or paper crops.
     bool is_inside_page(const QPoint& widget_pos) const;
-    // Rectangle of the edited page inside the displayed pixmap, in the
-    // pixmap's logical coordinates. In two page view the second page and the
-    // separator are outside it.
-    QRect page_pixmap_rect() const;
     // True when a crop line of this kind belongs on this side of the page
     // middle: top and left crops above it, bottom and right crops below it.
     bool is_crop_position_valid(DragKind kind, double position) const;

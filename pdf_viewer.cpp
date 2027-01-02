@@ -141,13 +141,13 @@ void PDFViewer::refresh()
     // Clear any annotation selection when mode changes (zoom, page view, performance mode)
     clear_selection();
 
-    const int count = renderer_.page_count();
+    int count = renderer_.page_count();
     if (count == 0)
         return;
 
     int current_idx = renderer_.current_index();
 
-    const bool is_double = in_double_page_view();
+    bool is_double = in_double_page_view();
 
     PageRender entry = is_double ? make_double_page_entry(current_idx) : make_single_page_entry(current_idx);
 
@@ -562,8 +562,8 @@ static QRect compute_page_crop_rect(const PixmapPage& p,
                                     int margin,
                                     bool use_border)
 {
-    const int w = p.width();
-    const int h = p.height();
+    int w = p.width();
+    int h = p.height();
 
     bool apply_top = false;
     bool apply_bottom = false;
@@ -577,17 +577,17 @@ static QRect compute_page_crop_rect(const PixmapPage& p,
     if (crop) {
         // Top/bottom crops must be remapped through the segment range because
         // performance mode segments subdivide the page vertically.
-        const double seg_span = seg.bottom - seg.top;
+        double seg_span = seg.bottom - seg.top;
         if (seg_span > 0.0) {
             if (crop->top) {
-                const double local = (*crop->top - seg.top) / seg_span;
+                double local = (*crop->top - seg.top) / seg_span;
                 if (local > 0.0 && local < 1.0) {
                     apply_top = true;
                     crop_top_px = clamp(static_cast<int>(local * h), 0, h);
                 }
             }
             if (crop->bottom) {
-                const double local = (*crop->bottom - seg.top) / seg_span;
+                double local = (*crop->bottom - seg.top) / seg_span;
                 if (local > 0.0 && local < 1.0) {
                     apply_bottom = true;
                     crop_bottom_px = clamp(static_cast<int>(local * h), 0, h);
@@ -641,16 +641,16 @@ static QRect compute_page_crop_rect(const PixmapPage& p,
 
 QRect PDFViewer::compute_display_rect(const PixmapPage& p, PageRenderer::SegmentRange seg) const
 {
-    const int w = p.width();
-    const int h = p.height();
+    int w = p.width();
+    int h = p.height();
 
     // While editing paper crops, show the raw full page so the user can click
     // anywhere in the real page extent.
     if (force_full_page_)
         return QRect(0, 0, w, h);
 
-    const bool zoom = config_->zoom_to_content();
-    const bool perf = PerformanceMode::is_performance();
+    bool zoom = config_->zoom_to_content();
+    bool perf = PerformanceMode::is_performance();
     if (!zoom && !perf)
         return QRect(0, 0, w, h);
 
@@ -748,7 +748,7 @@ PDFViewer::PageRender PDFViewer::make_single_page_entry(int index) const
             entry.p1 = PixmapPage(zoomed);
     }
 
-    const QRect rect = compute_display_rect(entry.p1, seg);
+    QRect rect = compute_display_rect(entry.p1, seg);
     entry.rendered = (rect == entry.p1.img.rect()) ? entry.p1.as_pixmap() : entry.p1.img.copy(rect);
     entry.placements = {make_placement(entry.p1, rect, QPoint(0, 0))};
     return entry;
@@ -784,7 +784,7 @@ void PDFViewer::get_page(int index)
     TRACE_FUNCTION_MSG("index={}", index);
     REQUIRES(document_);
 
-    const int count = renderer_.page_count();
+    int count = renderer_.page_count();
     if (count == 0)
         return;
     if (index < 1 || index > count)
@@ -802,7 +802,7 @@ void PDFViewer::get_page(int index)
     if (!laid_out_)
         return;
 
-    const bool is_double = in_double_page_view();
+    bool is_double = in_double_page_view();
 
     PageRender entry = is_double ? make_double_page_entry(index) : make_single_page_entry(index);
 
@@ -864,81 +864,66 @@ QPixmap PDFViewer::compose_double_page(const PixmapPage& p1,
 }
 
 
-int PDFViewer::normalized_to_display_y(double normalized_pos, int display_height) const
+double PDFViewer::normalized_to_image(const Placement& placement, Qt::Orientation axis, double normalized) const
 {
-    // An uncropped page image fills the display, so the normalized position is
-    // the mapping. Reading the page here would render it again.
-    if (!config_->zoom_to_content() || force_full_page_)
-        return static_cast<int>(normalized_pos * display_height);
-
-    // Get the FULL uncropped page to get proper dimensions and border
-    Page full_page = document_->get_page(current_page(), display_width_px());
-    int full_height = full_page.height();
-    int break_y_full = static_cast<int>(normalized_pos * full_height);
-
-    // When zoomed, the displayed image is cropped to border
-    int border_top = full_page.border.top;
-    int border_height = full_page.border.bottom - full_page.border.top;
-    int break_y_cropped = break_y_full - border_top;
-    return static_cast<int>((static_cast<float>(break_y_cropped) / border_height) * display_height);
+    // The whole page image spans 0 to 1 on both axes. The placement copies its
+    // source rectangle to the target, so a whole page pixel moves by the
+    // difference of their corners.
+    if (axis == Qt::Horizontal)
+        return placement.target.x() - placement.source.x() + normalized * placement.page_width;
+    return placement.target.y() - placement.source.y() + normalized * whole_page_height(placement);
 }
 
 
-double PDFViewer::display_y_to_normalized(int display_y, int display_height) const
+double PDFViewer::image_to_normalized(const Placement& placement, Qt::Orientation axis, double image_pos) const
 {
-    float click_ratio = static_cast<float>(display_y) / display_height;
+    if (axis == Qt::Horizontal)
+        return placement.page_width > 0
+                   ? (image_pos - placement.target.x() + placement.source.x()) / placement.page_width
+                   : 0.0;
 
-    // An uncropped page image fills the display, so the ratio is the position.
-    if (!config_->zoom_to_content() || force_full_page_)
-        return static_cast<double>(click_ratio);
-
-    // Get the FULL uncropped page to get proper dimensions and border
-    Page full_page = document_->get_page(current_page(), display_width_px());
-    int full_height = full_page.height();
-
-    // When zoomed, the displayed image is cropped to border
-    int border_top = full_page.border.top;
-    int border_height = full_page.border.bottom - full_page.border.top;
-    int cropped_y = static_cast<int>(click_ratio * border_height);
-    int full_y = border_top + cropped_y;
-    return static_cast<double>(full_y) / full_height;
+    double height = whole_page_height(placement);
+    return height > 0.0 ? (image_pos - placement.target.y() + placement.source.y()) / height : 0.0;
 }
 
 
-int PDFViewer::normalized_to_display_x(double normalized_pos, int display_width) const
+double PDFViewer::whole_page_height(const Placement& placement) const
 {
-    // An uncropped page image fills the display, so the normalized position is
-    // the mapping. Reading the page here would render it again.
-    if (!config_->zoom_to_content() || force_full_page_)
-        return static_cast<int>(normalized_pos * display_width);
-
-    Page full_page = document_->get_page(current_page(), display_width_px());
-    int full_width = full_page.width();
-    int x_full = static_cast<int>(normalized_pos * full_width);
-
-    int border_left = full_page.border.left;
-    int border_width = full_page.border.right - full_page.border.left;
-    int x_cropped = x_full - border_left;
-    return static_cast<int>((static_cast<float>(x_cropped) / border_width) * display_width);
+    // The whole page image is rendered at one scale on both axes.
+    auto [width_points, height_points] = document_->get_page_dimensions_points(placement.page_num);
+    return height_points * placement.pixels_per_point;
 }
 
 
-double PDFViewer::display_x_to_normalized(int display_x, int display_width) const
+const PDFViewer::Placement* PDFViewer::edited_placement() const
 {
-    float click_ratio = static_cast<float>(display_x) / display_width;
+    auto it = ranges::find(placements_, current_page(), &Placement::page_num);
+    return it == placements_.end() ? nullptr : &*it;
+}
 
-    // An uncropped page image fills the display, so the ratio is the position.
-    if (!config_->zoom_to_content() || force_full_page_)
-        return static_cast<double>(click_ratio);
 
-    Page full_page = document_->get_page(current_page(), display_width_px());
-    int full_width = full_page.width();
+QRect PDFViewer::edited_page_rect() const
+{
+    const Placement* placement = edited_placement();
+    double scale = page_image_scale();
+    if (!placement || scale <= 0.0)
+        return {};
 
-    int border_left = full_page.border.left;
-    int border_width = full_page.border.right - full_page.border.left;
-    int cropped_x = static_cast<int>(click_ratio * border_width);
-    int full_x = border_left + cropped_x;
-    return static_cast<double>(full_x) / full_width;
+    QRectF shown(QPointF(placement->target.topLeft()) / scale, QSizeF(placement->target.size()) / scale);
+    return shown.translated(pixmap_offset()).toRect();
+}
+
+
+int PDFViewer::normalized_to_label(Qt::Orientation axis, double normalized) const
+{
+    const Placement* placement = edited_placement();
+    double scale = page_image_scale();
+    if (!placement || scale <= 0.0)
+        return 0;
+
+    QPoint origin = pixmap_offset();
+    int offset = axis == Qt::Horizontal ? origin.x() : origin.y();
+    return offset + qRound(normalized_to_image(*placement, axis, normalized) / scale);
 }
 
 
@@ -986,26 +971,15 @@ QPoint PDFViewer::pixmap_offset() const
     // alignment offset used as a device pixel offset. Draw on that path is 1:1
     // in device pixels, so the visible part begins at offset / dpr in logical
     // pixels, not at offset.
-    const qreal dpr = displayed.devicePixelRatio();
+    qreal dpr = displayed.devicePixelRatio();
     if (dpr <= 0.0)
         return QPoint(label_pixmap_x_offset(), label_pixmap_y_offset());
 
-    const auto applied = [dpr](int offset) {
+    auto applied = [dpr](int offset) {
         return offset >= 0 ? offset : qRound(offset / dpr);
     };
 
     return QPoint(applied(label_pixmap_x_offset()), applied(label_pixmap_y_offset()));
-}
-
-
-QPoint PDFViewer::to_pixmap_point(const QPoint& widget_pos) const
-{
-    if (label_->pixmap().isNull())
-        return widget_pos;
-
-    // label_->pos() is not zero: the viewer layout has a top margin. The rest
-    // is the alignment offset the label actually applies.
-    return widget_pos - label_->pos() - pixmap_offset();
 }
 
 
@@ -1148,23 +1122,8 @@ void PDFViewer::paint_annotation_drag(QPainter& painter)
 
 bool PDFViewer::is_inside_page(const QPoint& widget_pos) const
 {
-    QPixmap displayed = label_->pixmap();
-    if (displayed.isNull() || !document_)
-        return false;
-
-    const QRect page = page_pixmap_rect();
-    return !page.isEmpty() && page.contains(to_pixmap_point(widget_pos));
-}
-
-
-QRect PDFViewer::page_pixmap_rect() const
-{
-    QPixmap displayed = label_->pixmap();
-    if (displayed.isNull())
-        return QRect();
-
-    // Editing forces single page view, so the page is the whole image.
-    return QRect(QPoint(0, 0), logical_size(displayed));
+    const Placement* placement = edited_placement();
+    return placement && placement_at(to_page_image_point(widget_pos)) == placement;
 }
 
 
@@ -1315,43 +1274,41 @@ void PDFViewer::paint_edit_overlays(QPainter& painter)
     if (displayed.isNull())
         return;
 
-    const QSize shown = logical_size(displayed);
+    QSize shown = logical_size(displayed);
     if (shown.isEmpty())
         return;
 
     // The pixmap is aligned inside the label, and in two page view the edited
     // page is only part of it.
-    const QRect page = page_pixmap_rect();
-    if (page.isEmpty())
+    QRect area = edited_page_rect();
+    if (area.isEmpty())
         return;
 
-    const QPoint origin = pixmap_offset();
-    const QRect area(origin.x() + page.x(), origin.y() + page.y(), page.width(), page.height());
-    const int width = area.width();
-    const int height = area.height();
+    int width = area.width();
+    int height = area.height();
 
-    const auto y_of = [&](double normalized) {
-        return area.y() + normalized_to_display_y(normalized, height);
+    auto y_of = [&](double normalized) {
+        return normalized_to_label(Qt::Vertical, normalized);
     };
-    const auto x_of = [&](double normalized) {
-        return area.x() + normalized_to_display_x(normalized, width);
+    auto x_of = [&](double normalized) {
+        return normalized_to_label(Qt::Horizontal, normalized);
     };
 
     // Page break separators (blue).
     const auto& breaks = document_->performance_data().get_page_breaks(current_page());
-    const bool dragging_break = (drag_kind_ == DragKind::Break);
+    bool dragging_break = (drag_kind_ == DragKind::Break);
 
     painter.setPen(QPen(Qt::blue, 1, Qt::SolidLine));
     for (double break_pos : breaks) {
         if (dragging_break && drag_is_existing_ && abs(break_pos - drag_original_position_) < 0.01)
             continue;
 
-        const int y = y_of(break_pos);
+        int y = y_of(break_pos);
         if (y >= area.y() && y < area.y() + height)
             painter.drawLine(area.x(), y, area.x() + width, y);
     }
     if (dragging_break) {
-        const int y = y_of(drag_position_);
+        int y = y_of(drag_position_);
         if (y >= area.y() && y < area.y() + height)
             painter.drawLine(area.x(), y, area.x() + width, y);
     }
@@ -1376,9 +1333,9 @@ void PDFViewer::paint_edit_overlays(QPainter& painter)
     // A crop line is used only on its own side of the page middle. The line
     // being dragged is drawn dashed with no hatch while it is on the other
     // side, which shows that releasing it there stores nothing.
-    const auto draw_horizontal_crop = [&](double position, bool hatch_above, bool pending) {
-        const bool valid = !pending || is_crop_position_valid(drag_kind_, position);
-        const int y = clamp(y_of(position), area.y(), area.y() + height);
+    auto draw_horizontal_crop = [&](double position, bool hatch_above, bool pending) {
+        bool valid = !pending || is_crop_position_valid(drag_kind_, position);
+        int y = clamp(y_of(position), area.y(), area.y() + height);
 
         if (valid && hatch_above && y > area.y())
             painter.fillRect(QRect(area.x(), area.y(), width, y - area.y()), hatch);
@@ -1396,9 +1353,9 @@ void PDFViewer::paint_edit_overlays(QPainter& painter)
         }
     };
 
-    const auto draw_vertical_crop = [&](double position, bool hatch_left, bool pending) {
-        const bool valid = !pending || is_crop_position_valid(drag_kind_, position);
-        const int x = clamp(x_of(position), area.x(), area.x() + width);
+    auto draw_vertical_crop = [&](double position, bool hatch_left, bool pending) {
+        bool valid = !pending || is_crop_position_valid(drag_kind_, position);
+        int x = clamp(x_of(position), area.x(), area.x() + width);
 
         if (valid && hatch_left && x > area.x())
             painter.fillRect(QRect(area.x(), area.y(), x - area.x(), height), hatch);
@@ -1441,12 +1398,9 @@ void PDFViewer::paint_edit_overlays(QPainter& painter)
 
 void PDFViewer::repaint_drag(double old_position, double new_position)
 {
-    const QRect page = page_pixmap_rect();
-    if (page.isEmpty())
+    QRect area = edited_page_rect();
+    if (area.isEmpty())
         return;
-
-    const QPoint origin = pixmap_offset();
-    const QRect area(origin.x() + page.x(), origin.y() + page.y(), page.width(), page.height());
 
     // Crossing the page middle changes which parts of the page are hatched, so
     // the whole page has to be painted again.
@@ -1458,16 +1412,16 @@ void PDFViewer::repaint_drag(double old_position, double new_position)
     // Only the band between the old and the new line changes, plus the lines
     // themselves, so a drag does not repaint the whole page.
     if (drag_kind_ == DragKind::CropLeft || drag_kind_ == DragKind::CropRight) {
-        const int old_x = area.x() + normalized_to_display_x(old_position, area.width());
-        const int new_x = area.x() + normalized_to_display_x(new_position, area.width());
-        const int left = min(old_x, new_x) - 2;
-        const int width = abs(new_x - old_x) + 5;
+        int old_x = normalized_to_label(Qt::Horizontal, old_position);
+        int new_x = normalized_to_label(Qt::Horizontal, new_position);
+        int left = min(old_x, new_x) - 2;
+        int width = abs(new_x - old_x) + 5;
         label_->update(QRect(left, area.y(), width, area.height()));
     } else {
-        const int old_y = area.y() + normalized_to_display_y(old_position, area.height());
-        const int new_y = area.y() + normalized_to_display_y(new_position, area.height());
-        const int top = min(old_y, new_y) - 2;
-        const int height = abs(new_y - old_y) + 5;
+        int old_y = normalized_to_label(Qt::Vertical, old_position);
+        int new_y = normalized_to_label(Qt::Vertical, new_position);
+        int top = min(old_y, new_y) - 2;
+        int height = abs(new_y - old_y) + 5;
         label_->update(QRect(area.x(), top, area.width(), height));
     }
 }
@@ -1647,21 +1601,19 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
     } else if (event->button() == Qt::LeftButton && page_break_edit_mode_ &&
                page_break_sub_mode_ == PageBreakSubMode::EditBreaks) {
         // Left button adds or moves a page break
-        if (!is_inside_page(event->pos()))
+        const Placement* placement = edited_placement();
+        if (!placement || !is_inside_page(event->pos()))
             return;
 
-        const QRect page_rect = page_pixmap_rect();
-        const int display_height = page_rect.height();
-        const int click_y = to_pixmap_point(event->pos()).y() - page_rect.y();
-        double normalized_pos = display_y_to_normalized(click_y, display_height);
+        double click_y = to_page_image_point(event->pos()).y();
+        double tolerance = 5.0 * page_image_scale();
+        double normalized_pos = image_to_normalized(*placement, Qt::Vertical, click_y);
 
         // Check if clicking near an existing break (within 5 pixels)
         const auto& breaks = document_->performance_data().get_page_breaks(current_page());
         double clicked_break = -1.0;
         for (double break_pos : breaks) {
-            int break_y_display = normalized_to_display_y(break_pos, display_height);
-
-            if (abs(click_y - break_y_display) <= 5) {
+            if (abs(click_y - normalized_to_image(*placement, Qt::Vertical, break_pos)) <= tolerance) {
                 clicked_break = break_pos;
                 break;
             }
@@ -1685,19 +1637,17 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
     } else if (event->button() == Qt::RightButton && page_break_edit_mode_ &&
                page_break_sub_mode_ == PageBreakSubMode::EditBreaks) {
         // Right button deletes a page break
-        if (!is_inside_page(event->pos()))
+        const Placement* placement = edited_placement();
+        if (!placement || !is_inside_page(event->pos()))
             return;
 
-        const QRect page_rect = page_pixmap_rect();
-        const int display_height = page_rect.height();
-        const int click_y = to_pixmap_point(event->pos()).y() - page_rect.y();
+        double click_y = to_page_image_point(event->pos()).y();
+        double tolerance = 5.0 * page_image_scale();
 
         // Find and delete the break
         const auto& breaks = document_->performance_data().get_page_breaks(current_page());
         for (double break_pos : breaks) {
-            int break_y_display = normalized_to_display_y(break_pos, display_height);
-
-            if (abs(click_y - break_y_display) <= 5) {
+            if (abs(click_y - normalized_to_image(*placement, Qt::Vertical, break_pos)) <= tolerance) {
                 document_->performance_data().remove_page_break(current_page(), break_pos);
                 document_->save_performance_data();
                 update_image();
@@ -1710,13 +1660,13 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
     } else if (event->button() == Qt::LeftButton && page_break_edit_mode_ &&
                page_break_sub_mode_ == PageBreakSubMode::EditPaperCrop) {
         // Left button adds or moves a paper crop
-        if (!is_inside_page(event->pos()))
+        const Placement* placement = edited_placement();
+        if (!placement || !is_inside_page(event->pos()))
             return;
 
-        const QRect page_rect = page_pixmap_rect();
-        const int display_height = page_rect.height();
-        const int click_y = to_pixmap_point(event->pos()).y() - page_rect.y();
-        double normalized_pos = display_y_to_normalized(click_y, display_height);
+        double click_y = to_page_image_point(event->pos()).y();
+        double tolerance = 5.0 * page_image_scale();
+        double normalized_pos = image_to_normalized(*placement, Qt::Vertical, click_y);
 
         // Hit test against existing crop lines first (5 pixel tolerance).
         const PaperCrop* crop = document_->performance_data().get_paper_crop(current_page());
@@ -1724,15 +1674,13 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         double hit_pos = 0.0;
         if (crop) {
             if (crop->top) {
-                int top_y = normalized_to_display_y(*crop->top, display_height);
-                if (abs(click_y - top_y) <= 5) {
+                if (abs(click_y - normalized_to_image(*placement, Qt::Vertical, *crop->top)) <= tolerance) {
                     hit = DragKind::CropTop;
                     hit_pos = *crop->top;
                 }
             }
             if (hit == DragKind::None && crop->bottom) {
-                int bot_y = normalized_to_display_y(*crop->bottom, display_height);
-                if (abs(click_y - bot_y) <= 5) {
+                if (abs(click_y - normalized_to_image(*placement, Qt::Vertical, *crop->bottom)) <= tolerance) {
                     hit = DragKind::CropBottom;
                     hit_pos = *crop->bottom;
                 }
@@ -1757,26 +1705,24 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
     } else if (event->button() == Qt::RightButton && page_break_edit_mode_ &&
                page_break_sub_mode_ == PageBreakSubMode::EditPaperCrop) {
         // Right button deletes a paper crop
-        if (!is_inside_page(event->pos()))
+        const Placement* placement = edited_placement();
+        if (!placement || !is_inside_page(event->pos()))
             return;
 
-        const QRect page_rect = page_pixmap_rect();
-        const int display_height = page_rect.height();
-        const int click_y = to_pixmap_point(event->pos()).y() - page_rect.y();
+        double click_y = to_page_image_point(event->pos()).y();
+        double tolerance = 5.0 * page_image_scale();
 
         const PaperCrop* crop = document_->performance_data().get_paper_crop(current_page());
         if (crop) {
             bool deleted = false;
             if (crop->top) {
-                int top_y = normalized_to_display_y(*crop->top, display_height);
-                if (abs(click_y - top_y) <= 5) {
+                if (abs(click_y - normalized_to_image(*placement, Qt::Vertical, *crop->top)) <= tolerance) {
                     document_->performance_data().clear_paper_crop(current_page(), &PaperCrop::top);
                     deleted = true;
                 }
             }
             if (!deleted && crop->bottom) {
-                int bot_y = normalized_to_display_y(*crop->bottom, display_height);
-                if (abs(click_y - bot_y) <= 5) {
+                if (abs(click_y - normalized_to_image(*placement, Qt::Vertical, *crop->bottom)) <= tolerance) {
                     document_->performance_data().clear_paper_crop(current_page(), &PaperCrop::bottom);
                     deleted = true;
                 }
@@ -1791,28 +1737,26 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         return;
     } else if (event->button() == Qt::LeftButton && page_break_edit_mode_ &&
                page_break_sub_mode_ == PageBreakSubMode::EditPaperCropLR) {
-        if (!is_inside_page(event->pos()))
+        const Placement* placement = edited_placement();
+        if (!placement || !is_inside_page(event->pos()))
             return;
 
-        const QRect page_rect = page_pixmap_rect();
-        const int display_width = page_rect.width();
-        const int click_x = to_pixmap_point(event->pos()).x() - page_rect.x();
-        double normalized_pos = display_x_to_normalized(click_x, display_width);
+        double click_x = to_page_image_point(event->pos()).x();
+        double tolerance = 5.0 * page_image_scale();
+        double normalized_pos = image_to_normalized(*placement, Qt::Horizontal, click_x);
 
         const PaperCrop* crop = document_->performance_data().get_paper_crop(current_page());
         DragKind hit = DragKind::None;
         double hit_pos = 0.0;
         if (crop) {
             if (crop->left) {
-                int left_x = normalized_to_display_x(*crop->left, display_width);
-                if (abs(click_x - left_x) <= 5) {
+                if (abs(click_x - normalized_to_image(*placement, Qt::Horizontal, *crop->left)) <= tolerance) {
                     hit = DragKind::CropLeft;
                     hit_pos = *crop->left;
                 }
             }
             if (hit == DragKind::None && crop->right) {
-                int right_x = normalized_to_display_x(*crop->right, display_width);
-                if (abs(click_x - right_x) <= 5) {
+                if (abs(click_x - normalized_to_image(*placement, Qt::Horizontal, *crop->right)) <= tolerance) {
                     hit = DragKind::CropRight;
                     hit_pos = *crop->right;
                 }
@@ -1835,26 +1779,24 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
         return;
     } else if (event->button() == Qt::RightButton && page_break_edit_mode_ &&
                page_break_sub_mode_ == PageBreakSubMode::EditPaperCropLR) {
-        if (!is_inside_page(event->pos()))
+        const Placement* placement = edited_placement();
+        if (!placement || !is_inside_page(event->pos()))
             return;
 
-        const QRect page_rect = page_pixmap_rect();
-        const int display_width = page_rect.width();
-        const int click_x = to_pixmap_point(event->pos()).x() - page_rect.x();
+        double click_x = to_page_image_point(event->pos()).x();
+        double tolerance = 5.0 * page_image_scale();
 
         const PaperCrop* crop = document_->performance_data().get_paper_crop(current_page());
         if (crop) {
             bool deleted = false;
             if (crop->left) {
-                int left_x = normalized_to_display_x(*crop->left, display_width);
-                if (abs(click_x - left_x) <= 5) {
+                if (abs(click_x - normalized_to_image(*placement, Qt::Horizontal, *crop->left)) <= tolerance) {
                     document_->performance_data().clear_paper_crop(current_page(), &PaperCrop::left);
                     deleted = true;
                 }
             }
             if (!deleted && crop->right) {
-                int right_x = normalized_to_display_x(*crop->right, display_width);
-                if (abs(click_x - right_x) <= 5) {
+                if (abs(click_x - normalized_to_image(*placement, Qt::Horizontal, *crop->right)) <= tolerance) {
                     document_->performance_data().clear_paper_crop(current_page(), &PaperCrop::right);
                     deleted = true;
                 }
@@ -1926,20 +1868,20 @@ void PDFViewer::mouseMoveEvent(QMouseEvent* event)
             return;
         }
 
-        const QRect page_rect = page_pixmap_rect();
-        if (page_rect.isEmpty()) {
+        const Placement* placement = edited_placement();
+        if (!placement) {
             event->accept();
             return;
         }
 
-        const QPoint pixmap_point = to_pixmap_point(event->pos()) - page_rect.topLeft();
-        const double previous_position = drag_position_;
+        QPointF image_point = to_page_image_point(event->pos());
+        double previous_position = drag_position_;
 
         double normalized_pos;
         if (drag_kind_ == DragKind::CropLeft || drag_kind_ == DragKind::CropRight)
-            normalized_pos = display_x_to_normalized(pixmap_point.x(), page_rect.width());
+            normalized_pos = image_to_normalized(*placement, Qt::Horizontal, image_point.x());
         else
-            normalized_pos = display_y_to_normalized(pixmap_point.y(), page_rect.height());
+            normalized_pos = image_to_normalized(*placement, Qt::Vertical, image_point.y());
 
         drag_position_ = normalized_pos;
 
@@ -1978,7 +1920,7 @@ void PDFViewer::mouseReleaseEvent(QMouseEvent* event)
     TRACE_FUNCTION;
 
     if (event->button() == Qt::LeftButton && drag_kind_ != DragKind::None) {
-        const int page = current_page();
+        int page = current_page();
         auto& perf = document_->performance_data();
 
         if (!is_inside_page(event->pos())) {
