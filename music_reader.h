@@ -129,7 +129,6 @@ private:
     void create_status_bar();
 
     void update_memory_usage();
-    void update_background();
 
     void show_log_content();
 
