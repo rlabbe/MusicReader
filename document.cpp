@@ -1013,19 +1013,17 @@ QImage Document::render_page_with_preview_annotation(int page_num, int width_px,
 }
 
 
-QImage Document::render_page_with_moved_annotation(int page_num,
-                                                   int width_px,
-                                                   const Handle& handle,
-                                                   float original_x,
-                                                   float original_y,
-                                                   float new_x,
-                                                   float new_y)
+Document::AnnotationDragImages Document::render_annotation_drag_images(int page_num,
+                                                                       int width_px,
+                                                                       const Handle& handle,
+                                                                       float original_x,
+                                                                       float original_y)
 {
     SAFE_METHOD;
     TRACE_CALL;
 
     if (page_num < 1 || page_num > page_count())
-        return QImage();
+        return {};
 
     // Find the annotation in our list (for font info, dimensions, text)
     const Annotation* ann = nullptr;
@@ -1036,19 +1034,19 @@ QImage Document::render_page_with_moved_annotation(int page_num,
         }
     }
     if (!ann || ann->page_num_ != page_num)
-        return QImage();
+        return {};
 
     auto [ctx, doc] = open_fitz(filename_);
     if (!ctx || !doc)
-        return QImage();
+        return {};
 
     pdf_document* pdf = pdf_specifics(ctx, doc);
     if (!pdf) {
         close_fitz(ctx, doc);
-        return QImage();
+        return {};
     }
 
-    QImage result;
+    AnnotationDragImages result;
     pdf_page* page = nullptr;
     fz_try(ctx)
     {
@@ -1058,33 +1056,28 @@ QImage Document::render_page_with_moved_annotation(int page_num,
     {
         logger::error("MuPDF exception loading page {} for move preview: {}", page_num, fz_caught_message(ctx));
         close_fitz(ctx, doc);
-        return QImage();
+        return {};
     }
 
     if (!page) {
         close_fitz(ctx, doc);
-        return QImage();
+        return {};
     }
 
+    fz_pixmap* annotation_pixmap = nullptr;
+    fz_pixmap* page_pixmap = nullptr;
+    fz_var(annotation_pixmap);
+    fz_var(page_pixmap);
     fz_try(ctx)
     {
         fz_rect page_bounds = fz_bound_page(ctx, (fz_page*)page);
         float page_height = page_bounds.y1 - page_bounds.y0;
 
-        AnnotationCoordinates coords;
-        coords.set_context({page_height, page_bounds.x1 - page_bounds.x0, 0, 0});
-        float font_size = ann->font_info_.size;
-
-        // Compute the rect at the ORIGINAL position to find the annotation in the PDF.
-        // For music symbols, the saved rect top isn't baseline + font_size; use the
-        // tracked rect_top_pdf_ adjusted back to the original baseline.
-        float old_rect_y0;
-        if (ann->is_music_symbol_) {
-            float orig_rect_top_pdf = ann->rect_top_pdf_ - (ann->y_ - original_y);
-            old_rect_y0 = page_height - orig_rect_top_pdf;
-        } else {
-            old_rect_y0 = coords.baseline_to_rect_top_screen(original_y, font_size);
-        }
+        // rect_top_pdf_ is the /Rect top at the in memory position: it moves
+        // with y_ (see move_annotation_in_memory). The file holds the /Rect at
+        // the original position, which is found by undoing that shift, as
+        // update_annotation_in_pdf does for the save.
+        float old_rect_y0 = page_height - (ann->rect_top_pdf_ - (ann->y_ - original_y));
 
         // Find the matching PDF annotation using original position
         pdf_annot* target = nullptr;
@@ -1106,48 +1099,46 @@ QImage Document::render_page_with_moved_annotation(int page_num,
                 annot = pdf_next_annot(ctx, annot);
         }
 
-        if (target) {
-            // Move it to the new position for rendering
-            float new_rect_y0;
-            if (ann->is_music_symbol_)
-                new_rect_y0 = page_height - ann->rect_top_pdf_;
-            else
-                new_rect_y0 = coords.baseline_to_rect_top_screen(new_y, font_size);
-            float new_rect_y1 = new_rect_y0 + ann->height_;
-            fz_rect new_rect = fz_make_rect(new_x, new_rect_y0, new_x + ann->width_, new_rect_y1);
-
-            pdf_set_annot_rect(ctx, target, new_rect);
-            // Don't regenerate /AP. Music symbols and third party text (e.g.
-            // Foxit) carry their own appearance stream; calling pdf_update_annot
-            // would rebuild it via mupdf's Base-14 writer with our /DA, changing
-            // the visible font/size/color. The existing /AP form's bbox is
-            // remapped to the new /Rect, so the rendering follows the move.
-        }
-
-        // Render the page
+        // The same transform as get_page, so both images match its pixels.
         float scale = render_dpi(page_num, width_px) / 72.0f;
         fz_matrix transform = fz_scale(scale, scale);
-        fz_pixmap* pixmap = fz_new_pixmap_from_page(ctx, (fz_page*)page, transform, fz_device_rgb(ctx), 0);
 
-        if (pixmap) {
-            int width = fz_pixmap_width(ctx, pixmap);
-            int height = fz_pixmap_height(ctx, pixmap);
-            unsigned char* samples = fz_pixmap_samples(ctx, pixmap);
-            int stride = fz_pixmap_stride(ctx, pixmap);
+        if (target) {
+            // The annotation alone, with its own appearance stream, on a
+            // transparent background. The pixmap's x and y are its top left
+            // corner in the page image.
+            annotation_pixmap = pdf_new_pixmap_from_annot(ctx, target, transform, fz_device_rgb(ctx), nullptr, 1);
+            QImage annotation(fz_pixmap_samples(ctx, annotation_pixmap), fz_pixmap_width(ctx, annotation_pixmap),
+                              fz_pixmap_height(ctx, annotation_pixmap), fz_pixmap_stride(ctx, annotation_pixmap),
+                              QImage::Format_RGBA8888_Premultiplied);
+            result.annotation = annotation.copy();
+            result.origin = QPoint(fz_pixmap_x(ctx, annotation_pixmap), fz_pixmap_y(ctx, annotation_pixmap));
 
-            QImage img(samples, width, height, stride, QImage::Format_RGB888);
-            result = img.copy();
-
-            fz_drop_pixmap(ctx, pixmap);
+            // Hide it for the page render. pdf_set_annot_flags requests a new
+            // appearance, which a hidden annotation does not need.
+            pdf_set_annot_flags(ctx, target, pdf_annot_flags(ctx, target) | PDF_ANNOT_IS_HIDDEN);
+            pdf_set_annot_resynthesised(ctx, target);
+        } else {
+            logger::error("Annotation not found in PDF for move preview: '{}' at ({}, {})", ann->text_, original_x,
+                          original_y);
         }
 
+        page_pixmap = fz_new_pixmap_from_page(ctx, (fz_page*)page, transform, fz_device_rgb(ctx), 0);
+        QImage page_image(fz_pixmap_samples(ctx, page_pixmap), fz_pixmap_width(ctx, page_pixmap),
+                          fz_pixmap_height(ctx, page_pixmap), fz_pixmap_stride(ctx, page_pixmap),
+                          QImage::Format_RGB888);
+        result.page = page_image.copy();
+    }
+    fz_always(ctx)
+    {
+        fz_drop_pixmap(ctx, annotation_pixmap);
+        fz_drop_pixmap(ctx, page_pixmap);
         pdf_drop_page(ctx, page);
     }
     fz_catch(ctx)
     {
         logger::error("MuPDF exception rendering moved annotation on page {}: {}", page_num, fz_caught_message(ctx));
-        if (page)
-            pdf_drop_page(ctx, page);
+        result = {};
     }
 
     // Don't save. Just close. The in memory changes are discarded.
@@ -1666,10 +1657,14 @@ bool Document::update_annotation_in_pdf(const Annotation& old_ann, const Annotat
             pdf_set_annot_quadding(ctx, target, 0);
             pdf_set_annot_border(ctx, target, 0);
             pdf_update_annot(ctx, target);
+        } else {
+            // For music symbols and preserve_appearance moves we leave /AP,
+            // /Contents and /DA untouched. pdf_set_annot_rect requested a new
+            // appearance; clearing the request keeps the existing form, whose
+            // bbox maps to the new /Rect, so the glyph (or third party rendered
+            // text) follows the move intact.
+            pdf_set_annot_resynthesised(ctx, target);
         }
-        // For music symbols and preserve_appearance moves we leave /AP, /Contents,
-        // /DA untouched. The existing form XObject's bbox maps to the new /Rect,
-        // so the glyph (or third party rendered text) follows the move intact.
 
         pdf_drop_page(ctx, page);
 

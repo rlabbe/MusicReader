@@ -93,7 +93,11 @@ PDFViewer::PDFViewer(shared_ptr<Document> document,
 PDFViewer::~PDFViewer()
 {
     REQUIRES(document_);
-    flush_pending_annotation_move();
+    // Saves a pending annotation move without redrawing the page. A redraw
+    // calls BookmarkPanel::select_page, which reads the main window's tab
+    // widget, and that widget may already be partly destroyed.
+    if (!save_pending_annotation_move())
+        logger::error("~PDFViewer: could not save the moved annotation in {}", document_->filename().string());
     document_->save();
 }
 
@@ -450,6 +454,7 @@ void PDFViewer::init_ui(int page)
     label_ = new PageLabel(this);
     label_->paint_overlay_ = [this](QPainter& painter) {
         paint_edit_overlays(painter);
+        paint_annotation_drag(painter);
     };
     label_->setStyleSheet("border: 0px;");
 
@@ -756,7 +761,7 @@ PDFViewer::Placement PDFViewer::make_placement(const PixmapPage& p, const QRect&
     // top_row moves it to the whole page image.
     auto [width_points, height_points] = document_->get_page_dimensions_points(p.page_num);
     float pixels_per_point = width_points > 0.0f ? static_cast<float>(p.width()) / width_points : 0.0f;
-    return {p.page_num, pixels_per_point, crop.translated(0, p.top_row), QRect(origin, crop.size())};
+    return {p.page_num, p.width(), pixels_per_point, crop.translated(0, p.top_row), QRect(origin, crop.size())};
 }
 
 
@@ -1034,6 +1039,113 @@ const PDFViewer::Placement* PDFViewer::placement_at(QPointF image_pos) const
 }
 
 
+QPixmap PDFViewer::compose_preview(int page_num, const function<QImage(int width)>& render) const
+{
+    SAFE_METHOD;
+    TRACE_FUNCTION;
+
+    QPixmap preview = page_.img;
+    QPainter painter(&preview);
+
+    // In double page view the two segments of one page can be rendered at
+    // different widths, so the page is rendered again whenever the width
+    // changes.
+    int rendered_width = 0;
+    QImage rendered;
+    for (const Placement& placement : placements_) {
+        if (placement.page_num != page_num)
+            continue;
+        if (placement.page_width != rendered_width) {
+            rendered = render(placement.page_width);
+            rendered_width = placement.page_width;
+        }
+        if (!rendered.isNull())
+            painter.drawImage(placement.target, rendered, placement.source);
+    }
+    return preview;
+}
+
+
+QPixmap PDFViewer::compose_drag_background(const Annotation& annotation)
+{
+    SAFE_METHOD;
+    TRACE_FUNCTION;
+
+    QPixmap background = page_.img;
+    QPainter painter(&background);
+    for (const Placement& placement : placements_) {
+        if (placement.page_num != annotation.page_num_ || placement.pixels_per_point <= 0.0f)
+            continue;
+
+        auto [entry, added] = drag_images_.try_emplace(placement.page_width);
+        if (added)
+            entry->second = document_->render_annotation_drag_images(
+                annotation.page_num_, placement.page_width, selected_annotation_, selected_annotation_original_x_,
+                selected_annotation_original_y_);
+        const Document::AnnotationDragImages& images = entry->second;
+        if (!images.page.isNull())
+            painter.drawImage(placement.target, images.page, placement.source);
+    }
+    return background;
+}
+
+
+vector<PDFViewer::DragSprite> PDFViewer::drag_sprites(const Annotation& annotation) const
+{
+    vector<DragSprite> sprites;
+    for (const Placement& placement : placements_) {
+        if (placement.page_num != annotation.page_num_ || placement.pixels_per_point <= 0.0f)
+            continue;
+        auto entry = drag_images_.find(placement.page_width);
+        if (entry == drag_images_.end() || entry->second.annotation.isNull())
+            continue;
+        const Document::AnnotationDragImages& images = entry->second;
+
+        // images.origin is the annotation's corner at its original position, in
+        // whole page image pixels. PDF y runs up; image rows run down.
+        float ppp = placement.pixels_per_point;
+        QPoint moved(qRound((annotation.x_ - selected_annotation_original_x_) * ppp),
+                     qRound((selected_annotation_original_y_ - annotation.y_) * ppp));
+        QPoint corner = images.origin + moved - placement.source.topLeft() + placement.target.topLeft();
+        sprites.push_back({&images.annotation, corner, placement.target});
+    }
+    return sprites;
+}
+
+
+void PDFViewer::paint_annotation_drag(QPainter& painter)
+{
+    if (!selected_annotation_moved_ || !selected_annotation_ || !document_ || page_.is_empty())
+        return;
+    double scale = page_image_scale();
+    if (scale <= 0.0)
+        return;
+
+    for (const auto& annotation : document_->annotations()) {
+        if (annotation.handle_ != selected_annotation_)
+            continue;
+
+        // Draw in pixels of page_.img, which the label shows at its device
+        // pixel ratio, so each image pixel is one device pixel.
+        painter.save();
+        painter.translate(pixmap_offset());
+        painter.scale(1.0 / scale, 1.0 / scale);
+        for (const DragSprite& sprite : drag_sprites(annotation)) {
+            painter.setClipRect(sprite.clip);
+            painter.drawImage(sprite.corner, *sprite.image);
+        }
+        painter.setClipping(false);
+        QPen pen(Qt::red, 1, Qt::DotLine);
+        pen.setCosmetic(true);
+        painter.setPen(pen);
+        for (const QRect& box : calculate_annotation_bounding_boxes(annotation))
+            painter.drawRect(box);
+        painter.restore();
+        return;
+    }
+}
+
+
 bool PDFViewer::is_inside_page(const QPoint& widget_pos) const
 {
     QPixmap displayed = label_->pixmap();
@@ -1115,7 +1227,7 @@ int PDFViewer::zoomed_render_width(const PixmapPage& page, PageRenderer::Segment
 }
 
 
-void PDFViewer::update_image(const QString& message, MovedAnnotation moved)
+void PDFViewer::update_image(const QString& message)
 {
     SAFE_METHOD;
     TRACE_FUNCTION_MSG("{} {} page:{}", document_->name(), message.toStdString(), page_.page_num);
@@ -1139,108 +1251,23 @@ void PDFViewer::update_image(const QString& message, MovedAnnotation moved)
     else
         max_size = page_.img.size().boundedTo(label_->size());
 
-    // Use preview image if available (during annotation editing), otherwise use normal page
-    QPixmap scaled_pixmap;
-    // True when scaled_pixmap is the page at real pixel size. Its device pixel
-    // ratio is set only after the overlays are drawn: Qt applies the ratio to
-    // painting on the pixmap, which would move every overlay.
-    bool page_shown_at_device_size = false;
+    // The typing preview, the moved annotation preview and the page all have
+    // the layout of page_.img, so every overlay below uses page_.img pixels.
+    // The device pixel ratio is set only after the overlays are drawn: Qt
+    // applies the ratio to painting on the pixmap, which would move them.
+    QPixmap scaled_pixmap = page_.img;
     if (preview_page_image_.has_value()) {
-        QPixmap preview_pixmap = QPixmap::fromImage(preview_page_image_.value());
-
-        // In double page mode, compose preview with the other page
-        int current = current_page();
-        if (in_double_page_view() && last_click_target_.page_num > 0 && current + 1 <= document_->page_count()) {
-            bool preview_is_page2 = (last_click_target_.page_num == current + 1);
-
-            // Get the other page
-            Page other_page = document_->get_page(preview_is_page2 ? current : current + 1, display_width_px());
-            QPixmap other_pixmap = other_page.as_pixmap();
-
-            // Create PixmapPage for preview (use the target page's border info)
-            Page preview_page_info = document_->get_page(last_click_target_.page_num, display_width_px());
-            PixmapPage preview_pp(preview_pixmap, preview_page_info.border, last_click_target_.page_num, false);
-
-            PixmapPage other_pp(other_pixmap, other_page.border, preview_is_page2 ? current : current + 1, false);
-
-            // Compose in correct order. Annotation preview works with full
-            // physical pages, so the segments are [0,1] for both.
-            PageRenderer::SegmentRange full_seg;
-            if (preview_is_page2)
-                preview_pixmap = compose_double_page(other_pp, preview_pp, full_seg, full_seg);
-            else
-                preview_pixmap = compose_double_page(preview_pp, other_pp, full_seg, full_seg);
-        }
-
-        scaled_pixmap = preview_pixmap.scaled(label_->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    } else if (selected_annotation_moved_ && selected_annotation_ && moved == MovedAnnotation::Render) {
-        // Render page with annotation at its new in memory position
-        const Annotation* ann = nullptr;
+        scaled_pixmap = *preview_page_image_;
+    } else if (selected_annotation_moved_ && selected_annotation_) {
+        // The moved annotation and its box are drawn by paint_annotation_drag.
         for (const auto& a : document_->annotations()) {
             if (a.handle_ == selected_annotation_) {
-                ann = &a;
+                if (!drag_background_)
+                    drag_background_ = compose_drag_background(a);
+                scaled_pixmap = *drag_background_;
                 break;
             }
         }
-
-        // Only show moved annotation if it's on a currently visible page
-        int current = current_page();
-        bool annotation_visible =
-            ann && (ann->page_num_ == current || (in_double_page_view() && ann->page_num_ == current + 1));
-
-        if (ann && annotation_visible) {
-            QImage moved_image = document_->render_page_with_moved_annotation(
-                ann->page_num_, display_width_px(), selected_annotation_, selected_annotation_original_x_,
-                selected_annotation_original_y_, ann->x_, ann->y_);
-            if (!moved_image.isNull()) {
-                QPixmap moved_pixmap = QPixmap::fromImage(moved_image);
-
-                // In double page mode, compose with the other page
-                if (in_double_page_view() && current + 1 <= document_->page_count()) {
-                    bool moved_is_page2 = (ann->page_num_ == current + 1);
-
-                    Page other_page = document_->get_page(moved_is_page2 ? current : current + 1, display_width_px());
-                    QPixmap other_pixmap = other_page.as_pixmap();
-
-                    Page moved_page_info = document_->get_page(ann->page_num_, display_width_px());
-                    PixmapPage moved_pp(moved_pixmap, moved_page_info.border, ann->page_num_, false);
-
-                    PixmapPage other_pp(other_pixmap, other_page.border, moved_is_page2 ? current : current + 1, false);
-
-                    PageRenderer::SegmentRange full_seg;
-                    if (moved_is_page2)
-                        moved_pixmap = compose_double_page(other_pp, moved_pp, full_seg, full_seg);
-                    else
-                        moved_pixmap = compose_double_page(moved_pp, other_pp, full_seg, full_seg);
-                } else {
-                    // Mirror the regular display pipeline (compute_display_rect):
-                    // slice to the performance mode segment, then apply the same
-                    // auto border + paper crop cropping. Without this, the preview
-                    // would show the full auto border crop while
-                    // calculate_annotation_bounding_box assumes the paper crop
-                    // crop, so the dotted outline drifts off the annotation and
-                    // the page appears to "zoom out" on every arrow keystroke.
-                    PageRenderer::SegmentRange seg = renderer_.get_segment_range(renderer_.current_index());
-                    QImage page_image = moved_image;
-                    QRect rows = seg.rows(page_image.size());
-                    if (rows != page_image.rect())
-                        page_image = page_image.copy(rows);
-                    PixmapPage moved_pp(page_image, ann->page_num_, false);
-                    moved_pixmap = moved_pp.img.copy(compute_display_rect(moved_pp, seg));
-                }
-
-                scaled_pixmap = moved_pixmap.scaled(label_->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
-            } else {
-                scaled_pixmap = page_.img;
-                page_shown_at_device_size = true;
-            }
-        } else {
-            scaled_pixmap = page_.img;
-            page_shown_at_device_size = true;
-        }
-    } else {
-        scaled_pixmap = page_.img;
-        page_shown_at_device_size = true;
     }
     // Draw crosshair at last click position (for debugging annotation placement)
     if (ConfigFile::instance().debug_annotations() && !last_click_display_pos_.isNull()) {
@@ -1256,26 +1283,25 @@ void PDFViewer::update_image(const QString& message, MovedAnnotation moved)
         painter.end();
     }
 
-    // Draw selection box around selected annotation only
-    if (selected_annotation_) {
+    // Draw selection box around selected annotation only. A moved annotation's
+    // box is drawn by paint_annotation_drag.
+    if (selected_annotation_ && !selected_annotation_moved_) {
         QPainter painter(&scaled_pixmap);
+
+        painter.setPen(QPen(Qt::red, 1, Qt::DotLine));
 
         // Find the selected annotation and draw dotted red box
         for (const auto& annotation : document_->annotations()) {
             if (annotation.handle_ == selected_annotation_) {
-                QRect bounding_box = calculate_annotation_bounding_box(annotation, scaled_pixmap);
-                if (!bounding_box.isEmpty()) {
-                    painter.setPen(QPen(Qt::red, 1, Qt::DotLine));
-                    painter.drawRect(bounding_box);
-                }
+                for (const QRect& box : calculate_annotation_bounding_boxes(annotation))
+                    painter.drawRect(box);
                 break;
             }
         }
         painter.end();
     }
 
-    if (page_shown_at_device_size)
-        scaled_pixmap.setDevicePixelRatio(devicePixelRatioF());
+    scaled_pixmap.setDevicePixelRatio(devicePixelRatioF());
     label_->setPixmap(scaled_pixmap);
 }
 
@@ -1872,6 +1898,7 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
             if (clicked_annotation != selected_annotation_)
                 select_annotation(clicked_annotation);
             dragging_annotation_ = true;
+            drag_started_ = false;
             drag_start_pos_ = event->pos();
             setFocus();
             event->accept();
@@ -1929,8 +1956,11 @@ void PDFViewer::mouseMoveEvent(QMouseEvent* event)
         setCursor(is_inside_page(event->pos()) ? page_break_cursor() : Qt::ForbiddenCursor);
 
     if (dragging_annotation_ && selected_annotation_) {
+        // The threshold keeps a click from moving the annotation; once the drag
+        // has started, every mouse move moves it, so it does not trail behind.
         QPoint delta = event->pos() - drag_start_pos_;
-        if (delta.manhattanLength() > 3) {
+        if (drag_started_ || delta.manhattanLength() > 3) {
+            drag_started_ = true;
             move_selected_annotation(delta.x(), delta.y());
             drag_start_pos_ = event->pos();
         }
@@ -2105,32 +2135,12 @@ void PDFViewer::on_annotation_text_changed(const QString& text)
                                   last_click_target_.points_y, // raw baseline in PDF coords
                                   width_points, height_points, font_info);
 
-    // Render page with preview annotation
-    QImage preview_image = document_->render_page_with_preview_annotation(last_click_target_.page_num,
-                                                                          display_width_px(), preview_annotation);
-
-    if (!preview_image.isNull()) {
-        // Crop for performance mode segmentation
-        QRect rows = renderer_.get_segment_range(renderer_.current_index()).rows(preview_image.size());
-        bool is_section = rows != preview_image.rect();
-        if (is_section)
-            preview_image = preview_image.copy(rows);
-
-        // Crop to match displayed page when in zoom mode (only for single page view)
-        // In double page view, compose_double_page() handles cropping
-        if (config_->zoom_to_content() && in_single_page_view()) {
-            // Detect borders on the (possibly segment cropped) image
-            Border segment_border = find_content_edges(preview_image);
-
-            // Matches the border Document::get_page stores for a whole page.
-            if (!is_section)
-                segment_border = zoom_border(segment_border, preview_image.width(), preview_image.height());
-            preview_image = resize_by_border(preview_image, segment_border, config_->border_margin());
-        }
-        preview_page_image_ = preview_image;
-        annotation_editor_->set_preview_mode(true);
-        update_image();
-    }
+    int page_num = last_click_target_.page_num;
+    preview_page_image_ = compose_preview(page_num, [&](int width) {
+        return document_->render_page_with_preview_annotation(page_num, width, preview_annotation);
+    });
+    annotation_editor_->set_preview_mode(true);
+    update_image();
 }
 
 
@@ -2159,24 +2169,12 @@ PDFViewer::ClickTarget PDFViewer::get_click_target(QMouseEvent* event) const
 }
 
 
-QRect PDFViewer::calculate_annotation_bounding_box(const Annotation& annotation, const QPixmap& displayed) const
+vector<QRect> PDFViewer::calculate_annotation_bounding_boxes(const Annotation& annotation) const
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    int current_page_num = current_page();
-    bool double_page = in_double_page_view();
-    bool is_on_second_page = double_page && annotation.page_num_ == current_page_num + 1;
-
-    // Check if annotation is on a visible page
-    if (annotation.page_num_ != current_page_num && !is_on_second_page)
-        return QRect();
-
-    if (displayed.isNull())
-        return QRect();
-
-    int annot_page = annotation.page_num_;
-    auto [pdf_width_points, pdf_height_points] = document_->get_page_dimensions_points(annot_page);
+    float height_points = document_->get_page_dimensions_points(annotation.page_num_).second;
 
     // Use the on disk /Rect (x_, width_, rect_top_pdf_, height_) for both text
     // and music symbol annotations. Synthesising bounds from font metrics
@@ -2189,128 +2187,24 @@ QRect PDFViewer::calculate_annotation_bounding_box(const Annotation& annotation,
     float annot_top_pdf = annotation.rect_top_pdf_ + pad;
     float annot_bottom_pdf = annotation.rect_top_pdf_ - annotation.height_ - pad;
 
-    float display_x, display_y, display_w, display_h;
-    int x_offset = 0;
-    int y_offset = 0;
+    vector<QRect> boxes;
+    for (const Placement& placement : placements_) {
+        if (placement.page_num != annotation.page_num_ || placement.pixels_per_point <= 0.0f)
+            continue;
 
-    bool zoom_mode = config_ && config_->zoom_to_content();
-    Page full_page = document_->get_page(annot_page, display_width_px());
-    float full_width = full_page.width();
-    float full_height = full_page.height();
+        // The box in pixels of the whole page image. PDF y runs up from the
+        // bottom of the page; image rows run down from the top.
+        float ppp = placement.pixels_per_point;
+        QRectF page_box(QPointF(annot_x_left * ppp, (height_points - annot_top_pdf) * ppp),
+                        QPointF(annot_x_right * ppp, (height_points - annot_bottom_pdf) * ppp));
 
-    // Performance mode segment boundaries
-    PageRenderer::SegmentRange seg = renderer_.get_segment_range(renderer_.current_index());
-    double segment_top_normalized = seg.top;
-    double segment_bottom_normalized = seg.bottom;
-
-    // Calculate offsets for double page mode
-    // This function returns coordinates in the displayed pixmap's pixels, which
-    // are device pixels, so no logical conversion here.
-    float page_display_width = static_cast<float>(displayed.width());
-    float page_display_height = static_cast<float>(displayed.height());
-
-    if (double_page && current_page_num + 1 <= document_->page_count()) {
-        constexpr int line_width = 8;
-        Page p1 = document_->get_page(current_page_num, display_width_px());
-        Page p2 = document_->get_page(current_page_num + 1, display_width_px());
-        int margin = config_->border_margin();
-
-        int p1_render_width, p1_render_height, p2_render_width, p2_render_height;
-        if (zoom_mode) {
-            p1_render_width = p1.border.right - p1.border.left + 2 * margin;
-            p1_render_height = p1.border.bottom - p1.border.top + 2 * margin;
-            p2_render_width = p2.border.right - p2.border.left + 2 * margin;
-            p2_render_height = p2.border.bottom - p2.border.top + 2 * margin;
-        } else {
-            p1_render_width = p1.width();
-            p1_render_height = p1.height();
-            p2_render_width = p2.width();
-            p2_render_height = p2.height();
-        }
-
-        int total_render_width = p1_render_width + line_width + p2_render_width;
-        int max_render_height = max(p1_render_height, p2_render_height);
-        float scale = static_cast<float>(displayed.width()) / total_render_width;
-
-        if (is_on_second_page) {
-            x_offset = static_cast<int>((p1_render_width + line_width) * scale);
-            page_display_width = p2_render_width * scale;
-            page_display_height = p2_render_height * scale;
-            y_offset = static_cast<int>((max_render_height - p2_render_height) * scale / 2);
-        } else {
-            page_display_width = p1_render_width * scale;
-            page_display_height = p1_render_height * scale;
-            y_offset = static_cast<int>((max_render_height - p1_render_height) * scale / 2);
-        }
+        // Each segment of a page shows only its own rows, so segments a and b
+        // can each show part of one annotation.
+        QRect shown = page_box.toAlignedRect() & placement.source;
+        if (!shown.isEmpty())
+            boxes.push_back(shown.translated(placement.target.topLeft() - placement.source.topLeft()));
     }
-
-    // Convert annotation PDF coords to ratios within the full page
-    float annot_left_ratio = annot_x_left / pdf_width_points;
-    float annot_top_ratio = (pdf_height_points - annot_top_pdf) / pdf_height_points;
-    float annot_right_ratio = annot_x_right / pdf_width_points;
-    float annot_bottom_ratio = (pdf_height_points - annot_bottom_pdf) / pdf_height_points;
-
-    // In performance mode, map from full page ratio to segment ratio
-    double segment_height = segment_bottom_normalized - segment_top_normalized;
-    float segment_annot_top_ratio = static_cast<float>((annot_top_ratio - segment_top_normalized) / segment_height);
-    float segment_annot_bottom_ratio =
-        static_cast<float>((annot_bottom_ratio - segment_top_normalized) / segment_height);
-
-    if (zoom_mode) {
-        // Get effective border for the segment (or full page if not in performance mode)
-        Border effective_border = full_page.border;
-
-        if (QRect rows = seg.rows(full_page.size()); rows != full_page.img.rect())
-            effective_border = find_content_edges(full_page.img.copy(rows));
-
-        // Paper crops override the auto detected border in the rendered pixmap
-        // (see compute_page_crop_rect); mirror those overrides here. Note: this
-        // branch keeps the segment local origin (no +seg_top_pixel below), so
-        // top/bottom are stored in segment local pixels, not full page pixels.
-        if (const PaperCrop* crop = document_->performance_data().get_paper_crop(annot_page)) {
-            const float seg_top_pixel = static_cast<float>(segment_top_normalized * full_height);
-            if (crop->top && *crop->top > segment_top_normalized && *crop->top < segment_bottom_normalized)
-                effective_border.top = static_cast<int>(*crop->top * full_height - seg_top_pixel);
-            if (crop->bottom && *crop->bottom > segment_top_normalized && *crop->bottom < segment_bottom_normalized)
-                effective_border.bottom = static_cast<int>(*crop->bottom * full_height - seg_top_pixel);
-            if (crop->left)
-                effective_border.left = static_cast<int>(*crop->left * full_width);
-            if (crop->right)
-                effective_border.right = static_cast<int>(*crop->right * full_width);
-        }
-
-        float border_left = effective_border.left;
-        float border_top = effective_border.top;
-        float border_width = effective_border.right - effective_border.left;
-        float border_height = effective_border.bottom - effective_border.top;
-
-        // Convert annotation to segment pixel coords, then to cropped coords
-        float seg_height_pixels = static_cast<float>(segment_height * full_height);
-        float annot_left_seg_px = annot_left_ratio * full_width;
-        float annot_top_seg_px = segment_annot_top_ratio * seg_height_pixels;
-        float annot_right_seg_px = annot_right_ratio * full_width;
-        float annot_bottom_seg_px = segment_annot_bottom_ratio * seg_height_pixels;
-
-        // Convert from segment pixel coords to cropped/border coords
-        float cropped_left = annot_left_seg_px - border_left;
-        float cropped_top = annot_top_seg_px - border_top;
-        float cropped_right = annot_right_seg_px - border_left;
-        float cropped_bottom = annot_bottom_seg_px - border_top;
-
-        // Convert to display coords (ratio within cropped area * page display size)
-        display_x = (cropped_left / border_width) * page_display_width + x_offset;
-        display_y = (cropped_top / border_height) * page_display_height + y_offset;
-        display_w = ((cropped_right - cropped_left) / border_width) * page_display_width;
-        display_h = ((cropped_bottom - cropped_top) / border_height) * page_display_height;
-    } else {
-        // No zoom. Use the segment ratios directly
-        display_x = annot_left_ratio * page_display_width + x_offset;
-        display_y = segment_annot_top_ratio * page_display_height + y_offset;
-        display_w = (annot_right_ratio - annot_left_ratio) * page_display_width;
-        display_h = (segment_annot_bottom_ratio - segment_annot_top_ratio) * page_display_height;
-    }
-
-    return QRect(int(display_x), int(display_y), int(display_w), int(display_h));
+    return boxes;
 }
 
 
@@ -2370,6 +2264,8 @@ void PDFViewer::select_annotation(const Handle& handle)
 
     selected_annotation_ = handle;
     selected_annotation_moved_ = false;
+    drag_images_.clear();
+    drag_background_.reset();
 
     // Capture original position for later save
     if (document_) {
@@ -2396,6 +2292,8 @@ void PDFViewer::clear_selection()
 
     flush_pending_annotation_move();
     selected_annotation_.clear();
+    drag_images_.clear();
+    drag_background_.reset();
     update_image(); // Refresh to hide selection
 }
 
@@ -2419,82 +2317,31 @@ void PDFViewer::move_selected_annotation(int dx_pixels, int dy_pixels)
     if (!annotation)
         return;
 
-    QPixmap displayed = label_->pixmap();
-    if (displayed.isNull())
+    // Every placement of one page has the same scale, so the first one serves.
+    auto placement = ranges::find(placements_, annotation->page_num_, &Placement::page_num);
+    if (placement == placements_.end() || placement->pixels_per_point <= 0.0f)
         return;
 
-    auto [pdf_width_points, pdf_height_points] = document_->get_page_dimensions_points(annotation->page_num_);
-
-    // Calculate the effective display dimensions for this annotation's page
-    // Must account for double page mode and zoom mode
-    float page_display_width = static_cast<float>(displayed.width());
-    float page_display_height = static_cast<float>(displayed.height());
-
-    int current = current_page();
-    bool double_page = in_double_page_view();
-    bool zoom_mode = config_ && config_->zoom_to_content();
-
-    if (double_page && current + 1 <= document_->page_count()) {
-        Page p1 = document_->get_page(current, display_width_px());
-        Page p2 = document_->get_page(current + 1, display_width_px());
-        int margin = config_->border_margin();
-        constexpr int line_width = 8;
-
-        int p1_render_width, p1_render_height, p2_render_width, p2_render_height;
-        if (zoom_mode) {
-            p1_render_width = p1.border.right - p1.border.left + 2 * margin;
-            p1_render_height = p1.border.bottom - p1.border.top + 2 * margin;
-            p2_render_width = p2.border.right - p2.border.left + 2 * margin;
-            p2_render_height = p2.border.bottom - p2.border.top + 2 * margin;
-        } else {
-            p1_render_width = p1.width();
-            p1_render_height = p1.height();
-            p2_render_width = p2.width();
-            p2_render_height = p2.height();
-        }
-
-        int total_render_width = p1_render_width + line_width + p2_render_width;
-        float scale = displayed.width() / static_cast<float>(total_render_width);
-
-        bool is_on_page2 = (annotation->page_num_ == current + 1);
-        if (is_on_page2) {
-            page_display_width = p2_render_width * scale;
-            page_display_height = p2_render_height * scale;
-        } else {
-            page_display_width = p1_render_width * scale;
-            page_display_height = p1_render_height * scale;
-        }
-    }
-
-    // Calculate effective PDF dimensions (accounting for zoom cropping and performance mode)
-    float effective_pdf_width = pdf_width_points;
-    // Performance mode: we're only showing a segment of the page
-    PageRenderer::SegmentRange seg = renderer_.get_segment_range(renderer_.current_index());
-    float effective_pdf_height = static_cast<float>(seg.bottom - seg.top) * pdf_height_points;
-
-    if (zoom_mode) {
-        Page full_page = document_->get_page(annotation->page_num_, display_width_px());
-        float cropped_width_ratio =
-            static_cast<float>(full_page.border.right - full_page.border.left) / full_page.width();
-        float cropped_height_ratio =
-            static_cast<float>(full_page.border.bottom - full_page.border.top) / full_page.height();
-        effective_pdf_width = cropped_width_ratio * pdf_width_points;
-        effective_pdf_height = cropped_height_ratio * effective_pdf_height;
-    }
-
-    float points_per_pixel_x = effective_pdf_width / page_display_width;
-    float points_per_pixel_y = effective_pdf_height / page_display_height;
-
-    float dx_points = dx_pixels * points_per_pixel_x;
-    float dy_points = dy_pixels * points_per_pixel_y;
+    // dx_pixels and dy_pixels are logical pixels of the label.
+    float points_per_pixel = static_cast<float>(page_image_scale()) / placement->pixels_per_point;
+    float dx_points = dx_pixels * points_per_pixel;
+    float dy_points = dy_pixels * points_per_pixel;
 
     // PDF y-axis is from bottom, so positive dy_pixels (down on screen) means negative dy_points
     float new_x = annotation->x_ + dx_points;
     float new_y = annotation->y_ - dy_points;
 
+    // The first move shows the page without the annotation, once; after that
+    // the label is painted again, and paint_annotation_drag draws the
+    // annotation at its new position. The whole label is painted: that takes
+    // about 1 ms, so painting a smaller area gains nothing.
+    bool was_moved = selected_annotation_moved_;
     document_->move_annotation_in_memory(selected_annotation_, new_x, new_y);
     selected_annotation_moved_ = true;
-    update_image({}, MovedAnnotation::KeepPageImage);
+    if (was_moved)
+        label_->update();
+    else
+        update_image();
 }
 
 
@@ -2506,10 +2353,7 @@ void PDFViewer::flush_pending_annotation_move()
     if (!selected_annotation_moved_ || !selected_annotation_ || !document_)
         return;
 
-    bool saved = document_->save_moved_annotation(selected_annotation_, selected_annotation_original_x_,
-                                                  selected_annotation_original_y_);
-    selected_annotation_moved_ = false;
-    if (!saved) {
+    if (!save_pending_annotation_move()) {
         report_save_failure();
         return;
     }
@@ -2519,11 +2363,24 @@ void PDFViewer::flush_pending_annotation_move()
 }
 
 
+bool PDFViewer::save_pending_annotation_move()
+{
+    if (!selected_annotation_moved_ || !selected_annotation_ || !document_)
+        return true;
+
+    selected_annotation_moved_ = false;
+    return document_->save_moved_annotation(selected_annotation_, selected_annotation_original_x_,
+                                            selected_annotation_original_y_);
+}
+
+
 void PDFViewer::report_save_failure()
 {
     // The reload replaces the annotations, so the selection is dropped.
     selected_annotation_.clear();
     selected_annotation_moved_ = false;
+    drag_images_.clear();
+    drag_background_.reset();
     emit save_failed(document_->filename());
 }
 

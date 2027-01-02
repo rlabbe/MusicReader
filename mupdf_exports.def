@@ -48,17 +48,21 @@ EXPORTS
     fz_pixmap_samples
     fz_pixmap_stride
     fz_pixmap_width
+    fz_pixmap_x
+    fz_pixmap_y
     fz_push_try
     fz_register_document_handlers
     fz_scale
     fz_set_aa_level
     fz_throw
+    fz_var_imp
     fz_windows_1252_from_unicode
     pdf_add_cid_font
     pdf_add_object
     pdf_add_page
     pdf_add_stream
     pdf_annot_contents
+    pdf_annot_flags
     pdf_annot_obj
     pdf_annot_rect
     pdf_annot_type
@@ -95,14 +99,17 @@ EXPORTS
     pdf_name_eq
     pdf_new_array
     pdf_new_dict
+    pdf_new_pixmap_from_annot
     pdf_next_annot
     pdf_save_document
     pdf_set_annot_appearance
     pdf_set_annot_border
     pdf_set_annot_contents
     pdf_set_annot_default_appearance
+    pdf_set_annot_flags
     pdf_set_annot_quadding
     pdf_set_annot_rect
+    pdf_set_annot_resynthesised
     pdf_specifics
     pdf_to_name
     pdf_to_text_string

@@ -129,20 +129,29 @@ private slots:
     void delete_shortcut();
 
 private:
-    QRect calculate_annotation_bounding_box(const Annotation& annotation, const QPixmap& displayed) const;
+    // The selection boxes of annotation, in pixels of page_.img: one for each
+    // drawn page that shows part of it. Empty when no drawn page shows it.
+    std::vector<QRect> calculate_annotation_bounding_boxes(const Annotation& annotation) const;
+
     Handle find_annotation_at_point(QMouseEvent* event) const;
     void select_annotation(const Handle& handle);
     void move_selected_annotation(int dx_pixels, int dy_pixels);
     void flush_pending_annotation_move();
+
+    // Saves a move of the selected annotation to the PDF, without redrawing.
+    // Returns false if the save failed; true if it succeeded or there was no
+    // move to save.
+    bool save_pending_annotation_move();
     void report_save_failure();
 
 
     // Where one page is drawn in page_.img. The render path copies the
-    // rectangle source of the whole page image, rendered at pixels_per_point,
-    // to the rectangle target of page_.img, at the same size. Both rectangles
-    // are in pixels of their images.
+    // rectangle source of the whole page image, rendered page_width pixels
+    // wide at pixels_per_point, to the rectangle target of page_.img, at the
+    // same size. Both rectangles are in pixels of their images.
     struct Placement {
         int page_num = 0;
+        int page_width = 0;
         float pixels_per_point = 0.0f;
         QRect source;
         QRect target;
@@ -160,6 +169,11 @@ private:
 
     // The placement that contains a point of page_.img, or nullptr.
     const Placement* placement_at(QPointF image_pos) const;
+
+    // A copy of page_.img with every placement of page page_num drawn again
+    // from render(width), which must return the whole page image width pixels
+    // wide, as Document::get_page does. The result has the layout of page_.img.
+    QPixmap compose_preview(int page_num, const std::function<QImage(int width)>& render) const;
 
 
     struct PageRender {
@@ -242,15 +256,28 @@ private:
     // render is needed.
     int zoomed_render_width(const PixmapPage& page, PageRenderer::SegmentRange seg, QSize box) const;
 
-    // How update_image draws the selected annotation while its move is not
-    // saved. Render draws the page again with the annotation at its new
-    // position. KeepPageImage reuses the current page image and moves only
-    // the selection box, so a drag does not render the page on every step.
-    enum class MovedAnnotation {
-        Render,
-        KeepPageImage
+    void update_image(const QString& message = QString());
+
+    // A copy of page_.img without annotation, in every placement of its page.
+    // It renders the drag images of each placement's width into drag_images_
+    // on first use, so the rest of the drag draws without MuPDF.
+    QPixmap compose_drag_background(const Annotation& annotation);
+
+    // The annotation image of one placement, with its top left corner at
+    // corner and clipped to clip, both in pixels of page_.img.
+    struct DragSprite {
+        const QImage* image;
+        QPoint corner;
+        QRect clip;
     };
-    void update_image(const QString& message = QString(), MovedAnnotation moved = MovedAnnotation::Render);
+
+    // The annotation images that draw annotation at its in memory position.
+    std::vector<DragSprite> drag_sprites(const Annotation& annotation) const;
+
+    // Paints the moved selected annotation and its selection box over the
+    // drag background, in label coordinates.
+    void paint_annotation_drag(QPainter& painter);
+
     // Paints the page break and paper crop lines over the page image.
     void paint_edit_overlays(QPainter& painter);
     // Repaints the band between two drag positions, so a drag does not redraw
@@ -284,13 +311,25 @@ private:
     double drag_original_position_ = 0.0;
     InPlaceAnnotationEditor* annotation_editor_;
     ClickTarget last_click_target_;
-    QPoint last_click_display_pos_;            // Display coordinates of last click for crosshair
-    std::optional<QImage> preview_page_image_; // MuPDF rendered page with preview annotation
+    QPoint last_click_display_pos_;             // Display coordinates of last click for crosshair
+    std::optional<QPixmap> preview_page_image_; // page_.img with the preview annotation drawn in
     Handle selected_annotation_;
     float selected_annotation_original_x_ = 0.0f;
     float selected_annotation_original_y_ = 0.0f;
     bool selected_annotation_moved_ = false;
+
+    // The drag images of the selected annotation, one for each whole page
+    // image width a placement of its page is rendered at. Cleared when the
+    // selection changes.
+    std::map<int, Document::AnnotationDragImages> drag_images_;
+
+    // page_.img without the moved annotation, shown while it is dragged.
+    // Cleared with drag_images_.
+    std::optional<QPixmap> drag_background_;
     bool dragging_annotation_ = false;
+
+    // True once the mouse has moved far enough from the press to be a drag.
+    bool drag_started_ = false;
     QPoint drag_start_pos_;
     // Set by the first resize. Before that the label has Qt's default size,
     // which would render a tiny page.

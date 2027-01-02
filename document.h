@@ -104,15 +104,19 @@ public:
     // size get_page renders for that width.
     QImage render_page_with_preview_annotation(int page_num, int width_px, const Annotation& preview_annotation);
 
-    // Render page with an existing annotation shown at a different position (for move preview), width_px pixels
-    // wide as in get_page. original_x/y are needed to find the annotation in the PDF file (before in memory move)
-    QImage render_page_with_moved_annotation(int page_num,
-                                             int width_px,
-                                             const Handle& handle,
-                                             float original_x,
-                                             float original_y,
-                                             float new_x,
-                                             float new_y);
+    // The images a moved annotation is drawn from while it is dragged, width_px pixels wide as in get_page: the
+    // page without the annotation, and the annotation alone on a transparent background, whose top left corner
+    // is at origin in the page image. annotation is null when the annotation is not found in the PDF file.
+    struct AnnotationDragImages {
+        QImage page;
+        QImage annotation;
+        QPoint origin;
+    };
+
+    // Renders the AnnotationDragImages of annotation handle on page page_num. original_x/y are its position
+    // before move_annotation_in_memory, where the PDF file still holds it.
+    AnnotationDragImages
+    render_annotation_drag_images(int page_num, int width_px, const Handle& handle, float original_x, float original_y);
 
 
     const PerformanceData& performance_data() const { return performance_data_; }
