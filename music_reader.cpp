@@ -1231,8 +1231,10 @@ DetachedWindow* MusicReader::create_detached_window()
 
         // A tab moved here from the main window may still be in annotation mode.
         auto* viewer = page->findChild<PDFViewer*>();
-        if (viewer)
+        if (viewer) {
             viewer->set_text_annotation_mode(false);
+            viewer->refresh_if_dirty();
+        }
         window->status_bar()->set_read_only(viewer && viewer->document()->is_read_only());
     });
 
@@ -1941,7 +1943,7 @@ void MusicReader::toggle_page_break_edit_mode()
     if (editing && PerformanceMode::is_performance()) {
         QSignalBlocker blocker(performance_mode_action_);
         performance_mode_action_->setChecked(false);
-        viewer->set_performance_mode(PerformanceMode::Mode::Normal);
+        set_performance_mode(PerformanceMode::Mode::Normal);
     }
 
     viewer->set_page_break_edit_mode(editing);
@@ -1964,8 +1966,44 @@ void MusicReader::toggle_performance_mode()
         viewer->set_page_break_edit_mode(false);
     }
 
-    viewer->set_performance_mode(new_mode);
-    viewer->refresh();
+    set_performance_mode(new_mode);
+}
+
+void MusicReader::set_performance_mode(PerformanceMode::Mode mode)
+{
+    SAFE_METHOD;
+    TRACE_FUNCTION;
+
+    if (PerformanceMode::get() == mode)
+        return;
+
+    // A viewer's position is an index into its page list, and the list
+    // counts segments in performance mode but whole pages in normal mode.
+    // Each viewer's physical page is read before the switch and restored
+    // after it, so the index is computed again for the new list.
+    vector<pair<PDFViewer*, int>> pages;
+    auto add_viewers = [&pages](QTabWidget* tabs) {
+        for (int i = 0; i < tabs->count(); ++i) {
+            QWidget* tab = tabs->widget(i);
+            auto* viewer = tab ? tab->findChild<PDFViewer*>() : nullptr;
+            if (viewer)
+                pages.emplace_back(viewer, viewer->current_page());
+        }
+    };
+    add_viewers(tab_widget_);
+    for (auto* window : detached_windows_)
+        add_viewers(window->tab_widget());
+
+    PerformanceMode::set(mode);
+
+    // Hidden viewers redraw when their tab is shown.
+    for (auto [viewer, page] : pages) {
+        viewer->set_physical_page(page);
+        if (viewer->isVisible())
+            viewer->refresh();
+        else
+            viewer->mark_dirty();
+    }
 }
 
 

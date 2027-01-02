@@ -69,6 +69,10 @@ public:
     void get_page(int page_num);
     void goto_physical_page(int physical_page);
 
+    // Moves to physical_page without drawing it. Call refresh() or
+    // mark_dirty() afterward.
+    void set_physical_page(int physical_page);
+
     void refresh();
     void refresh_if_dirty();
     void mark_dirty();
@@ -96,7 +100,6 @@ public:
     char32_t pending_music_symbol() const { return pending_music_symbol_; }
     void set_page_break_edit_mode(bool enabled);
     void set_page_break_sub_mode(PageBreakSubMode mode);
-    void set_performance_mode(PerformanceMode::Mode mode);
     PerformanceMode::Mode performance_mode() const;
     bool in_page_break_edit_mode() const { return page_break_edit_mode_; }
     PageBreakSubMode page_break_sub_mode() const { return page_break_sub_mode_; }

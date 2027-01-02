@@ -2758,17 +2758,12 @@ void PDFViewer::force_redraw()
 }
 
 
-void PDFViewer::set_performance_mode(PerformanceMode::Mode mode)
+void PDFViewer::set_physical_page(int physical_page)
 {
     SAFE_METHOD;
-    TRACE_FUNCTION;
+    TRACE_FUNCTION_MSG("physical_page={}", physical_page);
 
-    if (PerformanceMode::get() == mode)
-        return;
-
-    int current_physical = page_.page_num;
-    PerformanceMode::set(mode);
-    goto_physical_page(current_physical);
+    renderer_.goto_physical_page(physical_page);
 }
 
 

@@ -7,6 +7,7 @@
 
 #include "config_file.h"
 #include "font_info.h"
+#include "performance_mode.h"
 
 class BookmarkPanel;
 class DetachedWindow;
@@ -173,6 +174,11 @@ private:
     void end_text_annotation_mode();
     void toggle_performance_mode();
     void toggle_page_break_edit_mode();
+
+    // Switches every viewer, in the main window and in detached windows, to
+    // mode. Each viewer stays on the physical page it showed. The only
+    // function that changes the mode.
+    void set_performance_mode(PerformanceMode::Mode mode);
 
     void on_close_tab(int index);
 
