@@ -117,7 +117,6 @@
     <ClInclude Include="resource.h" />
     <ClInclude Include="utils.h" />
     <ClInclude Include="vertical_tabs_widget.h" />
-    <ClInclude Include="clef_tab_widget.h" />
     <ClInclude Include="detachable_tab_bar.h" />
     <ClInclude Include="detached_window.h" />
     <ClInclude Include="wait_cursor.h" />
