@@ -19,19 +19,14 @@
 
 
 // Converts between the two image types a page can store.
-template<typename Image>
-struct PageImage;
+template<typename Image> struct PageImage;
 
-template<>
-struct PageImage<QImage>
-{
+template<> struct PageImage<QImage> {
     static QImage from(const QImage& image) { return image; }
     static QImage from(const QPixmap& pixmap) { return pixmap.toImage(); }
 };
 
-template<>
-struct PageImage<QPixmap>
-{
+template<> struct PageImage<QPixmap> {
     static QPixmap from(const QImage& image)
     {
         TRACE_CALL;
@@ -46,8 +41,7 @@ struct PageImage<QPixmap>
 };
 
 
-template<typename Image>
-inline Image resize_by_border(const Image& img, const Border& border, int relief = 0)
+template<typename Image> inline Image resize_by_border(const Image& img, const Border& border, int relief = 0)
 {
     if (img.isNull())
         return img;
@@ -62,12 +56,15 @@ inline Image resize_by_border(const Image& img, const Border& border, int relief
 
 
 // A page is an image plus its page number and border.
-template<typename Image>
-struct PageT {
+template<typename Image> struct PageT {
     Image img;
     int page_num {1};
     Border border;
     bool double_page {false}; // use if constructed from 2 pages for viewing
+
+    // The row of the whole page image at which img begins. 0 for a whole
+    // page; the first row of the segment for a performance mode segment.
+    int top_row {0};
 
     PageT() {}
     explicit PageT(int num)
@@ -92,14 +89,15 @@ struct PageT {
     {
     }
 
-    // Convert from a page that stores the other image type, keeping the border
-    // and page number.
+    // Convert from a page that stores the other image type, keeping the border,
+    // page number and top row.
     template<typename Other>
     PageT(const PageT<Other>& other)
         : img(PageImage<Image>::from(other.img))
         , page_num(other.page_num)
         , border(other.border)
         , double_page(other.double_page)
+        , top_row(other.top_row)
     {
     }
 
@@ -179,8 +177,7 @@ inline QPixmap make_blank_image(const QPixmap& source)
 // returns true if the source image is not null, false otherwise,
 // but stil works if source is null, it then just ensures the target
 // is also null.
-template<typename Image>
-inline bool copy_blank_image(const PageT<Image>& source, PageT<Image>& target)
+template<typename Image> inline bool copy_blank_image(const PageT<Image>& source, PageT<Image>& target)
 {
     if (source.img.isNull()) {
         if (!target.img.isNull())
@@ -192,5 +189,6 @@ inline bool copy_blank_image(const PageT<Image>& source, PageT<Image>& target)
     target.border = source.border;
     target.page_num = source.page_num;
     target.double_page = source.double_page;
+    target.top_row = source.top_row;
     return true;
 }

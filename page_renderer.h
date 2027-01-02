@@ -73,6 +73,18 @@ public:
     struct SegmentRange {
         double top = 0.0;
         double bottom = 1.0;
+
+        // The rows of an image of the whole page, full_page pixels in size,
+        // that this range covers, as a rectangle in that image. The whole
+        // image when the range is the whole page or covers no rows.
+        QRect rows(QSize full_page) const
+        {
+            int first = static_cast<int>(top * full_page.height());
+            int last = static_cast<int>(bottom * full_page.height());
+            if (last <= first)
+                return QRect(QPoint(0, 0), full_page);
+            return QRect(0, first, full_page.width(), last - first);
+        }
     };
     SegmentRange get_segment_range(int index) const;
 
@@ -91,9 +103,6 @@ private:
 
     // Get total physical page count
     int physical_page_count() const;
-
-    // Crop a page to a specific segment
-    Page crop_page(const Page& page, int physical_page, int segment_index) const;
 
     // Format display string for a position
     std::string format_display(int physical_page, int segment_index) const;

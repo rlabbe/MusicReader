@@ -1169,28 +1169,12 @@ void PDFViewer::update_image(const QString& message, MovedAnnotation moved)
                     // calculate_annotation_bounding_box assumes the paper crop
                     // crop, so the dotted outline drifts off the annotation and
                     // the page appears to "zoom out" on every arrow keystroke.
-                    QImage page_image = moved_image;
-                    if (PerformanceMode::is_performance()) {
-                        PageRenderer::Position pos = renderer_.index_to_position(renderer_.current_index());
-                        const auto& breaks = document_->performance_data().get_page_breaks(pos.physical_page);
-                        if (!breaks.empty()) {
-                            double segment_top = 0.0;
-                            double segment_bottom = 1.0;
-                            if (pos.segment_index == 0) {
-                                segment_bottom = breaks[0];
-                            } else if (pos.segment_index < static_cast<int>(breaks.size())) {
-                                segment_top = breaks[pos.segment_index - 1];
-                                segment_bottom = breaks[pos.segment_index];
-                            } else {
-                                segment_top = breaks.back();
-                            }
-                            int y_start = static_cast<int>(segment_top * page_image.height());
-                            int y_end = static_cast<int>(segment_bottom * page_image.height());
-                            page_image = page_image.copy(0, y_start, page_image.width(), y_end - y_start);
-                        }
-                    }
-                    PixmapPage moved_pp(page_image, ann->page_num_, false);
                     PageRenderer::SegmentRange seg = renderer_.get_segment_range(renderer_.current_index());
+                    QImage page_image = moved_image;
+                    QRect rows = seg.rows(page_image.size());
+                    if (rows != page_image.rect())
+                        page_image = page_image.copy(rows);
+                    PixmapPage moved_pp(page_image, ann->page_num_, false);
                     moved_pixmap = moved_pp.img.copy(compute_display_rect(moved_pp, seg));
                 }
 
@@ -2097,35 +2081,11 @@ void PDFViewer::on_annotation_text_changed(const QString& text)
                                                                           display_width_px(), preview_annotation);
 
     if (!preview_image.isNull()) {
-        bool is_section = false;
-
         // Crop for performance mode segmentation
-        if (PerformanceMode::is_performance()) {
-            PageRenderer::Position pos = renderer_.index_to_position(renderer_.current_index());
-            const auto& breaks = document_->performance_data().get_page_breaks(pos.physical_page);
-            if (!breaks.empty()) {
-                int height = preview_image.height();
-                double top_normalized = 0.0;
-                double bottom_normalized = 1.0;
-
-                if (pos.segment_index == 0) {
-                    bottom_normalized = breaks[0];
-                } else if (pos.segment_index < static_cast<int>(breaks.size())) {
-                    top_normalized = breaks[pos.segment_index - 1];
-                    bottom_normalized = breaks[pos.segment_index];
-                } else {
-                    top_normalized = breaks.back();
-                }
-
-                int top_pixel = static_cast<int>(top_normalized * height);
-                int bottom_pixel = static_cast<int>(bottom_normalized * height);
-                int crop_height = bottom_pixel - top_pixel;
-                if (crop_height > 0) {
-                    preview_image = preview_image.copy(0, top_pixel, preview_image.width(), crop_height);
-                    is_section = true;
-                }
-            }
-        }
+        QRect rows = renderer_.get_segment_range(renderer_.current_index()).rows(preview_image.size());
+        bool is_section = rows != preview_image.rect();
+        if (is_section)
+            preview_image = preview_image.copy(rows);
 
         // Crop to match displayed page when in zoom mode (only for single page view)
         // In double page view, compose_double_page() handles cropping
@@ -2258,23 +2218,9 @@ PDFViewer::ClickTarget PDFViewer::get_click_target(QMouseEvent* event) const
     float click_ratio_y = float(mouse_y) / page1_display_height;
 
     // In performance mode, map the click ratio to the segment's portion of the full page
-    double segment_top_normalized = 0.0;
-    double segment_bottom_normalized = 1.0;
-
-    if (PerformanceMode::is_performance()) {
-        PageRenderer::Position pos = renderer_.index_to_position(renderer_.current_index());
-        const auto& breaks = document_->performance_data().get_page_breaks(pos.physical_page);
-        if (!breaks.empty()) {
-            if (pos.segment_index == 0) {
-                segment_bottom_normalized = breaks[0];
-            } else if (pos.segment_index < static_cast<int>(breaks.size())) {
-                segment_top_normalized = breaks[pos.segment_index - 1];
-                segment_bottom_normalized = breaks[pos.segment_index];
-            } else {
-                segment_top_normalized = breaks.back();
-            }
-        }
-    }
+    const PageRenderer::SegmentRange seg = renderer_.get_segment_range(renderer_.current_index());
+    double segment_top_normalized = seg.top;
+    double segment_bottom_normalized = seg.bottom;
 
     // Map click_ratio_y from segment space to full page space
     double segment_height_normalized = segment_bottom_normalized - segment_top_normalized;
@@ -2290,18 +2236,12 @@ PDFViewer::ClickTarget PDFViewer::get_click_target(QMouseEvent* event) const
         // Need to get border for the segment, not the full page
         Border effective_border = full_page.border;
 
-        if (PerformanceMode::is_performance() && segment_height_normalized < 1.0) {
-            // Recalculate border for the segment
-            int seg_top_pixel = static_cast<int>(segment_top_normalized * full_height);
-            int seg_bottom_pixel = static_cast<int>(segment_bottom_normalized * full_height);
-            int seg_height = seg_bottom_pixel - seg_top_pixel;
-            if (seg_height > 0) {
-                QImage segment_img = full_page.img.copy(0, seg_top_pixel, full_page.width(), seg_height);
-                effective_border = find_content_edges(segment_img);
-                // Adjust border coordinates to full page space
-                effective_border.top += seg_top_pixel;
-                effective_border.bottom += seg_top_pixel;
-            }
+        // Recalculate border for the segment
+        if (QRect rows = seg.rows(full_page.size()); rows != full_page.img.rect()) {
+            effective_border = find_content_edges(full_page.img.copy(rows));
+            // Adjust border coordinates to full page space
+            effective_border.top += rows.top();
+            effective_border.bottom += rows.top();
         }
 
         // Paper crops override the auto detected border in the rendered pixmap
@@ -2384,23 +2324,9 @@ QRect PDFViewer::calculate_annotation_bounding_box(const Annotation& annotation,
     float full_height = full_page.height();
 
     // Performance mode segment boundaries
-    double segment_top_normalized = 0.0;
-    double segment_bottom_normalized = 1.0;
-
-    if (PerformanceMode::is_performance()) {
-        PageRenderer::Position pos = renderer_.index_to_position(renderer_.current_index());
-        const auto& breaks = document_->performance_data().get_page_breaks(pos.physical_page);
-        if (!breaks.empty()) {
-            if (pos.segment_index == 0) {
-                segment_bottom_normalized = breaks[0];
-            } else if (pos.segment_index < static_cast<int>(breaks.size())) {
-                segment_top_normalized = breaks[pos.segment_index - 1];
-                segment_bottom_normalized = breaks[pos.segment_index];
-            } else {
-                segment_top_normalized = breaks.back();
-            }
-        }
-    }
+    const PageRenderer::SegmentRange seg = renderer_.get_segment_range(renderer_.current_index());
+    double segment_top_normalized = seg.top;
+    double segment_bottom_normalized = seg.bottom;
 
     // Calculate offsets for double page mode
     // This function returns coordinates in the displayed pixmap's pixels, which
@@ -2459,15 +2385,8 @@ QRect PDFViewer::calculate_annotation_bounding_box(const Annotation& annotation,
         // Get effective border for the segment (or full page if not in performance mode)
         Border effective_border = full_page.border;
 
-        if (PerformanceMode::is_performance() && segment_height < 1.0) {
-            int seg_top_pixel = static_cast<int>(segment_top_normalized * full_height);
-            int seg_bottom_pixel = static_cast<int>(segment_bottom_normalized * full_height);
-            int seg_height = seg_bottom_pixel - seg_top_pixel;
-            if (seg_height > 0) {
-                QImage segment_img = full_page.img.copy(0, seg_top_pixel, full_page.width(), seg_height);
-                effective_border = find_content_edges(segment_img);
-            }
-        }
+        if (QRect rows = seg.rows(full_page.size()); rows != full_page.img.rect())
+            effective_border = find_content_edges(full_page.img.copy(rows));
 
         // Paper crops override the auto detected border in the rendered pixmap
         // (see compute_page_crop_rect); mirror those overrides here. Note: this
@@ -2674,26 +2593,9 @@ void PDFViewer::move_selected_annotation(int dx_pixels, int dy_pixels)
 
     // Calculate effective PDF dimensions (accounting for zoom cropping and performance mode)
     float effective_pdf_width = pdf_width_points;
-    float effective_pdf_height = pdf_height_points;
-
     // Performance mode: we're only showing a segment of the page
-    if (PerformanceMode::is_performance()) {
-        PageRenderer::Position pos = renderer_.index_to_position(renderer_.current_index());
-        const auto& breaks = document_->performance_data().get_page_breaks(pos.physical_page);
-        if (!breaks.empty()) {
-            double segment_top = 0.0;
-            double segment_bottom = 1.0;
-            if (pos.segment_index == 0) {
-                segment_bottom = breaks[0];
-            } else if (pos.segment_index < static_cast<int>(breaks.size())) {
-                segment_top = breaks[pos.segment_index - 1];
-                segment_bottom = breaks[pos.segment_index];
-            } else {
-                segment_top = breaks.back();
-            }
-            effective_pdf_height = static_cast<float>(segment_bottom - segment_top) * pdf_height_points;
-        }
-    }
+    const PageRenderer::SegmentRange seg = renderer_.get_segment_range(renderer_.current_index());
+    float effective_pdf_height = static_cast<float>(seg.bottom - seg.top) * pdf_height_points;
 
     if (zoom_mode) {
         Page full_page = document_->get_page(annotation->page_num_, display_width_px());

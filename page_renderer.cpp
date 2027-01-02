@@ -166,46 +166,6 @@ int PageRenderer::physical_page_count() const
 }
 
 
-Page PageRenderer::crop_page(const Page& page, int physical_page, int segment_index) const
-{
-    if (!document_)
-        return page;
-
-    const auto& breaks = document_->performance_data().get_page_breaks(physical_page);
-    if (breaks.empty())
-        return page;
-
-    int height = page.height();
-    if (height == 0)
-        return page;
-
-    double top_normalized = 0.0;
-    double bottom_normalized = 1.0;
-
-    if (segment_index == 0) {
-        top_normalized = 0.0;
-        bottom_normalized = breaks[0];
-    } else if (segment_index < static_cast<int>(breaks.size())) {
-        top_normalized = breaks[segment_index - 1];
-        bottom_normalized = breaks[segment_index];
-    } else {
-        top_normalized = breaks.back();
-        bottom_normalized = 1.0;
-    }
-
-    int top_pixel = static_cast<int>(top_normalized * height);
-    int bottom_pixel = static_cast<int>(bottom_normalized * height);
-    int crop_height = bottom_pixel - top_pixel;
-    if (crop_height <= 0)
-        return page;
-
-    QImage cropped = page.img.copy(0, top_pixel, page.width(), crop_height);
-
-    Page result(cropped, page.page_num, page.double_page);
-    return result;
-}
-
-
 string PageRenderer::format_display(int physical_page, int segment_index) const
 {
     int seg_count = segment_count(physical_page);
@@ -253,12 +213,15 @@ Page PageRenderer::get_page_at_index(int index, int width_px) const
 
     Position pos = index_to_position(index);
     Page page = document_->get_page(pos.physical_page, width_px);
+    if (page.is_empty())
+        return page;
 
-    if (PerformanceMode::is_performance()) {
-        int seg_count = segment_count(pos.physical_page);
-        if (seg_count > 1)
-            page = crop_page(page, pos.physical_page, pos.segment_index);
-    }
+    QRect rows = get_segment_range(index).rows(page.size());
+    if (rows == page.img.rect())
+        return page;
 
-    return page;
+    // The segment's border is detected on its own rows, without zoom_border.
+    Page segment(page.img.copy(rows), page.page_num, page.double_page);
+    segment.top_row = rows.top();
+    return segment;
 }
