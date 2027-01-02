@@ -4,6 +4,9 @@ class QImage;
 class QPixmap;
 class QRect;
 
+// A rectangle of an image in pixels. top and left are the first row and
+// column inside it; bottom and right are the first row and column after it,
+// so right - left is the width and bottom - top is the height.
 struct Border {
     int top {0};
     int bottom {0};
@@ -12,7 +15,6 @@ struct Border {
 
     Border adjust(const QPixmap& img, int top_margin, int side_margin) const;
 
-    static Border from_qrect(const QRect& qrect);
 };
 
 Border find_content_edges(const QImage& img, int black_pixel_threshold = 5);

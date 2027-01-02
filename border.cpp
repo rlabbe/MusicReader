@@ -23,13 +23,6 @@ Border Border::adjust(const QPixmap& img, int top_margin, int side_margin) const
     return Border {.top = new_top, .bottom = new_bottom, .left = new_left, .right = new_right};
 }
 
-
-Border Border::from_qrect(const QRect& qrect)
-{
-    return Border {.top = qrect.top(), .bottom = qrect.bottom(), .left = qrect.left(), .right = qrect.right()};
-}
-
-
 Border find_content_edges(const QImage& img, int black_pixel_threshold)
 {
     if (img.isNull()) {
@@ -97,7 +90,7 @@ Border find_content_edges(const QImage& img, int black_pixel_threshold)
     for (int i = height - 1; i >= 0; --i) {
         int count = count_black_pixels(binary_data + i * binary_stride, width);
         if (count > black_pixel_threshold) {
-            bottom = i;
+            bottom = i + 1;
             found = true;
             break;
         }
@@ -139,7 +132,7 @@ Border find_content_edges(const QImage& img, int black_pixel_threshold)
                 count++;
         }
         if (count > black_pixel_threshold) {
-            right = i;
+            right = i + 1;
             found = true;
             break;
         }

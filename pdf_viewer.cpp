@@ -150,6 +150,7 @@ void PDFViewer::refresh()
     int physical_page = entry.p1.page_num;
 
     page_ = PixmapPage(entry.rendered, physical_page, is_double);
+    placements_ = std::move(entry.placements);
 
     update_image();
 
@@ -700,8 +701,13 @@ PDFViewer::PageRender PDFViewer::make_double_page_entry(int index) const
             entry.p2 = PixmapPage(zoomed);
     }
 
-    if (!entry.p1.is_empty() && !entry.p2.is_empty())
-        entry.rendered = compose_double_page(entry.p1, entry.p2, seg1, seg2);
+    if (!entry.p1.is_empty() && !entry.p2.is_empty()) {
+        entry.rendered = compose_double_page(entry.p1, entry.p2, seg1, seg2, &entry.placements);
+
+        // The blank page after an odd last page is not a page of the PDF.
+        if (index + 1 > count)
+            entry.placements.pop_back();
+    }
 
     return entry;
 }
@@ -739,7 +745,18 @@ PDFViewer::PageRender PDFViewer::make_single_page_entry(int index) const
 
     const QRect rect = compute_display_rect(entry.p1, seg);
     entry.rendered = (rect == entry.p1.img.rect()) ? entry.p1.as_pixmap() : entry.p1.img.copy(rect);
+    entry.placements = {make_placement(entry.p1, rect, QPoint(0, 0))};
     return entry;
+}
+
+
+PDFViewer::Placement PDFViewer::make_placement(const PixmapPage& p, const QRect& crop, QPoint origin) const
+{
+    // crop is in the pixels of p, which is a segment in performance mode;
+    // top_row moves it to the whole page image.
+    auto [width_points, height_points] = document_->get_page_dimensions_points(p.page_num);
+    float pixels_per_point = width_points > 0.0f ? static_cast<float>(p.width()) / width_points : 0.0f;
+    return {p.page_num, pixels_per_point, crop.translated(0, p.top_row), QRect(origin, crop.size())};
 }
 
 
@@ -790,6 +807,7 @@ void PDFViewer::get_page(int index)
     page_.img = entry.rendered;
     page_.page_num = physical_page;
     page_.double_page = is_double;
+    placements_ = std::move(entry.placements);
 
     update_image();
 
@@ -807,7 +825,8 @@ void PDFViewer::get_page(int index)
 QPixmap PDFViewer::compose_double_page(const PixmapPage& p1,
                                        const PixmapPage& p2,
                                        PageRenderer::SegmentRange seg1,
-                                       PageRenderer::SegmentRange seg2) const
+                                       PageRenderer::SegmentRange seg2,
+                                       vector<Placement>* placements) const
 {
     SAFE_METHOD;
     TRACE_FUNCTION;
@@ -823,16 +842,18 @@ QPixmap PDFViewer::compose_double_page(const PixmapPage& p1,
     QPixmap combined_image(combined_width, max_height);
     combined_image.fill(Qt::white);
 
-    int p1_offset = (max_height - p1_crop.height()) / 2;
-    int p2_offset = (max_height - p2_crop.height()) / 2;
+    QPoint p1_origin(0, (max_height - p1_crop.height()) / 2);
+    QPoint p2_origin(p1_crop.width() + line_width, (max_height - p2_crop.height()) / 2);
 
     QPainter painter(&combined_image);
-    painter.drawPixmap(0, p1_offset, p1.img, p1_crop.x(), p1_crop.y(), p1_crop.width(), p1_crop.height());
-    painter.drawPixmap(p1_crop.width() + line_width, p2_offset, p2.img, p2_crop.x(), p2_crop.y(), p2_crop.width(),
-                       p2_crop.height());
+    painter.drawPixmap(p1_origin, p1.img, p1_crop);
+    painter.drawPixmap(p2_origin, p2.img, p2_crop);
     painter.setPen(QPen(Qt::black, line_width));
     painter.drawLine(p1_crop.width() + line_width / 2, 0, p1_crop.width() + line_width / 2, max_height);
     painter.end();
+
+    if (placements)
+        *placements = {make_placement(p1, p1_crop, p1_origin), make_placement(p2, p2_crop, p2_origin)};
 
     return combined_image;
 }
@@ -980,6 +1001,36 @@ QPoint PDFViewer::to_pixmap_point(const QPoint& widget_pos) const
     // label_->pos() is not zero: the viewer layout has a top margin. The rest
     // is the alignment offset the label actually applies.
     return widget_pos - label_->pos() - pixmap_offset();
+}
+
+
+double PDFViewer::page_image_scale() const
+{
+    QSize shown = logical_size(label_->pixmap());
+    if (shown.isEmpty() || page_.is_empty())
+        return 0.0;
+    return static_cast<double>(page_.width()) / shown.width();
+}
+
+
+QPointF PDFViewer::to_page_image_point(QPointF widget_pos) const
+{
+    if (label_->pixmap().isNull())
+        return {-1.0, -1.0};
+
+    // label_->pos() is not zero: the viewer layout has a top margin. The rest
+    // is the alignment offset the label actually applies.
+    QPointF in_pixmap = widget_pos - QPointF(label_->pos()) - QPointF(pixmap_offset());
+    return in_pixmap * page_image_scale();
+}
+
+
+const PDFViewer::Placement* PDFViewer::placement_at(QPointF image_pos) const
+{
+    for (const Placement& placement : placements_)
+        if (QRectF(placement.target).contains(image_pos))
+            return &placement;
+    return nullptr;
 }
 
 
@@ -1516,58 +1567,25 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
     setFocus();
 
     if (event->button() == Qt::LeftButton && text_annotation_mode_) {
-        QPixmap displayed = label_->pixmap();
+        QPointF image_pos = to_page_image_point(event->position());
+        const Placement* placement = placement_at(image_pos);
 
-        // The pixmap is in device pixels; mouse and widget coordinates are logical.
-        QSize displayed_size(qRound(displayed.width() / displayed.devicePixelRatio()),
-                             qRound(displayed.height() / displayed.devicePixelRatio()));
-
-        // Calculate pixmap coordinates for crosshair (accounting for alignment offset)
-        QSize label_size = label_->size();
-        int offset_x = 0;
-        int offset_y = 0;
-        Qt::Alignment h_align = page_alignment();
-        Qt::Alignment v_align = page_vertical_alignment();
-        if (h_align == Qt::AlignHCenter)
-            offset_x = (label_size.width() - displayed_size.width()) / 2;
-        else if (h_align == Qt::AlignRight)
-            offset_x = label_size.width() - displayed_size.width();
-        if (v_align == Qt::AlignVCenter)
-            offset_y = (label_size.height() - displayed_size.height()) / 2;
-        else if (v_align == Qt::AlignBottom)
-            offset_y = label_size.height() - displayed_size.height();
-
-        QPoint editor_pos(event->pos().x(), event->pos().y());
-
-        last_click_display_pos_ = QPoint(event->pos().x() - offset_x, event->pos().y() - offset_y);
-        last_click_target_ = get_click_target(event);
-
-        // Calculate the effective PDF width that maps to displayed pixels
-        // In zoom mode, this is the cropped portion's width in points
-        auto [pdf_width_pts, _] = document_->get_page_dimensions_points(last_click_target_.page_num);
-        float effective_pdf_width = pdf_width_pts;
-        if (config_->zoom_to_content()) {
-            Page full_page = document_->get_page(last_click_target_.page_num, display_width_px());
-            float cropped_width_ratio =
-                static_cast<float>(full_page.border.right - full_page.border.left) / full_page.width();
-            effective_pdf_width = cropped_width_ratio * pdf_width_pts;
+        // A click beside the page, or on the line between two pages, places
+        // nothing.
+        if (!placement || placement->pixels_per_point <= 0.0f) {
+            event->accept();
+            return;
         }
 
-        float points_to_pixels = static_cast<float>(displayed_size.width()) / effective_pdf_width;
+        last_click_display_pos_ = image_pos.toPoint();
+        last_click_target_ = get_click_target(event);
+
+        // The editor draws in logical pixels.
+        float points_to_pixels = placement->pixels_per_point / static_cast<float>(page_image_scale());
         annotation_editor_->set_dpi_scale(points_to_pixels);
 
-        logger::debug("mousePressEvent annotation: event_pos=({},{}) label_size=({},{}) pixmap_size=({},{})",
-                      event->pos().x(), event->pos().y(), label_size.width(), label_size.height(), displayed.width(),
-                      displayed.height());
-        logger::debug("mousePressEvent annotation: offset=({},{}) editor_pos=({},{})", offset_x, offset_y,
-                      editor_pos.x(), editor_pos.y());
-        logger::debug(
-            "mousePressEvent annotation: zoom_to_content={} effective_pdf_width={:.1f} points_to_pixels={:.3f}",
-            config_->zoom_to_content(), effective_pdf_width, points_to_pixels);
-        QPoint label_corner = label_->mapToParent(QPoint(0, 0));
-        logger::debug("mousePressEvent annotation: label_corner(0,0)=({},{}) label_corner(offset)=({},{})",
-                      label_corner.x(), label_corner.y(), label_->mapToParent(QPoint(offset_x, offset_y)).x(),
-                      label_->mapToParent(QPoint(offset_x, offset_y)).y());
+        logger::debug("mousePressEvent annotation: event_pos=({},{}) image_pos=({:.1f},{:.1f}) points_to_pixels={:.3f}",
+                      event->pos().x(), event->pos().y(), image_pos.x(), image_pos.y(), points_to_pixels);
         logger::debug("mousePressEvent annotation: last_click_target page={} x={:.1f} y={:.1f}",
                       last_click_target_.page_num, last_click_target_.points_x, last_click_target_.points_y);
 
@@ -1584,6 +1602,17 @@ void PDFViewer::mousePressEvent(QMouseEvent* event)
             event->accept();
             return;
         }
+
+        // The hot spot of the I-beam is its middle, so the click is the middle
+        // of the text line. The baseline is (ascent - descent) / 2 below it.
+        // The font's metrics are used, not the ink of the typed text, so the
+        // line does not move while typing.
+        const FontInfo& font = config_->annotation_font();
+        float baseline_offset = (font_ascent(font.family, font.size) - font_descent(font.family, font.size)) / 2.0f;
+        last_click_target_.points_y -= baseline_offset;
+
+        // The editor puts its cursor's baseline at this point.
+        QPoint editor_pos = event->pos() + QPoint(0, qRound(baseline_offset * points_to_pixels));
 
         annotation_editor_->start_editing(editor_pos);
 
@@ -2110,177 +2139,23 @@ PDFViewer::ClickTarget PDFViewer::get_click_target(QMouseEvent* event) const
     SAFE_METHOD;
     TRACE_FUNCTION;
 
-    if (!document_ || page_.is_empty())
-        return {0, 0.0f, 0.0f};
+    if (!document_)
+        return {};
 
-    QPixmap displayed = label_->pixmap();
-    if (displayed.isNull())
-        return {0, 0.0f, 0.0f};
+    QPointF image_pos = to_page_image_point(event->position());
+    const Placement* placement = placement_at(image_pos);
+    if (!placement || placement->pixels_per_point <= 0.0f)
+        return {};
 
-    // Get mouse position relative to the label widget
-    int target_page = current_page();
-    QPoint mouse_pos = event->pos();
+    // The render path copies source to target at the same size, so the offset
+    // into target is the offset into source.
+    QPointF page_pos = QPointF(placement->source.topLeft()) + (image_pos - QPointF(placement->target.topLeft()));
 
-    // The pixmap is aligned within the label, so calculate the actual pixmap position
-    QSize label_size = label_->size();
-    // The pixmap is in device pixels; mouse and widget coordinates are logical.
-    int pixmap_width = qRound(displayed.width() / displayed.devicePixelRatio());
-    int pixmap_height = qRound(displayed.height() / displayed.devicePixelRatio());
-
-    // Calculate offset due to alignment (centered or left/top aligned)
-    int offset_x = 0;
-    int offset_y = 0;
-
-    Qt::Alignment h_align = page_alignment();
-    Qt::Alignment v_align = page_vertical_alignment();
-
-    if (h_align == Qt::AlignHCenter)
-        offset_x = (label_size.width() - pixmap_width) / 2;
-    else if (h_align == Qt::AlignRight)
-        offset_x = label_size.width() - pixmap_width;
-
-    if (v_align == Qt::AlignVCenter)
-        offset_y = (label_size.height() - pixmap_height) / 2;
-    else if (v_align == Qt::AlignBottom)
-        offset_y = label_size.height() - pixmap_height;
-
-    // Adjust mouse position to be relative to the pixmap, not the label
-    int mouse_x = mouse_pos.x() - offset_x;
-    int mouse_y = mouse_pos.y() - offset_y;
-
-    bool double_page = in_double_page_view();
-    bool zoom_mode = config_ && config_->zoom_to_content();
-
-    // In double page mode, determine which page was clicked and adjust coordinates
-    int page1_display_width = pixmap_width;
-    int page1_display_height = pixmap_height;
-    int page_y_offset = 0; // Vertical offset for the target page within the combined display
-
-    if (double_page && target_page + 1 <= document_->page_count()) {
-        constexpr int line_width = 8; // Must match compose_double_page()
-        Page p1 = document_->get_page(target_page, display_width_px());
-        Page p2 = document_->get_page(target_page + 1, display_width_px());
-        int margin = config_->border_margin();
-
-        // Calculate dimensions at render DPI (before scaling)
-        int p1_render_width, p1_render_height, p2_render_width, p2_render_height;
-        if (zoom_mode) {
-            p1_render_width = p1.border.right - p1.border.left + 2 * margin;
-            p1_render_height = p1.border.bottom - p1.border.top + 2 * margin;
-            p2_render_width = p2.border.right - p2.border.left + 2 * margin;
-            p2_render_height = p2.border.bottom - p2.border.top + 2 * margin;
-        } else {
-            p1_render_width = p1.width();
-            p1_render_height = p1.height();
-            p2_render_width = p2.width();
-            p2_render_height = p2.height();
-        }
-
-        int total_render_width = p1_render_width + line_width + p2_render_width;
-        int max_render_height = max(p1_render_height, p2_render_height);
-
-        // Calculate scaled display dimensions (preserving aspect ratio)
-        float scale = static_cast<float>(pixmap_width) / total_render_width;
-        int p1_display_w = static_cast<int>(p1_render_width * scale);
-        int p1_display_h = static_cast<int>(p1_render_height * scale);
-        int p2_display_w = static_cast<int>(p2_render_width * scale);
-        int p2_display_h = static_cast<int>(p2_render_height * scale);
-        int line_display_w = static_cast<int>(line_width * scale);
-        int max_display_h = static_cast<int>(max_render_height * scale);
-
-        int p1_y_offset = (max_display_h - p1_display_h) / 2;
-        int p2_y_offset = (max_display_h - p2_display_h) / 2;
-
-        // Determine which page was clicked based on x position
-        if (mouse_x > p1_display_w + line_display_w / 2) {
-            // Clicked on second page
-            target_page++;
-            mouse_x -= (p1_display_w + line_display_w);
-            page1_display_width = p2_display_w;
-            page1_display_height = p2_display_h;
-            page_y_offset = p2_y_offset;
-        } else {
-            page1_display_width = p1_display_w;
-            page1_display_height = p1_display_h;
-            page_y_offset = p1_y_offset;
-        }
-
-        // Adjust mouse_y for the vertical centering offset of this page
-        mouse_y -= page_y_offset;
-    }
-
-    // Get the full page to check for border/cropping
-    Page full_page = document_->get_page(target_page, display_width_px());
-    auto [pdf_width_points, pdf_height_points] = document_->get_page_dimensions_points(target_page);
-
-    // Calculate click ratio in display space (relative to this page's display area)
-    float click_ratio_x = float(mouse_x) / page1_display_width;
-    float click_ratio_y = float(mouse_y) / page1_display_height;
-
-    // In performance mode, map the click ratio to the segment's portion of the full page
-    const PageRenderer::SegmentRange seg = renderer_.get_segment_range(renderer_.current_index());
-    double segment_top_normalized = seg.top;
-    double segment_bottom_normalized = seg.bottom;
-
-    // Map click_ratio_y from segment space to full page space
-    double segment_height_normalized = segment_bottom_normalized - segment_top_normalized;
-    float full_page_ratio_y = static_cast<float>(segment_top_normalized + click_ratio_y * segment_height_normalized);
-
-    float points_x, points_y;
-
-    float full_width = full_page.width();
-    float full_height = full_page.height();
-
-    if (zoom_mode) {
-        // When zoomed, the displayed image is cropped to border
-        // Need to get border for the segment, not the full page
-        Border effective_border = full_page.border;
-
-        // Recalculate border for the segment
-        if (QRect rows = seg.rows(full_page.size()); rows != full_page.img.rect()) {
-            effective_border = find_content_edges(full_page.img.copy(rows));
-            // Adjust border coordinates to full page space
-            effective_border.top += rows.top();
-            effective_border.bottom += rows.top();
-        }
-
-        // Paper crops override the auto detected border in the rendered pixmap
-        // (see compute_page_crop_rect). Mirror that here so click coordinates
-        // map back to the same full page region the user actually sees.
-        if (const PaperCrop* crop = document_->performance_data().get_paper_crop(target_page)) {
-            if (crop->top && *crop->top > segment_top_normalized && *crop->top < segment_bottom_normalized)
-                effective_border.top = static_cast<int>(*crop->top * full_height);
-            if (crop->bottom && *crop->bottom > segment_top_normalized && *crop->bottom < segment_bottom_normalized)
-                effective_border.bottom = static_cast<int>(*crop->bottom * full_height);
-            if (crop->left)
-                effective_border.left = static_cast<int>(*crop->left * full_width);
-            if (crop->right)
-                effective_border.right = static_cast<int>(*crop->right * full_width);
-        }
-
-        float border_left = effective_border.left;
-        float border_top = effective_border.top;
-        float border_width = effective_border.right - effective_border.left;
-        float border_height = effective_border.bottom - effective_border.top;
-
-        // Click position within the cropped area (in full page pixels at render DPI)
-        float cropped_x = click_ratio_x * border_width;
-        float cropped_y = click_ratio_y * border_height;
-
-        // Convert to full page pixels (at render DPI)
-        float full_x = border_left + cropped_x;
-        float full_y = border_top + cropped_y;
-
-        // Convert ratio in full page to ratio in PDF points
-        points_x = (full_x / full_width) * pdf_width_points;
-        points_y = pdf_height_points - (full_y / full_height) * pdf_height_points;
-    } else {
-        // When not zoomed, direct mapping using full page ratio
-        points_x = click_ratio_x * pdf_width_points;
-        points_y = pdf_height_points - (full_page_ratio_y * pdf_height_points);
-    }
-
-    return {target_page, points_x, points_y};
+    // PDF points have their origin at the bottom of the page.
+    float height_points = document_->get_page_dimensions_points(placement->page_num).second;
+    float points_x = static_cast<float>(page_pos.x()) / placement->pixels_per_point;
+    float points_y = height_points - static_cast<float>(page_pos.y()) / placement->pixels_per_point;
+    return {placement->page_num, points_x, points_y};
 }
 
 
@@ -2324,7 +2199,7 @@ QRect PDFViewer::calculate_annotation_bounding_box(const Annotation& annotation,
     float full_height = full_page.height();
 
     // Performance mode segment boundaries
-    const PageRenderer::SegmentRange seg = renderer_.get_segment_range(renderer_.current_index());
+    PageRenderer::SegmentRange seg = renderer_.get_segment_range(renderer_.current_index());
     double segment_top_normalized = seg.top;
     double segment_bottom_normalized = seg.bottom;
 
@@ -2594,7 +2469,7 @@ void PDFViewer::move_selected_annotation(int dx_pixels, int dy_pixels)
     // Calculate effective PDF dimensions (accounting for zoom cropping and performance mode)
     float effective_pdf_width = pdf_width_points;
     // Performance mode: we're only showing a segment of the page
-    const PageRenderer::SegmentRange seg = renderer_.get_segment_range(renderer_.current_index());
+    PageRenderer::SegmentRange seg = renderer_.get_segment_range(renderer_.current_index());
     float effective_pdf_height = static_cast<float>(seg.bottom - seg.top) * pdf_height_points;
 
     if (zoom_mode) {

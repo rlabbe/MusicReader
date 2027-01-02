@@ -137,25 +137,50 @@ private:
     void report_save_failure();
 
 
+    // Where one page is drawn in page_.img. The render path copies the
+    // rectangle source of the whole page image, rendered at pixels_per_point,
+    // to the rectangle target of page_.img, at the same size. Both rectangles
+    // are in pixels of their images.
+    struct Placement {
+        int page_num = 0;
+        float pixels_per_point = 0.0f;
+        QRect source;
+        QRect target;
+    };
+
     struct ClickTarget {
         int page_num = -1;
         float points_x = 0;
         float points_y = 0;
     };
 
+    // The page and PDF point under the mouse. page_num is -1 when the mouse
+    // is not over a page.
     ClickTarget get_click_target(QMouseEvent* event) const;
+
+    // The placement that contains a point of page_.img, or nullptr.
+    const Placement* placement_at(QPointF image_pos) const;
 
 
     struct PageRender {
         PixmapPage p1;
         PixmapPage p2;
         QPixmap rendered;
+        std::vector<Placement> placements;
     };
 
+    // The placement of page p when its rectangle crop is drawn with its top
+    // left corner at origin.
+    Placement make_placement(const PixmapPage& p, const QRect& crop, QPoint origin) const;
+
+    // Draws p1 and p2 side by side. When placements is given, it receives one
+    // placement for each of the two pages.
     QPixmap compose_double_page(const PixmapPage& p1,
                                 const PixmapPage& p2,
                                 PageRenderer::SegmentRange seg1,
-                                PageRenderer::SegmentRange seg2) const;
+                                PageRenderer::SegmentRange seg2,
+                                std::vector<Placement>* placements = nullptr) const;
+
     QRect compute_display_rect(const PixmapPage& p, PageRenderer::SegmentRange seg) const;
     PageRender make_double_page_entry(int index) const;
     PageRender make_single_page_entry(int index) const;
@@ -187,6 +212,14 @@ private:
     // coordinates. Removes the label's position (the layout margins) and the
     // alignment offsets, so the result can be compared with the pixmap size.
     QPoint to_pixmap_point(const QPoint& widget_pos) const;
+
+    // Pixels of page_.img per logical pixel of the label. The label shows
+    // page_.img at its device pixel ratio, or a preview scaled to the label.
+    double page_image_scale() const;
+
+    // Converts a point in this widget's coordinates to pixels of page_.img.
+    QPointF to_page_image_point(QPointF widget_pos) const;
+
     // True when a point in this widget's coordinates is on the page image.
     // Clicks outside it do not edit page breaks or paper crops.
     bool is_inside_page(const QPoint& widget_pos) const;
@@ -234,6 +267,9 @@ private:
     PageRenderer renderer_;
     ConfigFile* config_;
     PixmapPage page_;
+
+    // One placement for each page drawn in page_.img.
+    std::vector<Placement> placements_;
     bool text_annotation_mode_ = false;
     char32_t pending_music_symbol_ = no_music_symbol;
     bool page_break_edit_mode_ = false;
